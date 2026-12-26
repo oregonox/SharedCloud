@@ -125,7 +125,7 @@ class FilesTest {
         move: Boolean = false,
         conflict: Conflict = Conflict.KEEP_BOTH,
     ): TransferResult = FileTransfer(
-        appContext, TransferRequest(listOf(source), parent, target, move, conflict)).run()
+        appContext, TransferRequest(listOf(source), setOf(parent), target, move, conflict)).run()
 
     private fun assertSuccess(files: Int, result: TransferResult) =
         assertEquals(TransferResult(files, 0, emptyList(), false), result)
@@ -247,6 +247,17 @@ class FilesTest {
         throw AssertionError("'$text' not found in ${nodes().mapNotNull { it.text }}")
     }
 
+    private fun waitUntilGone(text: String) {
+        repeat(100) {
+            if (nodes().none { it.text?.toString() == text }) {
+                return
+            }
+            Thread.sleep(200)
+        }
+
+        throw AssertionError("'$text' is still visible")
+    }
+
     private fun string(id: Int) = frenchContext.getString(id)
 
     private fun perform(text: String, action: Int) {
@@ -267,6 +278,25 @@ class FilesTest {
     }
 
     private fun click(text: String) = perform(text, AccessibilityNodeInfo.ACTION_CLICK)
+
+    private fun clickTab(name: String) {
+        val description = frenchContext.getString(R.string.files_tab_desc, name)
+        val scroll = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD
+
+        repeat(20) {
+            if (nodes().any { it.contentDescription?.toString() == description }) {
+                click(description)
+                return
+            }
+            nodes().find {
+                it.className?.toString() == "android.widget.HorizontalScrollView"
+                        && scroll in it.actionList
+            }?.performAction(scroll.id)
+            Thread.sleep(300)
+        }
+
+        throw AssertionError("No tab for '$name'")
+    }
 
     private fun longClick(text: String) = perform(text, AccessibilityNodeInfo.ACTION_LONG_CLICK)
 
@@ -305,28 +335,37 @@ class FilesTest {
             appContext.startActivity(
                 Intent(appContext, FilesActivity::class.java).addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            waitFor(string(R.string.files_phone_storage))
+            // The files of the phone, the cloud, and the encrypted folder are visible right away.
+            waitFor("Download")
+            waitFor("Factures")
             waitFor(VAULT)
             screenshot("1-accueil")
 
-            click(string(R.string.files_access_title))
-            waitFor(string(R.string.files_access_folder))
-            screenshot("2-acces")
-            click(string(R.string.files_action_close))
-
-            click(CLOUD)
+            clickTab(CLOUD)
+            waitUntilGone("Download")
             waitFor("Factures")
-            screenshot("3-dossier")
+            // What is encrypted is only shown decrypted.
+            waitUntilGone("Coffre")
+            screenshot("2-cloud")
+
+            click(string(R.string.files_action_settings))
+            waitFor(string(R.string.pref_header_setup))
+            screenshot("3-parametres")
+            instrumentation.uiAutomation
+                .performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            waitFor("Factures")
 
             click("Notes.txt")
             waitFor("Deuxième ligne")
             screenshot("4-texte")
-            instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            instrumentation.uiAutomation
+                .performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
 
             click("Vacances.jpg")
             waitFor("Vacances.jpg")
             screenshot("5-photo")
-            instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            instrumentation.uiAutomation
+                .performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
 
             // Copy two files into the encrypted folder.
             waitFor("Factures")
@@ -334,8 +373,7 @@ class FilesTest {
             click("Notes.txt")
             screenshot("6-selection")
             click(string(R.string.files_action_copy))
-            instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-            click(VAULT)
+            clickTab(VAULT)
             waitFor(string(R.string.files_empty))
             screenshot("7-coller")
             click(string(R.string.files_action_paste))

@@ -16,6 +16,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,8 +29,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
@@ -36,6 +40,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,12 +64,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -73,8 +82,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chiller3.rsaf.R
 import com.chiller3.rsaf.setup.SetupType
 import com.chiller3.rsaf.ui.AppScreen
-import com.chiller3.rsaf.ui.Preference
-import com.chiller3.rsaf.ui.PreferenceCategory
 import com.chiller3.rsaf.ui.PreferenceColumn
 import com.chiller3.rsaf.ui.PreferenceDefaults
 import com.chiller3.rsaf.ui.betterSegmentedShapes
@@ -88,19 +95,19 @@ private sealed interface FilesDialog {
     data class Rename(val item: FileItem) : FilesDialog
 
     data object Delete : FilesDialog
-
-    data class RemoveFolder(val folder: FileItem) : FilesDialog
 }
 
 @Composable
 fun FilesScreen(
     viewModel: FilesViewModel,
     onSettings: () -> Unit,
-    onSetup: (SetupType) -> Unit,
 ) {
     val context = LocalContext.current
 
     val home by viewModel.home.collectAsStateWithLifecycle()
+    val tab by viewModel.tab.collectAsStateWithLifecycle()
+    val dir by viewModel.dir.collectAsStateWithLifecycle()
+    val phoneHintHidden by viewModel.phoneHintHidden.collectAsStateWithLifecycle()
     val path by viewModel.path.collectAsStateWithLifecycle()
     val listing by viewModel.listing.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
@@ -122,7 +129,10 @@ fun FilesScreen(
         onPauseOrDispose {}
     }
 
-    BackHandler(enabled = path.isNotEmpty() || selection.isNotEmpty() || viewing != null) {
+    BackHandler(
+        enabled = path.isNotEmpty() || selection.isNotEmpty() || viewing != null
+                || tab != FilesTab.All,
+    ) {
         viewModel.goBack()
     }
 
@@ -152,23 +162,25 @@ fun FilesScreen(
         }
     }
 
-    val dir = path.lastOrNull()
-    val isCloud = dir != null && FileStore.of(context, dir.uri) is CloudStore
+    val folder = path.lastOrNull()
+    // Selected files can be in different places.
+    val anyCloud = selection.any { FileStore.of(context, it.uri) is CloudStore }
+    val allCloud = selection.all { FileStore.of(context, it.uri) is CloudStore }
 
     AppScreen(
         title = {
             Text(
                 text = when {
-                    selection.isNotEmpty() -> pluralStringResource(
-                        R.plurals.files_selected, selection.size, selection.size)
-                    dir != null -> dir.name
-                    else -> stringResource(R.string.app_name)
+                    // There is not much space next to the buttons.
+                    selection.isNotEmpty() -> selection.size.toString()
+                    folder != null -> folder.name
+                    else -> stringResource(R.string.files_title)
                 },
                 maxLines = 1,
                 overflow = TextOverflow.MiddleEllipsis,
             )
         },
-        onBack = if (dir != null) {
+        onBack = if (folder != null || selection.isNotEmpty()) {
             { viewModel.goBack() }
         } else {
             null
@@ -179,7 +191,7 @@ fun FilesScreen(
                 SelectionActions(
                     selection = selection,
                     enabled = !busy,
-                    canDownload = isCloud,
+                    canDownload = allCloud,
                     onCopy = { viewModel.copySelection(false) },
                     onMove = { viewModel.copySelection(true) },
                     onDelete = { dialog = FilesDialog.Delete },
@@ -198,7 +210,7 @@ fun FilesScreen(
                     },
                     onSelectAll = viewModel::selectAll,
                 )
-            } else if (dir != null) {
+            } else {
                 FolderActions(
                     sort = sort,
                     showHidden = showHidden,
@@ -206,12 +218,14 @@ fun FilesScreen(
                     onShowHidden = viewModel::setShowHidden,
                     onRefresh = viewModel::refresh,
                 )
-            } else {
-                IconButton(onClick = onSettings) {
-                    Icon(
-                        imageVector = FileIcons.Settings,
-                        contentDescription = stringResource(R.string.files_action_settings),
-                    )
+
+                if (folder == null) {
+                    IconButton(onClick = onSettings) {
+                        Icon(
+                            imageVector = FileIcons.Settings,
+                            contentDescription = stringResource(R.string.files_action_settings),
+                        )
+                    }
                 }
             }
         },
@@ -236,21 +250,30 @@ fun FilesScreen(
     ) { params ->
         FilesEvents(viewModel) { params.snackbarHostState.showSnackbar(it) }
 
-        // Remember the scroll position of every opened folder.
-        stateHolder.SaveableStateProvider(path.joinToString("\n") { it.uri.toString() }) {
-            if (dir == null) {
-                HomeContent(
-                    home = home,
-                    onOpen = viewModel::open,
-                    onPhoneAccess = { dialog = FilesDialog.PhoneAccess },
-                    onRemoveFolder = { dialog = FilesDialog.RemoveFolder(it) },
-                    onSetup = onSetup,
-                    contentPadding = params.contentPadding,
-                )
-            } else {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (folder == null) {
+                TabRow(home = home, tab = tab, onSelect = viewModel::setTab)
+            }
+
+            // Remember the scroll position of every opened folder.
+            val key = "$tab\n" + path.joinToString("\n") { it.uri.toString() }
+            stateHolder.SaveableStateProvider(key) {
                 FolderContent(
                     listing = listing,
+                    clouds = home.clouds,
                     selection = selection,
+                    hints = if (folder == null && home.loaded) {
+                        hints(
+                            home = home,
+                            tab = tab,
+                            phoneHintHidden = phoneHintHidden,
+                            onPhoneAccess = { dialog = FilesDialog.PhoneAccess },
+                            onHidePhoneHint = viewModel::hidePhoneHint,
+                            onSettings = onSettings,
+                        )
+                    } else {
+                        emptyList()
+                    },
                     onOpen = {
                         if (selection.isEmpty()) {
                             viewModel.open(it)
@@ -295,7 +318,7 @@ fun FilesScreen(
         FilesDialog.Delete -> ConfirmDialog(
             title = pluralStringResource(
                 R.plurals.files_delete_title, selection.size, selection.size),
-            message = stringResource(if (isCloud) {
+            message = stringResource(if (anyCloud) {
                 R.string.files_delete_cloud_desc
             } else {
                 R.string.files_delete_phone_desc
@@ -304,16 +327,6 @@ fun FilesScreen(
             onConfirm = {
                 dialog = null
                 viewModel.deleteSelection()
-            },
-            onDismiss = { dialog = null },
-        )
-        is FilesDialog.RemoveFolder -> ConfirmDialog(
-            title = stringResource(R.string.files_remove_folder_title, d.folder.name),
-            message = stringResource(R.string.files_remove_folder_desc),
-            confirm = stringResource(R.string.files_action_remove),
-            onConfirm = {
-                dialog = null
-                viewModel.removeFolder(d.folder)
             },
             onDismiss = { dialog = null },
         )
@@ -638,141 +651,104 @@ private fun TransferBar(transfer: TransferState) {
     }
 }
 
+/** Chooses between everything and a single place. */
 @Composable
-private fun HomeContent(
+private fun TabRow(home: Home, tab: FilesTab, onSelect: (FilesTab) -> Unit) {
+    val tabs = buildList {
+        add(Triple(FilesTab.All, FileIcons.Folder, stringResource(R.string.files_tab_all)))
+        if (home.hasPhone) {
+            add(Triple(
+                FilesTab.Phone, FileIcons.Phone, stringResource(R.string.files_header_phone)))
+        }
+        for (cloud in home.clouds) {
+            add(Triple(
+                FilesTab.Cloud(cloud.item.name),
+                if (cloud.isVault) FileIcons.Lock else FileIcons.Cloud,
+                cloud.item.name,
+            ))
+        }
+    }
+
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(tabs) { [value, icon, name] ->
+            val description = stringResource(R.string.files_tab_desc, name)
+
+            FilterChip(
+                selected = value == tab,
+                onClick = { onSelect(value) },
+                modifier = Modifier.semantics { contentDescription = description },
+                label = { Text(text = name) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+            )
+        }
+    }
+}
+
+/** Something that is missing for seeing all files. */
+private data class Hint(
+    val text: String,
+    val action: String,
+    val onAction: () -> Unit,
+    val onHide: (() -> Unit)? = null,
+)
+
+@Composable
+private fun hints(
     home: Home,
-    onOpen: (FileItem) -> Unit,
+    tab: FilesTab,
+    phoneHintHidden: Boolean,
     onPhoneAccess: () -> Unit,
-    onRemoveFolder: (FileItem) -> Unit,
-    onSetup: (SetupType) -> Unit,
-    contentPadding: PaddingValues,
-) {
-    if (!home.loaded) {
-        Centered(contentPadding) { CircularProgressIndicator() }
-        return
+    onHidePhoneHint: () -> Unit,
+    onSettings: () -> Unit,
+): List<Hint> = buildList {
+    if (tab == FilesTab.All && home.clouds.isEmpty()) {
+        add(Hint(
+            text = stringResource(R.string.files_hint_cloud),
+            action = stringResource(R.string.files_action_settings),
+            onAction = onSettings,
+        ))
     }
-
-    PreferenceColumn(contentPadding = contentPadding) {
-        category("phone", R.string.files_header_phone)
-
-        val places = home.volumes.map { it to false } + home.folders.map { it to true }
-
-        itemsIndexed(places, key = { _, place -> place.first.uri.toString() }) { index, place ->
-            val [item, isFolder] = place
-
-            PlaceItem(
-                icon = when {
-                    isFolder -> FileIcons.Folder
-                    index == 0 -> FileIcons.Phone
-                    else -> FileIcons.SdCard
-                },
-                title = item.name,
-                summary = if (isFolder) stringResource(R.string.files_folder_desc) else null,
-                index = index,
-                count = places.size + 1,
-                onClick = { onOpen(item) },
-                onLongClick = if (isFolder) {
-                    { onRemoveFolder(item) }
-                } else {
-                    null
-                },
-            )
-        }
-
-        item(key = "phone_access") {
-            PlaceItem(
-                icon = FileIcons.Settings,
-                title = stringResource(R.string.files_access_title),
-                summary = stringResource(if (home.hasAllAccess) {
-                    R.string.files_access_summary_all
-                } else if (home.folders.isNotEmpty()) {
-                    R.string.files_access_summary_folders
-                } else {
-                    R.string.files_access_summary_none
-                }),
-                index = places.size,
-                count = places.size + 1,
-                onClick = onPhoneAccess,
-            )
-        }
-
-        category("clouds", R.string.files_header_clouds)
-
-        itemsIndexed(home.clouds, key = { _, cloud -> "cloud_${cloud.item.name}" }) { index, cloud ->
-            PlaceItem(
-                icon = if (cloud.isVault) FileIcons.Lock else FileIcons.Cloud,
-                title = cloud.item.name,
-                summary = cloudSummary(cloud),
-                index = index,
-                count = home.clouds.size,
-                onClick = { onOpen(cloud.item) },
-            )
-        }
-
-        category("connect", R.string.pref_header_setup)
-
-        val setupItems = listOf(
-            SetupType.GOOGLE_DRIVE to R.string.setup_google_name,
-            SetupType.KDRIVE to R.string.setup_kdrive_name,
-            SetupType.FILEN to R.string.setup_filen_name,
-            SetupType.VAULT to R.string.setup_vault_name,
-        )
-
-        itemsIndexed(setupItems, key = { _, item -> "setup_${item.first}" }) { index, item ->
-            Preference(
-                onClick = { onSetup(item.first) },
-                shapes = betterSegmentedShapes(index, setupItems.size),
-                title = { Text(text = stringResource(item.second)) },
-            )
-        }
+    if (tab == FilesTab.All && !home.hasPhone && !phoneHintHidden) {
+        add(Hint(
+            text = stringResource(R.string.files_hint_phone),
+            action = stringResource(R.string.files_hint_phone_action),
+            onAction = onPhoneAccess,
+            onHide = onHidePhoneHint,
+        ))
     }
 }
 
 @Composable
-private fun cloudSummary(cloud: CloudPlace): String {
-    val context = LocalContext.current
-    val type = stringResource(when (cloud.type) {
-        SetupType.GOOGLE_DRIVE.rcloneType -> R.string.setup_google_name
-        SetupType.KDRIVE.rcloneType -> R.string.setup_kdrive_name
-        SetupType.FILEN.rcloneType -> R.string.setup_filen_name
-        SetupType.VAULT.rcloneType -> R.string.setup_vault_name
-        else -> R.string.files_other_cloud
-    })
-    val free = cloud.usage?.let { usage ->
-        usage.free ?: usage.used?.let { used -> usage.total?.minus(used) }
+private fun HintCard(hint: Hint) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Column(modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 8.dp)) {
+            Text(text = hint.text)
+            Row(modifier = Modifier.align(Alignment.End)) {
+                hint.onHide?.let {
+                    TextButton(onClick = it) {
+                        Text(text = stringResource(R.string.files_action_hide))
+                    }
+                }
+                TextButton(onClick = hint.onAction) {
+                    Text(text = hint.action)
+                }
+            }
+        }
     }
-
-    return if (free != null) {
-        stringResource(
-            R.string.files_cloud_free, type, Formatter.formatShortFileSize(context, free))
-    } else {
-        type
-    }
-}
-
-private fun LazyListScope.category(key: String, title: Int) = item(key = "category_$key") {
-    PreferenceCategory(title = { Text(text = stringResource(title)) })
-}
-
-@Composable
-private fun PlaceItem(
-    icon: ImageVector,
-    title: String,
-    summary: String?,
-    index: Int,
-    count: Int,
-    onClick: () -> Unit,
-    onLongClick: (() -> Unit)? = null,
-) {
-    SegmentedListItem(
-        onClick = onClick,
-        shapes = betterSegmentedShapes(index, count),
-        leadingContent = { Icon(imageVector = icon, contentDescription = null) },
-        supportingContent = summary?.let { { Text(text = it) } },
-        onLongClick = onLongClick,
-        colors = PreferenceDefaults.preferenceColors(),
-        content = { Text(text = title) },
-    )
 }
 
 @Composable
@@ -788,7 +764,9 @@ private fun Centered(contentPadding: PaddingValues, content: @Composable () -> U
 @Composable
 private fun FolderContent(
     listing: Listing,
+    clouds: List<CloudPlace>,
     selection: Set<FileItem>,
+    hints: List<Hint>,
     onOpen: (FileItem) -> Unit,
     onSelect: (FileItem) -> Unit,
     onRetry: () -> Unit,
@@ -807,7 +785,7 @@ private fun FolderContent(
             }
         }
         return
-    } else if (listing.items.isEmpty()) {
+    } else if (listing.items.isEmpty() && listing.failures.isEmpty() && hints.isEmpty()) {
         Centered(contentPadding) {
             if (listing.loading) {
                 CircularProgressIndicator()
@@ -818,6 +796,8 @@ private fun FolderContent(
         return
     }
 
+    val showOrigin = listing.origins.values.toSet().size > 1
+
     Column(modifier = Modifier.fillMaxSize()) {
         if (listing.loading) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -825,9 +805,21 @@ private fun FolderContent(
 
         // The extra space prevents the button from covering the last file.
         PreferenceColumn(contentPadding = contentPadding + PaddingValues(bottom = 88.dp)) {
+            items(hints, key = { "hint_${it.text}" }) { HintCard(it) }
+
+            items(listing.failures, key = { "failure_${it.place}" }) {
+                HintCard(Hint(
+                    text = stringResource(R.string.files_place_failed, it.place, it.message),
+                    action = stringResource(R.string.files_action_retry),
+                    onAction = onRetry,
+                ))
+            }
+
             itemsIndexed(listing.items, key = { _, item -> item.uri.toString() }) { index, item ->
                 FileRow(
                     item = item,
+                    isVault = CloudStore.isRoot(item),
+                    origin = if (showOrigin) origin(listing, clouds, item) else null,
                     selected = item in selection,
                     index = index,
                     count = listing.items.size,
@@ -839,9 +831,43 @@ private fun FolderContent(
     }
 }
 
+private data class Origin(val name: String, val color: Color)
+
+/** Where a file on the start page is. Every kind of place has its own color. */
+@Composable
+private fun origin(listing: Listing, clouds: List<CloudPlace>, item: FileItem): Origin {
+    val place = listing.origins[item.uri]
+    val dark = isSystemInDarkTheme()
+
+    // An encrypted folder that is shown like a file.
+    val isVault = place == null && CloudStore.isRoot(item)
+    if (isVault) {
+        return Origin(
+            stringResource(R.string.setup_vault_name),
+            if (dark) Color(0xffffb59f) else Color(0xffa8371b),
+        )
+    } else if (place == null || !CloudStore.isRoot(place)) {
+        return Origin(
+            stringResource(R.string.files_header_phone),
+            if (dark) Color(0xffc3cad6) else Color(0xff4a5568),
+        )
+    }
+
+    val color = when (clouds.find { it.item.uri == place.uri }?.type) {
+        SetupType.GOOGLE_DRIVE.rcloneType -> if (dark) Color(0xffa9c7ff) else Color(0xff1a62d6)
+        SetupType.KDRIVE.rcloneType -> if (dark) Color(0xff80d5cf) else Color(0xff0a7470)
+        SetupType.FILEN.rcloneType -> if (dark) Color(0xffd3bbff) else Color(0xff6a3fc4)
+        else -> if (dark) Color(0xffe0c38c) else Color(0xff76590f)
+    }
+
+    return Origin(place.name, color)
+}
+
 @Composable
 private fun FileRow(
     item: FileItem,
+    isVault: Boolean,
+    origin: Origin?,
     selected: Boolean,
     index: Int,
     count: Int,
@@ -861,11 +887,29 @@ private fun FileRow(
                     modifier = Modifier.padding(8.dp),
                 )
             } else {
-                FileIcon(item)
+                FileIcon(item, isVault)
             }
         },
-        supportingContent = if (summary.isNotEmpty()) {
-            { Text(text = summary) }
+        supportingContent = if (summary.isNotEmpty() || origin != null) {
+            {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    origin?.let {
+                        Box(modifier = Modifier.size(8.dp).background(it.color, CircleShape))
+                        Text(
+                            text = it.name,
+                            modifier = Modifier.weight(1f, fill = false),
+                            color = it.color,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(text = summary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         } else {
             null
         },
@@ -903,7 +947,7 @@ private fun fileSummary(context: Context, item: FileItem): String = listOfNotNul
 ).joinToString(" · ")
 
 @Composable
-private fun FileIcon(item: FileItem) {
+private fun FileIcon(item: FileItem, isVault: Boolean) {
     val context = LocalContext.current
     val size = 40.dp
     val sizePixels = with(LocalDensity.current) { size.roundToPx() }
@@ -925,6 +969,7 @@ private fun FileIcon(item: FileItem) {
     } else {
         Icon(
             imageVector = when {
+                isVault -> FileIcons.Lock
                 item.isDir -> FileIcons.Folder
                 item.isImage -> FileIcons.Image
                 item.mimeType.startsWith("video/") -> FileIcons.Movie

@@ -20,6 +20,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -32,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -133,6 +135,7 @@ object PhoneAccess {
 fun PhoneAccessDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var hasAll by remember { mutableStateOf(PhoneAccess.hasAll(context)) }
+    var folders by remember { mutableStateOf(PhoneAccess.folders(context)) }
 
     val requestSettings = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -194,6 +197,20 @@ fun PhoneAccessDialog(onChanged: () -> Unit, onDismiss: () -> Unit) {
                 }
 
                 Text(text = stringResource(R.string.files_access_folder_desc))
+                for (folder in folders) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = folder.name, modifier = Modifier.weight(1f))
+                        TextButton(
+                            onClick = {
+                                PhoneAccess.removeFolder(context, folder)
+                                folders = PhoneAccess.folders(context)
+                                onChanged()
+                            },
+                        ) {
+                            Text(text = stringResource(R.string.files_action_remove))
+                        }
+                    }
+                }
                 OutlinedButton(onClick = { requestFolder.launch(null) }) {
                     Text(text = stringResource(R.string.files_access_folder))
                 }

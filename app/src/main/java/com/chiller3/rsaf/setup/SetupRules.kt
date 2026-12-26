@@ -48,6 +48,13 @@ object SetupRules {
                 && folder != ".."
                 && folder.none { it in "/\\:\"" || it.isISOControl() }
 
+    /** The same rules as in rclone, but without characters that are easy to get wrong. */
+    fun isValidAccountName(name: String): Boolean =
+        name.isEmpty() || (name.length <= 40
+                && name == name.trim()
+                && (name.first().isLetterOrDigit())
+                && name.all { it.isLetterOrDigit() || it in " _-.+@" })
+
     fun uniqueName(base: String, existing: Collection<String>): String =
         generateSequence(1) { it + 1 }
             .map { if (it == 1) base else "$base-$it" }

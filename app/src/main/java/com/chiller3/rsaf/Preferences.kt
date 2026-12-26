@@ -24,6 +24,7 @@ class Preferences(private val context: Context) {
         const val PREF_VERBOSE_RCLONE_LOGS = "verbose_rclone_logs"
         private const val PREF_FILES_SORT = "files_sort"
         private const val PREF_FILES_SHOW_HIDDEN = "files_show_hidden"
+        private const val PREF_FILES_PHONE_HINT_HIDDEN = "files_phone_hint_hidden"
         private const val PREF_NEXT_NOTIFICATION_ID = "next_notification_id"
 
         // This needs to be large enough to account for activity transitions, where the lock state
@@ -87,6 +88,11 @@ class Preferences(private val context: Context) {
             .let { name -> FileSort.entries.find { it.name == name } }
             ?: FileSort.NAME
         set(sort) = prefs.edit { putString(PREF_FILES_SORT, sort.name) }
+
+    /** Whether the user does not want to be asked about access to the files on the device. */
+    var filesPhoneHintHidden: Boolean
+        get() = prefs.getBoolean(PREF_FILES_PHONE_HINT_HIDDEN, false)
+        set(enabled) = prefs.edit { putBoolean(PREF_FILES_PHONE_HINT_HIDDEN, enabled) }
 
     /** Whether the file explorer shows files that start with a dot. */
     var filesShowHidden: Boolean

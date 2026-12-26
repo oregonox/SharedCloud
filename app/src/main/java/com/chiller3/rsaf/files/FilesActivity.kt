@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import com.chiller3.rsaf.BaseActivity
 import com.chiller3.rsaf.rclone.KeepAliveService
 import com.chiller3.rsaf.settings.SettingsActivity
-import com.chiller3.rsaf.setup.SetupActivity
 import com.chiller3.rsaf.ui.theme.AppTheme
 
 /** The file explorer, which is what the user sees when opening the app. */
@@ -57,7 +56,6 @@ class FilesActivity : BaseActivity() {
             FilesScreen(
                 viewModel = viewModel,
                 onSettings = { startActivity(Intent(this, SettingsActivity::class.java)) },
-                onSetup = { startActivity(SetupActivity.createIntent(this, it)) },
             )
         }
     }

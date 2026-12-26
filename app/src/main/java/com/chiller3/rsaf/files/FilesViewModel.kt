@@ -41,26 +41,54 @@ data class CloudPlace(
     val item: FileItem,
     /** The type of the remote in rclone. */
     val type: String,
-    val usage: RcloneRpc.Usage? = null,
-)
+    /** What an encrypted folder encrypts. */
+    val wrapped: String? = null,
+) {
+    val isVault: Boolean
+        get() = type == SetupType.VAULT.rcloneType
+}
 
+/** Everything that the user has connected or allowed. */
 data class Home(
     val hasAllAccess: Boolean = false,
+    /** The internal storage and SD cards. */
     val volumes: List<FileItem> = emptyList(),
+    /** Folders that the user has chosen. */
     val folders: List<FileItem> = emptyList(),
     val clouds: List<CloudPlace> = emptyList(),
     val loaded: Boolean = false,
-)
+) {
+    val hasPhone: Boolean
+        get() = volumes.isNotEmpty() || folders.isNotEmpty()
+}
+
+/** What the start page shows. */
+sealed interface FilesTab {
+    data object All : FilesTab
+
+    data object Phone : FilesTab
+
+    data class Cloud(val remote: String) : FilesTab
+}
+
+/** A place whose files could not be listed. */
+data class ListingFailure(val place: String, val message: String)
 
 data class Listing(
     val items: List<FileItem> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
+    /** The start page still shows the files of all other places. */
+    val failures: List<ListingFailure> = emptyList(),
+    /** The place of every file if there is more than one. */
+    val origins: Map<Uri, FileItem> = emptyMap(),
+    /** Whole places that are shown like folders. They can only be opened. */
+    val places: Set<Uri> = emptySet(),
 )
 
 data class Clipboard(
     val items: List<FileItem>,
-    val parent: FileItem?,
+    val parents: Set<FileItem>,
     val move: Boolean,
 )
 
@@ -83,7 +111,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         private val TAG = FilesViewModel::class.java.simpleName
 
-        private const val USAGE_MAX_AGE_MS = 5 * 60 * 1000L
+        private const val AUTHORITY_STORAGE = "com.android.externalstorage.documents"
 
         /** Copies of files that can't be opened directly. They are deleted when locking. */
         fun openedDir(context: Context) = File(context.cacheDir, "opened")
@@ -94,9 +122,16 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     private val _home = MutableStateFlow(Home())
     val home = _home.asStateFlow()
 
+    private val _tab = MutableStateFlow<FilesTab>(FilesTab.All)
+    val tab = _tab.asStateFlow()
+
     /** The opened folders. This is empty on the start page. */
     private val _path = MutableStateFlow<List<FileItem>>(emptyList())
     val path = _path.asStateFlow()
+
+    /** Where new files go. This is null if more than one place is shown. */
+    private val _dir = MutableStateFlow<FileItem?>(null)
+    val dir = _dir.asStateFlow()
 
     private val _listing = MutableStateFlow(Listing())
     val listing = _listing.asStateFlow()
@@ -130,15 +165,17 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     private val _showHidden = MutableStateFlow(prefs.filesShowHidden)
     val showHidden = _showHidden.asStateFlow()
 
-    private val usageTimes = mutableMapOf<FileItem, Long>()
+    private val _phoneHintHidden = MutableStateFlow(prefs.filesPhoneHintHidden)
+    val phoneHintHidden = _phoneHintHidden.asStateFlow()
+
+    /** What was last seen in a place, so that the start page is never empty without a reason. */
+    private val placeItems = mutableMapOf<Uri, List<FileItem>>()
     private var listJob: Job? = null
     private var homeJob: Job? = null
     // Everything in the current folder, including hidden files.
     private var allItems = emptyList<FileItem>()
 
     init {
-        refreshHome()
-
         viewModelScope.launch {
             TransferService.finished.collect(::transferFinished)
         }
@@ -177,26 +214,29 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Update the accounts, the access to the device, and the start page if it is shown. */
     fun refreshHome() {
         homeJob?.cancel()
         homeJob = viewModelScope.launch {
-            val usages = _home.value.clouds.associate { it.item to it.usage }
-
             val home = try {
                 withContext(Dispatchers.IO) {
                     val app = getApplication<Application>()
                     val configs = RcloneRpc.remoteConfigs
+                    val hasAllAccess = PhoneAccess.hasAll(app)
 
                     Home(
-                        hasAllAccess = PhoneAccess.hasAll(app),
+                        hasAllAccess = hasAllAccess,
                         volumes = PhoneAccess.volumes(app),
-                        folders = PhoneAccess.folders(app),
+                        // These are already visible with access to everything.
+                        folders = PhoneAccess.folders(app).filter {
+                            !hasAllAccess || it.uri.authority != AUTHORITY_STORAGE
+                        },
                         clouds = RcloneRpc.remoteConfigsRaw
                             // These are meant to be hidden.
                             .filterKeys { configs[it]?.hardBlockedOrDefault != true }
                             .map { [name, config] ->
-                                val item = CloudStore.root(name)
-                                CloudPlace(item, config["type"] ?: "", usages[item])
+                                CloudPlace(
+                                    CloudStore.root(name), config["type"] ?: "", config["remote"])
                             }
                             .sortedBy { it.item.name.lowercase() },
                         loaded = true,
@@ -211,35 +251,26 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
             }
             _home.value = home
 
-            // This needs the network, so it must not delay anything else.
-            val now = SystemClock.elapsedRealtime()
-            for (cloud in home.clouds) {
-                val updated = usageTimes[cloud.item]
-                if (updated != null && now - updated < USAGE_MAX_AGE_MS) {
-                    continue
-                }
+            // The account may have been removed.
+            val tab = _tab.value
+            if (tab is FilesTab.Cloud && home.clouds.none { it.item.name == tab.remote }) {
+                _tab.value = FilesTab.All
+            }
 
-                launch {
-                    val usage = try {
-                        withContext(Dispatchers.IO) {
-                            RcloneRpc.getUsage("${cloud.item.name}:")
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.d(TAG, "Usage not available", e)
-                        return@launch
-                    }
-
-                    usageTimes[cloud.item] = now
-                    _home.update { home ->
-                        home.copy(clouds = home.clouds.map {
-                            if (it.item == cloud.item) it.copy(usage = usage) else it
-                        })
-                    }
-                }
+            if (_path.value.isEmpty() && _selection.value.isEmpty()) {
+                loadStart(false)
             }
         }
+    }
+
+    fun setTab(tab: FilesTab) {
+        _tab.value = tab
+        load(true)
+    }
+
+    fun hidePhoneHint() {
+        prefs.filesPhoneHintHidden = true
+        _phoneHintHidden.value = true
     }
 
     fun open(item: FileItem) {
@@ -256,7 +287,8 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     /** Show the contents of a remote, for example after it was set up. */
     fun openRemote(remote: String) {
         _viewing.value = null
-        _path.value = listOf(CloudStore.root(remote))
+        _tab.value = FilesTab.Cloud(remote)
+        _path.value = emptyList()
         load(true)
     }
 
@@ -269,6 +301,8 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
         } else if (_path.value.isNotEmpty()) {
             _path.update { it.dropLast(1) }
             load(true)
+        } else if (_tab.value != FilesTab.All) {
+            setTab(FilesTab.All)
         } else {
             return false
         }
@@ -285,12 +319,11 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
         val dir = _path.value.lastOrNull()
         if (dir == null) {
-            allItems = emptyList()
-            _listing.value = Listing()
-            refreshHome()
+            loadStart(!newFolder)
             return
         }
 
+        _dir.value = dir
         if (newFolder) {
             allItems = emptyList()
             _listing.value = Listing(loading = true)
@@ -318,6 +351,97 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                 Listing(error = e.toFilesString(getApplication()))
             }
             _listing.value = listing
+        }
+    }
+
+    /** Load the start page, which shows the files of several places at once. */
+    private fun loadStart(forget: Boolean) {
+        listJob?.cancel()
+
+        val home = _home.value
+        val tab = _tab.value
+        if (!home.loaded) {
+            // This is called again as soon as the places are known.
+            _dir.value = null
+            _listing.value = Listing(loading = true)
+            return
+        }
+
+        // The contents of these are shown.
+        val opened = mutableListOf<FileItem>()
+        // These are shown like folders.
+        val places = mutableListOf<FileItem>()
+        val vaults = home.clouds.filter { it.isVault }
+
+        if (tab == FilesTab.All || tab == FilesTab.Phone) {
+            opened += home.volumes.take(1)
+            places += home.volumes.drop(1)
+            places += home.folders
+        }
+        if (tab == FilesTab.All) {
+            opened += home.clouds.filter { !it.isVault }.map { it.item }
+            places += vaults.map { it.item }
+        } else if (tab is FilesTab.Cloud) {
+            opened += CloudStore.root(tab.remote)
+            places += vaults.filter { it.wrapped?.substringBefore(':') == tab.remote }
+                .map { it.item }
+        }
+
+        _dir.value = if (tab == FilesTab.All) null else opened.firstOrNull()
+
+        val failures = mutableMapOf<Uri, ListingFailure>()
+        val pending = opened.mapTo(mutableSetOf()) { it.uri }
+
+        fun publish() {
+            val origins = mutableMapOf<Uri, FileItem>()
+            val items = places.toMutableList()
+
+            for (place in opened) {
+                for (item in placeItems[place.uri] ?: continue) {
+                    // The names are unreadable in there. The encrypted folder is shown instead.
+                    if (item.isDir && vaults.any { it.wrapped == "${place.name}:${item.name}" }) {
+                        continue
+                    }
+                    origins[item.uri] = place
+                    items += item
+                }
+            }
+
+            allItems = items
+            _listing.value = Listing(
+                items = sortFiles(items, _sort.value, _showHidden.value),
+                loading = pending.isNotEmpty(),
+                failures = opened.mapNotNull { failures[it.uri] },
+                origins = origins,
+                places = places.mapTo(hashSetOf()) { it.uri },
+            )
+        }
+
+        publish()
+
+        listJob = viewModelScope.launch {
+            for (place in opened) {
+                launch {
+                    try {
+                        placeItems[place.uri] = withContext(Dispatchers.IO) {
+                            val store = FileStore.of(getApplication(), place.uri)
+                            if (forget && store is CloudStore) {
+                                store.forget(place)
+                            }
+                            store.list(place).filter { !FileRules.isTempName(it.name) }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed to list place", e)
+                        placeItems.remove(place.uri)
+                        failures[place.uri] =
+                            ListingFailure(place.name, e.toFilesString(getApplication()))
+                    }
+                    pending.remove(place.uri)
+                    publish()
+                }
+            }
         }
     }
 
@@ -349,19 +473,31 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
         rearrange()
     }
 
-    fun toggleSelection(item: FileItem) =
-        _selection.update { if (item in it) it - item else it + item }
+    fun toggleSelection(item: FileItem) {
+        // Deleting or moving a whole place would be dangerous.
+        if (item.uri !in _listing.value.places) {
+            _selection.update { if (item in it) it - item else it + item }
+        }
+    }
 
     fun selectAll() {
-        _selection.value = _listing.value.items.toSet()
+        val listing = _listing.value
+        _selection.value = listing.items.filterTo(linkedSetOf()) { it.uri !in listing.places }
     }
+
+    private fun parentOf(item: FileItem): FileItem? =
+        _listing.value.origins[item.uri] ?: _dir.value
+
+    private fun parentsOf(items: Collection<FileItem>): Set<FileItem> =
+        items.mapNotNullTo(linkedSetOf(), ::parentOf)
 
     fun clearSelection() {
         _selection.value = emptySet()
     }
 
     fun copySelection(move: Boolean) {
-        _clipboard.value = Clipboard(_selection.value.toList(), _path.value.lastOrNull(), move)
+        val items = _selection.value.toList()
+        _clipboard.value = Clipboard(items, parentsOf(items), move)
         clearSelection()
     }
 
@@ -371,13 +507,13 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun paste() {
         val clipboard = _clipboard.value ?: return
-        val target = _path.value.lastOrNull() ?: return
+        val target = _dir.value ?: return
 
         // Copying a folder into itself makes no sense.
         if (clipboard.items.any { item -> _path.value.any { it.uri == item.uri } }) {
             showMessage(string(R.string.files_error_into_itself))
             return
-        } else if (clipboard.move && clipboard.parent?.uri == target.uri) {
+        } else if (clipboard.move && clipboard.parents.any { it.uri == target.uri }) {
             showMessage(string(R.string.files_error_already_here))
             return
         }
@@ -395,7 +531,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
         withContext(Dispatchers.Main) {
             // A copy in the same folder always needs a new name.
-            if (existing == 0 || clipboard.parent?.uri == target.uri) {
+            if (existing == 0 || clipboard.parents.any { it.uri == target.uri }) {
                 startTransfer(clipboard, target, Conflict.KEEP_BOTH)
             } else {
                 _pendingPaste.value = PendingPaste(clipboard, target, existing)
@@ -417,7 +553,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
         TransferService.start(getApplication(), TransferRequest(
             sources = clipboard.items,
-            sourceParent = clipboard.parent,
+            sourceParents = clipboard.parents,
             target = target,
             move = clipboard.move,
             conflict = conflict,
@@ -427,9 +563,9 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     private fun transferFinished(finished: FinishedTransfer) {
         val [request, result] = finished
 
-        val current = _path.value.lastOrNull()?.uri
-        if (current != null
-            && (current == request.target.uri || current == request.sourceParent?.uri)) {
+        val changed = request.sourceParents + request.target
+        val shown = _listing.value.origins.values + listOfNotNull(_dir.value)
+        if (shown.any { place -> changed.any { it.uri == place.uri } }) {
             refresh()
         }
 
@@ -453,7 +589,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Copy files that were chosen in Android's file picker into the current folder. */
     fun import(uris: List<Uri>) {
-        val target = _path.value.lastOrNull() ?: return
+        val target = _dir.value ?: return
         if (uris.isEmpty()) {
             return
         }
@@ -470,7 +606,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
         runAction {
             val store = DocumentStore(resolver)
-            pasteOrAsk(Clipboard(uris.map(store::openable), null, false), target)
+            pasteOrAsk(Clipboard(uris.map(store::openable), emptySet(), false), target)
         }
     }
 
@@ -491,7 +627,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     /** Save to the device without having to go there first. */
     fun download(folder: FileItem?) {
         val items = _selection.value.toList()
-        val parent = _path.value.lastOrNull()
+        val parents = parentsOf(items)
 
         runAction {
             // Android's own folder for downloads always exists, but better be safe.
@@ -500,19 +636,22 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
             withContext(Dispatchers.Main) {
                 clearSelection()
-                startTransfer(Clipboard(items, parent, false), target, Conflict.KEEP_BOTH)
+                startTransfer(Clipboard(items, parents, false), target, Conflict.KEEP_BOTH)
             }
         }
     }
 
     /** Returns null if the name is fine. */
     fun checkName(name: String, item: FileItem?): String? {
-        val dir = _path.value.lastOrNull() ?: return null
+        val dir = (if (item != null) parentOf(item) else _dir.value) ?: return null
         val store = FileStore.of(getApplication(), dir.uri)
 
         return if (!store.isValidName(name)) {
             string(R.string.files_error_name)
-        } else if (allItems.any { it != item && it.name.equals(name, ignoreCase = true) }) {
+        } else if (allItems.any {
+                it != item && it.name.equals(name, ignoreCase = true)
+                        && parentOf(it)?.uri == dir.uri
+            }) {
             string(R.string.files_error_exists)
         } else {
             null
@@ -520,7 +659,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun createDir(name: String) {
-        val dir = _path.value.lastOrNull() ?: return
+        val dir = _dir.value ?: return
 
         runAction {
             FileStore.of(getApplication(), dir.uri).createDir(dir, name)
@@ -552,11 +691,6 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.Main) { refresh() }
             }
         }
-    }
-
-    fun removeFolder(folder: FileItem) {
-        PhoneAccess.removeFolder(getApplication(), folder)
-        refreshHome()
     }
 
     /** Open a file in another app. */
@@ -605,7 +739,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
         val transfer = FileTransfer(getApplication(), TransferRequest(
             sources = listOf(item),
-            sourceParent = null,
+            sourceParents = emptySet(),
             target = PhoneStore.item(dir),
             move = false,
             conflict = Conflict.KEEP_BOTH,
@@ -634,7 +768,3 @@ fun sortFiles(items: List<FileItem>, sort: FileSort, showHidden: Boolean): List<
         .filter { showHidden || !it.name.startsWith('.') }
         .sortedWith(compareByDescending<FileItem> { it.isDir }.then(order))
 }
-
-/** Whether an encrypted folder can be recognized by the type of its remote. */
-val CloudPlace.isVault: Boolean
-    get() = type == SetupType.VAULT.rcloneType

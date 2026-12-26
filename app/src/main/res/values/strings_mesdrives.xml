@@ -12,6 +12,8 @@
 
     <!-- Guided setup -->
     <string name="setup_loading">Please wait…</string>
+    <string name="setup_account_name">Name of this connection (optional)</string>
+    <string name="setup_account_name_helper">Useful if you have more than one account. For example: %1$s Work</string>
     <string name="setup_connect">Connect</string>
     <string name="setup_sign_in">Sign in with the browser</string>
     <string name="setup_open_browser">Open browser</string>
@@ -88,25 +90,24 @@
     <string name="error_auth_cancelled">The sign-in was cancelled.</string>
 
     <!-- File explorer -->
+    <string name="files_title">Files</string>
+    <string name="files_tab_desc">Show: %1$s</string>
+    <string name="files_tab_all">All</string>
+    <string name="files_action_hide">Hide</string>
+    <string name="files_hint_cloud">No cloud is connected. Add one in the settings to see its files here.</string>
+    <string name="files_hint_phone">The files on the phone are not shown because MesDrives has no access to them.</string>
+    <string name="files_hint_phone_action">Allow access</string>
+    <string name="files_place_failed">%1$s: %2$s</string>
     <string name="files_header_phone">Phone</string>
-    <string name="files_header_clouds">My clouds</string>
     <string name="files_phone_storage">Whole phone</string>
-    <string name="files_folder_desc">Chosen folder. Press and hold to remove it.</string>
-    <string name="files_other_cloud">Other storage</string>
-    <string name="files_cloud_free">%1$s · %2$s free</string>
     <string name="files_empty">This folder is empty.</string>
     <string name="files_access_title">Access to files on the phone</string>
     <string name="files_access_desc">Choose what MesDrives can see: the whole phone or only some folders.</string>
-    <string name="files_access_summary_all">MesDrives can see the whole phone.</string>
-    <string name="files_access_summary_folders">MesDrives can only see the chosen folders.</string>
-    <string name="files_access_summary_none">MesDrives can\'t see any files on the phone.</string>
     <string name="files_access_all">Allow the whole phone</string>
     <string name="files_access_all_revoke">Revoke access to the whole phone</string>
     <string name="files_access_all_desc">Whole phone: MesDrives can see all your files, except the private data of other apps. Android opens a page where you turn this access on or off.</string>
     <string name="files_access_folder">Choose a folder</string>
     <string name="files_access_folder_desc">Only some folders: this is safer, but Android does not allow choosing Downloads or the whole storage. You can add more than one.</string>
-    <string name="files_remove_folder_title">Remove \"%1$s\"?</string>
-    <string name="files_remove_folder_desc">MesDrives will no longer see this folder. No files are deleted.</string>
     <string name="files_action_settings">Settings</string>
     <string name="files_action_close">Close</string>
     <string name="files_action_more">More actions</string>
@@ -158,10 +159,6 @@
     <string name="files_error_share_folder">Only files can be shared, not folders.</string>
     <string name="files_error_no_app">No app can open this file.</string>
     <string name="files_error_too_large">This file is too large to be shown here.</string>
-    <plurals name="files_selected">
-        <item quantity="one">%1$d selected</item>
-        <item quantity="other">%1$d selected</item>
-    </plurals>
     <plurals name="files_clipboard_copy">
         <item quantity="one">%1$d item to copy</item>
         <item quantity="other">%1$d items to copy</item>

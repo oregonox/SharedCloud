@@ -45,6 +45,7 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -264,6 +265,29 @@ private fun RadioRow(selected: Boolean, enabled: Boolean, label: String, onClick
     }
 }
 
+/** Several accounts of the same cloud can be connected, so they can have their own name. */
+@Composable
+private fun AccountNameField(viewModel: SetupViewModel, enabled: Boolean, type: SetupType) {
+    if (viewModel.isReconnect) {
+        return
+    }
+
+    val name = rememberTextFieldState(viewModel.accountName)
+    val valid = SetupRules.isValidAccountName(name.trimmed)
+
+    LaunchedEffect(name.trimmed) {
+        viewModel.accountName = if (valid) name.trimmed else ""
+    }
+
+    InputField(
+        state = name,
+        label = stringResource(R.string.setup_account_name),
+        enabled = enabled,
+        helper = stringResource(R.string.setup_account_name_helper, setupTitle(type)),
+        isError = !valid,
+    )
+}
+
 @Composable
 private fun GoogleDriveStep(viewModel: SetupViewModel, enabled: Boolean) {
     val clientId = rememberTextFieldState()
@@ -271,6 +295,7 @@ private fun GoogleDriveStep(viewModel: SetupViewModel, enabled: Boolean) {
     val valid = SetupRules.isValidGoogleClient(clientId.trimmed, clientSecret.trimmed)
 
     Text(text = stringResource(R.string.setup_google_intro))
+    AccountNameField(viewModel, enabled, SetupType.GOOGLE_DRIVE)
 
     // The existing client is reused when reconnecting.
     if (!viewModel.isReconnect) {
@@ -303,6 +328,7 @@ private fun GoogleDriveStep(viewModel: SetupViewModel, enabled: Boolean) {
 @Composable
 private fun KdriveStep(viewModel: SetupViewModel, enabled: Boolean) {
     Text(text = stringResource(R.string.setup_kdrive_intro))
+    AccountNameField(viewModel, enabled, SetupType.KDRIVE)
 
     Button(onClick = viewModel::authorizeKdrive, enabled = enabled) {
         Text(text = stringResource(R.string.setup_sign_in))
@@ -372,6 +398,7 @@ private fun FilenStep(viewModel: SetupViewModel, enabled: Boolean) {
     var useApiKey by rememberSaveable { mutableStateOf(false) }
 
     Text(text = stringResource(R.string.setup_filen_intro))
+    AccountNameField(viewModel, enabled, SetupType.FILEN)
 
     InputField(
         state = email,

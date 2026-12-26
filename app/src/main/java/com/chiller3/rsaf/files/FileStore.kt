@@ -261,6 +261,9 @@ object CloudStore : FileStore {
 
     fun root(remote: String) = FileItem(uri("$remote:"), remote, true)
 
+    fun isRoot(item: FileItem): Boolean =
+        item.uri.authority == BuildConfig.DOCUMENTS_AUTHORITY && doc(item).endsWith(':')
+
     fun doc(item: FileItem): String = DocumentsContract.getDocumentId(item.uri)
 
     fun remote(item: FileItem): String = doc(item).substringBefore(':')

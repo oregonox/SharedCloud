@@ -31,8 +31,8 @@ enum class Conflict {
 
 data class TransferRequest(
     val sources: List<FileItem>,
-    /** The folder that contains the sources, if known. */
-    val sourceParent: FileItem?,
+    /** The folders that contain the sources, if known. */
+    val sourceParents: Set<FileItem>,
     val target: FileItem,
     val move: Boolean,
     val conflict: Conflict,
@@ -230,7 +230,7 @@ class FileTransfer(private val context: Context, private val request: TransferRe
         val sourceStore = FileStore.of(context, source.uri)
         val name = existing.localName(source.name)
 
-        if (sourceStore != targetStore || request.sourceParent?.uri == request.target.uri) {
+        if (sourceStore != targetStore || request.sourceParents.any { it.uri == request.target.uri }) {
             return false
         }
         val targetName = if (request.conflict == Conflict.KEEP_BOTH) {
@@ -522,7 +522,7 @@ class FileTransfer(private val context: Context, private val request: TransferRe
 
     private fun refreshListings() {
         forget(request.target)
-        request.sourceParent?.let(::forget)
+        request.sourceParents.forEach(::forget)
     }
 
     /** What exists in a target folder. */

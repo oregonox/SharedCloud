@@ -84,6 +84,10 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
     private lateinit var type: SetupType
     private var reconnectRemote: String? = null
 
+    /** How the user wants to call the new remote. This is empty for the default name. */
+    @Volatile
+    var accountName = ""
+
     // These are accessed by both the main thread and the background operation.
     @Volatile
     private var pendingOptions = emptyMap<String, String>()
@@ -184,7 +188,8 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        val remote = SetupRules.uniqueName(type.defaultName, RcloneRpc.remoteNames.asList())
+        val remote = SetupRules.uniqueName(
+            accountName.ifEmpty { type.defaultName }, RcloneRpc.remoteNames.asList())
 
         createVerified(remote, type.rcloneType, options) {
             RcloneRpc.listNames("$remote:")

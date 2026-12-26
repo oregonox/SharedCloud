@@ -27,6 +27,16 @@ class SetupRulesTest {
     }
 
     @Test
+    fun validateAccountName() {
+        for (name in arrayOf("", "kDrive Travail", "Été-2", "moi@exemple.fr")) {
+            assertTrue(name, SetupRules.isValidAccountName(name))
+        }
+        for (name in arrayOf(" a", "a ", "-a", "a:b", "a/b", "a,b", "[a]")) {
+            assertFalse(name, SetupRules.isValidAccountName(name))
+        }
+    }
+
+    @Test
     fun validateInput() {
         val id = "1-a.apps.googleusercontent.com"
 

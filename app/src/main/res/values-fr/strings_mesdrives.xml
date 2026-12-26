@@ -12,6 +12,8 @@
 
     <!-- Guided setup -->
     <string name="setup_loading">Veuillez patienter…</string>
+    <string name="setup_account_name">Nom de cette connexion (facultatif)</string>
+    <string name="setup_account_name_helper">Utile si vous avez plusieurs comptes. Par exemple : %1$s Travail</string>
     <string name="setup_connect">Se connecter</string>
     <string name="setup_sign_in">Se connecter dans le navigateur</string>
     <string name="setup_open_browser">Ouvrir le navigateur</string>
@@ -88,25 +90,24 @@
     <string name="error_auth_cancelled">La connexion a été annulée.</string>
 
     <!-- File explorer -->
+    <string name="files_title">Fichiers</string>
+    <string name="files_tab_desc">Afficher : %1$s</string>
+    <string name="files_tab_all">Tout</string>
+    <string name="files_action_hide">Masquer</string>
+    <string name="files_hint_cloud">Aucun cloud connecté. Ajoutez-en un dans les paramètres pour voir ses fichiers ici.</string>
+    <string name="files_hint_phone">Les fichiers du téléphone ne sont pas affichés, car MesDrives n\'y a pas accès.</string>
+    <string name="files_hint_phone_action">Donner accès</string>
+    <string name="files_place_failed">%1$s : %2$s</string>
     <string name="files_header_phone">Téléphone</string>
-    <string name="files_header_clouds">Mes clouds</string>
     <string name="files_phone_storage">Tout le téléphone</string>
-    <string name="files_folder_desc">Dossier choisi. Appui long pour le retirer.</string>
-    <string name="files_other_cloud">Autre espace</string>
-    <string name="files_cloud_free">%1$s · %2$s libres</string>
     <string name="files_empty">Ce dossier est vide.</string>
     <string name="files_access_title">Accès aux fichiers du téléphone</string>
     <string name="files_access_desc">Choisissez ce que MesDrives peut voir : tout le téléphone, ou seulement certains dossiers.</string>
-    <string name="files_access_summary_all">MesDrives voit tout le téléphone.</string>
-    <string name="files_access_summary_folders">MesDrives voit seulement les dossiers choisis.</string>
-    <string name="files_access_summary_none">MesDrives ne voit aucun fichier du téléphone.</string>
     <string name="files_access_all">Autoriser tout le téléphone</string>
     <string name="files_access_all_revoke">Retirer l\'accès à tout le téléphone</string>
     <string name="files_access_all_desc">Tout le téléphone : MesDrives voit tous vos fichiers, sauf les données privées des autres applis. Android ouvre une page où vous activez ou désactivez cet accès.</string>
     <string name="files_access_folder">Choisir un dossier</string>
     <string name="files_access_folder_desc">Certains dossiers seulement : c\'est plus prudent, mais Android ne permet pas de choisir Téléchargements ni la mémoire entière. Vous pouvez en ajouter plusieurs.</string>
-    <string name="files_remove_folder_title">Retirer « %1$s » ?</string>
-    <string name="files_remove_folder_desc">MesDrives ne verra plus ce dossier. Aucun fichier n\'est supprimé.</string>
     <string name="files_action_settings">Paramètres</string>
     <string name="files_action_close">Fermer</string>
     <string name="files_action_more">Plus d\'actions</string>
@@ -158,11 +159,6 @@
     <string name="files_error_share_folder">Seuls des fichiers peuvent être partagés, pas des dossiers.</string>
     <string name="files_error_no_app">Aucune appli ne peut ouvrir ce fichier.</string>
     <string name="files_error_too_large">Ce fichier est trop grand pour être affiché ici.</string>
-    <plurals name="files_selected">
-        <item quantity="one">%1$d sélectionné</item>
-        <item quantity="many">%1$d sélectionnés</item>
-        <item quantity="other">%1$d sélectionnés</item>
-    </plurals>
     <plurals name="files_clipboard_copy">
         <item quantity="one">%1$d élément à copier</item>
         <item quantity="many">%1$d éléments à copier</item>

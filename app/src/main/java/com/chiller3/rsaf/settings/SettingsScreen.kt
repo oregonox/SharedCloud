@@ -467,6 +467,23 @@ private fun SettingsContent(
             )
         }
 
+        item(key = "phone_access_header") {
+            PreferenceCategory(
+                title = { Text(text = stringResource(R.string.files_header_phone)) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+
+        item(key = "phone_access") {
+            Preference(
+                onClick = { showPhoneAccessDialog = true },
+                shapes = BetterSegmentedShapes.single(),
+                title = { Text(text = stringResource(R.string.files_access_title)) },
+                summary = { Text(text = stringResource(R.string.files_access_desc)) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+
         item(key = "configuration") {
             PreferenceCategory(
                 title = { Text(text = stringResource(R.string.pref_header_configuration)) },
@@ -529,23 +546,6 @@ private fun SettingsContent(
                 shapes = BetterSegmentedShapes.bottom(),
                 title = { Text(text = stringResource(R.string.pref_pretend_local_name)) },
                 summary = { Text(text = stringResource(R.string.pref_pretend_local_desc)) },
-                modifier = Modifier.animateItem(),
-            )
-        }
-
-        item(key = "phone_access_header") {
-            PreferenceCategory(
-                title = { Text(text = stringResource(R.string.files_header_phone)) },
-                modifier = Modifier.animateItem(),
-            )
-        }
-
-        item(key = "phone_access") {
-            Preference(
-                onClick = { showPhoneAccessDialog = true },
-                shapes = BetterSegmentedShapes.single(),
-                title = { Text(text = stringResource(R.string.files_access_title)) },
-                summary = { Text(text = stringResource(R.string.files_access_desc)) },
                 modifier = Modifier.animateItem(),
             )
         }
