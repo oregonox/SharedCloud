@@ -14,12 +14,20 @@ import java.io.IOException
 object RcloneRpc {
     private const val CUSTOM_OPT_PREFIX = "rsaf:"
     // This is called hidden due to backwards compatibility.
-    private const val CUSTOM_OPT_HARD_BLOCKED = CUSTOM_OPT_PREFIX + "hidden"
+    const val CUSTOM_OPT_HARD_BLOCKED = CUSTOM_OPT_PREFIX + "hidden"
     private const val CUSTOM_OPT_SOFT_BLOCKED = CUSTOM_OPT_PREFIX + "soft_blocked"
     private const val CUSTOM_OPT_DYNAMIC_SHORTCUT = CUSTOM_OPT_PREFIX + "dynamic_shortcut"
     private const val CUSTOM_OPT_THUMBNAILS = CUSTOM_OPT_PREFIX + "thumbnails"
     private const val CUSTOM_OPT_REPORT_USAGE = CUSTOM_OPT_PREFIX + "report_usage"
     private const val CUSTOM_OPT_VFS_OPTIONS_PREFIX = CUSTOM_OPT_PREFIX + "vfs:"
+
+    // MesDrives: These mark the remotes that belong to the common folder.
+    const val CUSTOM_OPT_COMMON = CUSTOM_OPT_PREFIX + "common"
+    const val COMMON_MAIN = "main"
+    const val COMMON_COPY = "copy"
+    // Only for remotes that don't have (obscured) passwords themselves.
+    const val CUSTOM_OPT_COMMON_PASSWORD = CUSTOM_OPT_PREFIX + "common_password"
+    const val CUSTOM_OPT_COMMON_PASSWORD2 = CUSTOM_OPT_PREFIX + "common_password2"
 
     // Keep in sync with preferences_edit_remote.xml
     private const val DEFAULT_HARD_BLOCKED = false
@@ -36,6 +44,9 @@ object RcloneRpc {
                 || key == CUSTOM_OPT_DYNAMIC_SHORTCUT
                 || key == CUSTOM_OPT_THUMBNAILS
                 || key == CUSTOM_OPT_REPORT_USAGE
+                || key == CUSTOM_OPT_COMMON
+                || key == CUSTOM_OPT_COMMON_PASSWORD
+                || key == CUSTOM_OPT_COMMON_PASSWORD2
                 || key.startsWith(CUSTOM_OPT_VFS_OPTIONS_PREFIX)
 
     /**
@@ -570,6 +581,16 @@ object RcloneRpc {
         Rcbridge.rbCacheClearAll(false)
     }
 
+    /** Make a copy of the common folder the one that the user works in. */
+    fun setCommonMain(remote: String) = setRemoteOptions(remote, mapOf(
+        CUSTOM_OPT_COMMON to COMMON_MAIN,
+        CUSTOM_OPT_HARD_BLOCKED to null,
+    ))
+
+    /** Change what an encrypted folder or an alias refers to. */
+    fun setWrappedRemote(remote: String, target: String) =
+        updateRemote(remote, mapOf("remote" to target))
+
     /** List the names in a directory. This fails if the directory does not exist. */
     fun listNames(fs: String): List<String> {
         val output = invoke("operations/list", JSONObject()
@@ -591,7 +612,7 @@ object RcloneRpc {
     }
 
     /** Convert plain-text password to rclone-obscured password. */
-    private fun obscure(password: String): String {
+    fun obscure(password: String): String {
         val output = invoke("core/obscure", JSONObject(mapOf("clear" to password)))
 
         return output.getString("obscured")

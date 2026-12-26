@@ -16,6 +16,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.chiller3.rsaf.Preferences
 import com.chiller3.rsaf.R
+import com.chiller3.rsaf.common.CommonFolder
+import com.chiller3.rsaf.common.CommonSync
 import com.chiller3.rsaf.rclone.RcloneRpc
 import com.chiller3.rsaf.setup.SetupType
 import kotlinx.coroutines.CancellationException
@@ -23,6 +25,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,14 +61,24 @@ data class Home(
     /** Folders that the user has chosen. */
     val folders: List<FileItem> = emptyList(),
     val clouds: List<CloudPlace> = emptyList(),
+    /** The folder that is kept in all clouds, if there is one. */
+    val common: FileItem? = null,
+    /** Folders whose contents are shown decrypted elsewhere. */
+    val hidden: Set<String> = emptySet(),
     val loaded: Boolean = false,
 ) {
     val hasPhone: Boolean
         get() = volumes.isNotEmpty() || folders.isNotEmpty()
+
+    /** What is shown when opening the app. */
+    val startTab: FilesTab
+        get() = if (common != null || !loaded) FilesTab.Common else FilesTab.All
 }
 
 /** What the start page shows. */
 sealed interface FilesTab {
+    data object Common : FilesTab
+
     data object All : FilesTab
 
     data object Phone : FilesTab
@@ -122,7 +137,8 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     private val _home = MutableStateFlow(Home())
     val home = _home.asStateFlow()
 
-    private val _tab = MutableStateFlow<FilesTab>(FilesTab.All)
+    // This becomes the page with everything if there is no common folder.
+    private val _tab = MutableStateFlow<FilesTab>(FilesTab.Common)
     val tab = _tab.asStateFlow()
 
     /** The opened folders. This is empty on the start page. */
@@ -168,6 +184,9 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     private val _phoneHintHidden = MutableStateFlow(prefs.filesPhoneHintHidden)
     val phoneHintHidden = _phoneHintHidden.asStateFlow()
 
+    private val _commonHintHidden = MutableStateFlow(prefs.commonHintHidden)
+    val commonHintHidden = _commonHintHidden.asStateFlow()
+
     /** What was last seen in a place, so that the start page is never empty without a reason. */
     private val placeItems = mutableMapOf<Uri, List<FileItem>>()
     private var listJob: Job? = null
@@ -178,6 +197,19 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             TransferService.finished.collect(::transferFinished)
+        }
+        viewModelScope.launch {
+            // Other phones may have added files.
+            CommonSync.status
+                .map { it.running != null }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { running ->
+                    if (!running && _tab.value == FilesTab.Common && _path.value.isEmpty()
+                            && _selection.value.isEmpty()) {
+                        loadStart(false)
+                    }
+                }
         }
     }
 
@@ -221,7 +253,12 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
             val home = try {
                 withContext(Dispatchers.IO) {
                     val app = getApplication<Application>()
+                    val common = CommonFolder.cleanUp(prefs::getCommonLastSuccess)
+                    val raw = RcloneRpc.remoteConfigsRaw
                     val configs = RcloneRpc.remoteConfigs
+
+                    CommonSync.checkIfNeeded(app, common, CommonFolder.clouds(raw))
+
                     val hasAllAccess = PhoneAccess.hasAll(app)
 
                     Home(
@@ -231,14 +268,23 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                         folders = PhoneAccess.folders(app).filter {
                             !hasAllAccess || it.uri.authority != AUTHORITY_STORAGE
                         },
-                        clouds = RcloneRpc.remoteConfigsRaw
+                        clouds = raw
                             // These are meant to be hidden.
                             .filterKeys { configs[it]?.hardBlockedOrDefault != true }
+                            .filterValues { !CommonFolder.isMember(it) }
                             .map { [name, config] ->
                                 CloudPlace(
                                     CloudStore.root(name), config["type"] ?: "", config["remote"])
                             }
                             .sortedBy { it.item.name.lowercase() },
+                        common = common.find { it.isMain }
+                            ?.let { CommonFolder.files(it, app.getString(R.string.common_tab)) },
+                        hidden = raw.values
+                            .filter {
+                                CommonFolder.isMember(it)
+                                        || it["type"] == SetupType.VAULT.rcloneType
+                            }
+                            .mapNotNullTo(hashSetOf()) { it["remote"] },
                         loaded = true,
                     )
                 }
@@ -253,7 +299,9 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
             // The account may have been removed.
             val tab = _tab.value
-            if (tab is FilesTab.Cloud && home.clouds.none { it.item.name == tab.remote }) {
+            if ((tab == FilesTab.Common && home.common == null)
+                    || (tab is FilesTab.Cloud
+                            && home.clouds.none { it.item.name == tab.remote })) {
                 _tab.value = FilesTab.All
             }
 
@@ -273,6 +321,11 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
         _phoneHintHidden.value = true
     }
 
+    fun hideCommonHint() {
+        prefs.commonHintHidden = true
+        _commonHintHidden.value = true
+    }
+
     fun open(item: FileItem) {
         if (item.isDir) {
             _path.update { it + item }
@@ -284,10 +337,15 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Show the common folder after it was set up. */
+    fun openCommon() = openTab(FilesTab.Common)
+
     /** Show the contents of a remote, for example after it was set up. */
-    fun openRemote(remote: String) {
+    fun openRemote(remote: String) = openTab(FilesTab.Cloud(remote))
+
+    private fun openTab(tab: FilesTab) {
         _viewing.value = null
-        _tab.value = FilesTab.Cloud(remote)
+        _tab.value = tab
         _path.value = emptyList()
         load(true)
     }
@@ -301,8 +359,8 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
         } else if (_path.value.isNotEmpty()) {
             _path.update { it.dropLast(1) }
             load(true)
-        } else if (_tab.value != FilesTab.All) {
-            setTab(FilesTab.All)
+        } else if (_tab.value != _home.value.startTab) {
+            setTab(_home.value.startTab)
         } else {
             return false
         }
@@ -373,6 +431,11 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
         val places = mutableListOf<FileItem>()
         val vaults = home.clouds.filter { it.isVault }
 
+        if (tab == FilesTab.Common) {
+            opened += listOfNotNull(home.common)
+        } else if (tab == FilesTab.All) {
+            places += listOfNotNull(home.common)
+        }
         if (tab == FilesTab.All || tab == FilesTab.Phone) {
             opened += home.volumes.take(1)
             places += home.volumes.drop(1)
@@ -399,7 +462,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
             for (place in opened) {
                 for (item in placeItems[place.uri] ?: continue) {
                     // The names are unreadable in there. The encrypted folder is shown instead.
-                    if (item.isDir && vaults.any { it.wrapped == "${place.name}:${item.name}" }) {
+                    if (item.isDir && "${place.name}:${item.name}" in home.hidden) {
                         continue
                     }
                     origins[item.uri] = place
@@ -663,6 +726,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
         runAction {
             FileStore.of(getApplication(), dir.uri).createDir(dir, name)
+            CommonSync.itemsChanged(getApplication(), listOf(dir))
             withContext(Dispatchers.Main) { refresh() }
         }
     }
@@ -675,6 +739,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
         runAction {
             FileStore.of(getApplication(), item.uri).rename(item, name)
+            CommonSync.itemsChanged(getApplication(), listOf(item))
             withContext(Dispatchers.Main) { refresh() }
         }
     }
@@ -688,6 +753,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                     FileStore.of(getApplication(), item.uri).delete(item)
                 }
             } finally {
+                CommonSync.itemsChanged(getApplication(), items)
                 withContext(Dispatchers.Main) { refresh() }
             }
         }

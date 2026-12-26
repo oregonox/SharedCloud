@@ -14,7 +14,11 @@ import com.chiller3.rsaf.R
 import com.chiller3.rsaf.RandomUtils
 import com.chiller3.rsaf.binding.rcbridge.RbError
 import com.chiller3.rsaf.binding.rcbridge.Rcbridge
+import com.chiller3.rsaf.common.CommonFolder
+import com.chiller3.rsaf.common.CommonSync
 import com.chiller3.rsaf.extension.toException
+import com.chiller3.rsaf.files.FilesException
+import com.chiller3.rsaf.Preferences
 import com.chiller3.rsaf.rclone.Authorizer
 import com.chiller3.rsaf.rclone.RcloneConfig
 import com.chiller3.rsaf.rclone.RcloneProvider
@@ -30,16 +34,26 @@ enum class SetupType(val rcloneType: String, val defaultName: String) {
     GOOGLE_DRIVE("drive", "GoogleDrive"),
     KDRIVE("kdrive", "kDrive"),
     FILEN("filen", "Filen"),
-    VAULT("crypt", "Coffre");
+    VAULT("crypt", "Coffre"),
+    /** A folder in all clouds, which consists of several remotes. */
+    COMMON("", "Commun");
 
     companion object {
         /** Cloud accounts that can be connected again when the session has expired. */
         fun forReconnect(rcloneType: String?): SetupType? =
-            entries.find { it != VAULT && it.rcloneType == rcloneType }
+            entries.find { it != VAULT && it != COMMON && it.rcloneType == rcloneType }
     }
 }
 
 data class KdriveInfo(val id: String, val name: String)
+
+data class CommonChoice(
+    val cloud: String,
+    /** Whether the cloud encrypts everything itself. */
+    val isEncrypted: Boolean,
+    /** Whether there is already a common folder, for example from another phone. */
+    val hasFiles: Boolean,
+)
 
 data class VaultPasswords(val password: String, val password2: String) {
     override fun toString(): String = "<passwords>"
@@ -57,6 +71,8 @@ sealed interface SetupStep {
 
     data object Filen : SetupStep
 
+    data class CommonStart(val choices: List<CommonChoice>) : SetupStep
+
     data class VaultFolder(val remotes: List<String>) : SetupStep
 
     /** The passwords can't be verified if [isEmpty] is set. */
@@ -66,18 +82,23 @@ sealed interface SetupStep {
 
     data class VaultConfirm(val passwords: VaultPasswords) : SetupStep
 
-    data class Done(val remote: String, val canAddVault: Boolean) : SetupStep
+    data class Done(
+        val remote: String,
+        val canAddVault: Boolean,
+        val isCommon: Boolean = false,
+    ) : SetupStep
 }
 
 /** A failure that has its own message. */
-private class SetupException(@param:StringRes val messageRes: Int) : Exception()
+private class SetupException(
+    @param:StringRes val messageRes: Int,
+    vararg val args: Any,
+) : Exception()
 
 /** Secrets are only held in memory. They must never be put in a saved instance state or logged. */
 class SetupViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
         private val TAG = SetupViewModel::class.java.simpleName
-
-        private const val ERROR_DIR_NOT_FOUND = "directory not found"
     }
 
     private var initialized = false
@@ -95,6 +116,9 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
     private var vaultRemote = ""
     @Volatile
     private var vaultFolder = ""
+    /** A cloud whose files can be used for checking the passwords. */
+    @Volatile
+    private var commonExisting: String? = null
 
     private val _step = MutableStateFlow<SetupStep?>(null)
     val step = _step.asStateFlow()
@@ -125,6 +149,7 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
             SetupType.KDRIVE -> _step.update { SetupStep.Kdrive }
             SetupType.FILEN -> _step.update { SetupStep.Filen }
             SetupType.VAULT -> startVault(vaultRemote)
+            SetupType.COMMON -> startCommon()
         }
     }
 
@@ -141,7 +166,7 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
                     block()
                 }
             } catch (e: SetupException) {
-                showError(e.messageRes)
+                showError(getApplication<Application>().getString(e.messageRes, *e.args))
             } catch (e: Exception) {
                 // None of the exceptions contain secrets.
                 Log.w(TAG, "Setup operation failed", e)
@@ -169,11 +194,17 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
 
         pendingOptions = emptyMap()
 
+        // Every cloud gets a copy of the common folder.
+        if (CommonFolder.members(RcloneRpc.remoteConfigsRaw).isNotEmpty()) {
+            CommonSync.request(getApplication())
+        }
+
         _step.update {
             SetupStep.Done(
                 remote = remote,
                 canAddVault = !isReconnect
                         && (type == SetupType.GOOGLE_DRIVE || type == SetupType.KDRIVE),
+                isCommon = type == SetupType.COMMON,
             )
         }
     }
@@ -199,7 +230,8 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Try the new credentials with a copy, so that the old ones are kept if they don't work. */
     private fun reconnectVerified(remote: String, options: Map<String, String>) {
-        val copy = SetupRules.uniqueName("$remote-test", RcloneRpc.remoteNames.asList())
+        val copy = SetupRules.uniqueName(
+            remote + SetupRules.TEST_SUFFIX, RcloneRpc.remoteNames.asList())
 
         try {
             RcloneConfig.copyRemote(remote, copy)
@@ -365,15 +397,8 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** List the names in the (encrypted) folder or return null if it does not exist. */
-    private fun listVaultFolder(): List<String>? = try {
-        RcloneRpc.listNames("$vaultRemote:$vaultFolder")
-    } catch (e: Exception) {
-        if (e.message?.contains(ERROR_DIR_NOT_FOUND) == true) {
-            null
-        } else {
-            throw e
-        }
-    }
+    private fun listVaultFolder(): List<String>? =
+        CommonFolder.listNames("$vaultRemote:$vaultFolder")
 
     fun chooseVaultFolder(remote: String, folder: String, existing: Boolean) {
         runInBackground {
@@ -432,6 +457,11 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        if (type == SetupType.COMMON) {
+            runInBackground { createCommon(passwords) }
+            return
+        }
+
         runInBackground {
             val remote = vaultName()
 
@@ -443,6 +473,11 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openVault(passwords: VaultPasswords, isEmpty: Boolean) {
+        if (type == SetupType.COMMON) {
+            runInBackground { createCommon(passwords) }
+            return
+        }
+
         runInBackground {
             val remote = vaultName()
 
@@ -454,5 +489,85 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
             }
             finishSetup(remote)
         }
+    }
+
+    // Common folder.
+
+    private fun startCommon() {
+        runInBackground {
+            val configs = RcloneRpc.remoteConfigsRaw
+            check(CommonFolder.members(configs).isEmpty()) { "Common folder already exists" }
+
+            val choices = CommonFolder.clouds(configs).map { cloud ->
+                val hasFiles = try {
+                    CommonFolder.hasFiles(cloud)
+                } catch (e: Exception) {
+                    // Without knowing this, files with different passwords could be mixed.
+                    Log.w(TAG, "Failed to check $cloud", e)
+                    throw SetupException(
+                        R.string.common_error_cloud,
+                        cloud,
+                        e.toFriendlyString(getApplication()),
+                    )
+                }
+
+                CommonChoice(cloud, CommonFolder.isEncrypted(cloud), hasFiles)
+            }
+
+            _step.update { SetupStep.CommonStart(choices.sortedByDescending { it.hasFiles }) }
+        }
+    }
+
+    fun chooseCommonCloud(cloud: String, choices: List<CommonChoice>) {
+        clearError()
+        vaultRemote = cloud
+        // The chosen one does not need another remote for checking the passwords.
+        commonExisting = choices
+            .filter { it.hasFiles && !it.isEncrypted }
+            .maxByOrNull { it.cloud == cloud }
+            ?.cloud
+
+        _step.update {
+            if (commonExisting != null) {
+                SetupStep.VaultExistingPasswords(false)
+            } else {
+                SetupStep.VaultNewPasswords(VaultPasswords(generatePassword(), generatePassword()))
+            }
+        }
+    }
+
+    private fun createCommon(passwords: VaultPasswords) {
+        val cloud = vaultRemote
+        val existing = commonExisting
+        val remote = CommonFolder.remoteName(cloud)
+
+        Preferences(getApplication()).resetCommon()
+
+        val options =
+            CommonFolder.options(cloud, true, passwords.password, passwords.password2)
+        try {
+            createVerified(remote, CommonFolder.type(cloud), options) {
+                if (existing == cloud) {
+                    // rclone skips names that it can't decrypt.
+                    if (RcloneRpc.listNames("$remote:").isEmpty()) {
+                        throw SetupException(R.string.setup_vault_error_wrong)
+                    }
+                } else if (existing != null) {
+                    try {
+                        CommonFolder.addCopy(existing)
+                    } catch (_: FilesException) {
+                        throw SetupException(R.string.setup_vault_error_wrong)
+                    }
+                }
+
+                RcloneRpc.mkdir("$remote:${CommonFolder.FILES}")
+            }
+        } catch (e: Exception) {
+            // There must not be a copy without the original.
+            CommonFolder.remove()
+            throw e
+        }
+
+        finishSetup(remote)
     }
 }

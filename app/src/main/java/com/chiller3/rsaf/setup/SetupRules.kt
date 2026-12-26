@@ -9,6 +9,9 @@ package com.chiller3.rsaf.setup
 object SetupRules {
     const val DEFAULT_VAULT_FOLDER = "Coffre"
 
+    /** For the temporary copy of an account while trying new credentials. */
+    const val TEST_SUFFIX = "-mesdrives-test"
+
     private const val GOOGLE_CLIENT_ID_SUFFIX = ".apps.googleusercontent.com"
 
     // Only what comes after /drive/. The other number in the URL is the account ID.

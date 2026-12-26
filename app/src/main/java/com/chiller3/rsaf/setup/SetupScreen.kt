@@ -132,6 +132,8 @@ fun SetupScreen(
                         is SetupStep.KdriveChoice -> KdriveChoiceStep(viewModel, !loading, s.drives)
                         SetupStep.KdriveUrl -> KdriveUrlStep(viewModel, !loading)
                         SetupStep.Filen -> FilenStep(viewModel, !loading)
+                        is SetupStep.CommonStart ->
+                            CommonStartStep(viewModel, !loading, s.choices)
                         is SetupStep.VaultFolder -> VaultFolderStep(viewModel, !loading, s.remotes)
                         is SetupStep.VaultExistingPasswords ->
                             VaultExistingPasswordsStep(viewModel, !loading, s.isEmpty)
@@ -162,6 +164,7 @@ private fun setupTitle(type: SetupType) = when (type) {
     SetupType.KDRIVE -> stringResource(R.string.setup_kdrive_name)
     SetupType.FILEN -> stringResource(R.string.setup_filen_name)
     SetupType.VAULT -> stringResource(R.string.setup_vault_name)
+    SetupType.COMMON -> stringResource(R.string.common_title)
 }
 
 private fun openUrl(context: Context, url: String) {
@@ -459,6 +462,65 @@ private fun FilenStep(viewModel: SetupViewModel, enabled: Boolean) {
 }
 
 @Composable
+private fun CommonStartStep(
+    viewModel: SetupViewModel,
+    enabled: Boolean,
+    choices: List<CommonChoice>,
+) {
+    if (choices.isEmpty()) {
+        Text(
+            text = stringResource(R.string.common_no_clouds),
+            color = MaterialTheme.colorScheme.error,
+        )
+        return
+    }
+
+    Text(text = stringResource(R.string.common_intro))
+    for (choice in choices) {
+        Text(
+            text = stringResource(
+                if (choice.isEncrypted) {
+                    R.string.common_cloud_plain
+                } else {
+                    R.string.common_cloud_encrypted
+                },
+                choice.cloud,
+            ),
+        )
+    }
+
+    if (choices.any { it.hasFiles }) {
+        Text(
+            text = stringResource(
+                R.string.common_existing,
+                choices.filter { it.hasFiles }.joinToString { it.cloud },
+            ),
+            fontWeight = FontWeight.Bold,
+        )
+    }
+
+    var cloud by rememberSaveable { mutableStateOf(choices.first().cloud) }
+
+    if (choices.size > 1) {
+        Text(text = stringResource(R.string.common_choose_main))
+        Column {
+            for (choice in choices) {
+                RadioRow(
+                    selected = choice.cloud == cloud,
+                    enabled = enabled,
+                    label = choice.cloud,
+                    onClick = { cloud = choice.cloud },
+                )
+            }
+        }
+    }
+
+    Button(onClick = { viewModel.chooseCommonCloud(cloud, choices) }, enabled = enabled) {
+        Text(text = stringResource(R.string.dialog_action_next))
+    }
+}
+
+@Composable
 private fun VaultFolderStep(viewModel: SetupViewModel, enabled: Boolean, remotes: List<String>) {
     Text(text = stringResource(R.string.setup_vault_intro))
 
@@ -662,14 +724,28 @@ private fun DoneStep(step: SetupStep.Done, onAddVault: (String) -> Unit, onExit:
     val context = LocalContext.current
 
     Text(
-        text = stringResource(R.string.setup_done_title, step.remote),
+        text = if (step.isCommon) {
+            stringResource(R.string.common_done_title)
+        } else {
+            stringResource(R.string.setup_done_title, step.remote)
+        },
         style = MaterialTheme.typography.titleLarge,
     )
-    Text(text = stringResource(R.string.setup_done_desc))
+    Text(
+        text = stringResource(if (step.isCommon) {
+            R.string.common_done_desc
+        } else {
+            R.string.setup_done_desc
+        }),
+    )
 
     Button(
         onClick = {
-            context.startActivity(FilesActivity.createIntent(context, step.remote))
+            context.startActivity(if (step.isCommon) {
+                FilesActivity.createCommonIntent(context)
+            } else {
+                FilesActivity.createIntent(context, step.remote)
+            })
         },
     ) {
         Text(text = stringResource(R.string.setup_done_open))

@@ -18,6 +18,7 @@ import android.util.Log
 import androidx.annotation.UiThread
 import androidx.core.app.ServiceCompat
 import com.chiller3.rsaf.Notifications
+import com.chiller3.rsaf.common.CommonSync
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -154,6 +155,9 @@ class TransferService : Service() {
                 TransferResult(
                     0, 0, listOf(TransferFailure("", e.toFilesString(this))), false)
             }
+
+            // The user may have closed the explorer in the meantime.
+            CommonSync.itemsChanged(this, next.sourceParents + next.target)
 
             handler.post { finished(next, result) }
         }

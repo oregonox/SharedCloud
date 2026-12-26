@@ -25,6 +25,12 @@ class Preferences(private val context: Context) {
         private const val PREF_FILES_SORT = "files_sort"
         private const val PREF_FILES_SHOW_HIDDEN = "files_show_hidden"
         private const val PREF_FILES_PHONE_HINT_HIDDEN = "files_phone_hint_hidden"
+        private const val PREF_COMMON_HINT_HIDDEN = "common_hint_hidden"
+        private const val PREF_COMMON_WIFI_ONLY = "common_wifi_only"
+        private const val PREF_COMMON_DIRTY = "common_dirty"
+        private const val PREF_COMMON_LAST_RUN = "common_last_run"
+        private const val PREF_COMMON_SUCCESS_PREFIX = "common_success:"
+        private const val PREF_COMMON_ERROR_PREFIX = "common_error:"
         private const val PREF_NEXT_NOTIFICATION_ID = "next_notification_id"
 
         // This needs to be large enough to account for activity transitions, where the lock state
@@ -98,6 +104,51 @@ class Preferences(private val context: Context) {
     var filesShowHidden: Boolean
         get() = prefs.getBoolean(PREF_FILES_SHOW_HIDDEN, false)
         set(enabled) = prefs.edit { putBoolean(PREF_FILES_SHOW_HIDDEN, enabled) }
+
+    /** Whether the user does not want to be asked about creating the common folder. */
+    var commonHintHidden: Boolean
+        get() = prefs.getBoolean(PREF_COMMON_HINT_HIDDEN, false)
+        set(enabled) = prefs.edit { putBoolean(PREF_COMMON_HINT_HIDDEN, enabled) }
+
+    /** Whether the copies of the common folder are not updated with mobile data. */
+    var commonWifiOnly: Boolean
+        get() = prefs.getBoolean(PREF_COMMON_WIFI_ONLY, false)
+        set(enabled) = prefs.edit { putBoolean(PREF_COMMON_WIFI_ONLY, enabled) }
+
+    /** Whether the copies may be out of date. */
+    var commonDirty: Boolean
+        get() = prefs.getBoolean(PREF_COMMON_DIRTY, false)
+        set(enabled) = prefs.edit { putBoolean(PREF_COMMON_DIRTY, enabled) }
+
+    /** When all copies were last checked. */
+    var commonLastRun: Long
+        get() = prefs.getLong(PREF_COMMON_LAST_RUN, 0)
+        set(time) = prefs.edit { putLong(PREF_COMMON_LAST_RUN, time) }
+
+    /** When the copy in a cloud was last known to be complete or 0. */
+    fun getCommonLastSuccess(cloud: String): Long =
+        prefs.getLong(PREF_COMMON_SUCCESS_PREFIX + cloud, 0)
+
+    fun setCommonLastSuccess(cloud: String, time: Long) =
+        prefs.edit { putLong(PREF_COMMON_SUCCESS_PREFIX + cloud, time) }
+
+    fun getCommonError(cloud: String): String? =
+        prefs.getString(PREF_COMMON_ERROR_PREFIX + cloud, null)
+
+    fun setCommonError(cloud: String, error: String?) =
+        prefs.edit { putString(PREF_COMMON_ERROR_PREFIX + cloud, error) }
+
+    /** Forget the state of all copies. Existing files are merged again instead of replaced. */
+    fun resetCommon() = prefs.edit {
+        remove(PREF_COMMON_DIRTY)
+        remove(PREF_COMMON_LAST_RUN)
+        for (key in prefs.all.keys) {
+            if (key.startsWith(PREF_COMMON_SUCCESS_PREFIX)
+                    || key.startsWith(PREF_COMMON_ERROR_PREFIX)) {
+                remove(key)
+            }
+        }
+    }
 
     /** Get a unique notification ID that increments on every call. */
     val nextNotificationId: Int

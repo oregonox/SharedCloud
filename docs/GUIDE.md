@@ -4,6 +4,7 @@
 - [Installer l'appli](#installer)
 - [Identifiant client Google](#google) : facultatif mais recommandé
 - [Voir et gérer vos fichiers](#fichiers)
+- [Le dossier commun](#commun)
 - [Premiers essais](#essais)
 - [Lire le dossier chiffré sur un PC](#pc)
 
@@ -106,16 +107,18 @@ Sans identifiant personnel, l'appli utilise celui de rclone. Il est partagé ent
 
 ## Voir et gérer vos fichiers
 
-L'appli s'ouvre sur vos fichiers : le téléphone, puis vos clouds et vos dossiers chiffrés. La roue dentée ouvre les **Paramètres** : connexions, sécurité et options.
+L'appli s'ouvre sur votre [dossier commun](#commun) s'il existe, sinon sur tous vos fichiers. Les boutons du haut changent de vue : **Commun**, **Tout**, **Téléphone**, puis chacun de vos clouds et dossiers chiffrés.
+
+La roue dentée ouvre les **Paramètres** : connexions, sécurité et options. Vous pouvez y connecter plusieurs comptes du même cloud : donnez à chacun un nom différent.
 
 ### Choisir ce que l'appli voit du téléphone
 
-Au départ, elle ne voit rien. Touchez **Accès aux fichiers du téléphone**, puis choisissez :
+Au départ, elle ne voit rien. Touchez **Donner accès** sur la page d'accueil (ou allez dans **Paramètres**, partie **Téléphone**), puis choisissez :
 
 - **Autoriser tout le téléphone** : Android ouvre une page où vous activez l'accès. L'appli voit alors tous vos fichiers, sauf les données privées des autres applis.
 - **Choisir un dossier** : l'appli ne voit que ce dossier. Vous pouvez en ajouter plusieurs. Android refuse Téléchargements et la mémoire entière.
 
-Vous pouvez changer d'avis au même endroit. Un appui long sur un dossier choisi le retire de la liste, sans rien supprimer.
+Vous pouvez changer d'avis dans les Paramètres. **Retirer** enlève un dossier de la liste, sans rien supprimer.
 
 ### Les gestes
 
@@ -125,6 +128,36 @@ Vous pouvez changer d'avis au même endroit. Un appui long sur un dossier choisi
 - **Ajouter** : le bouton **+** crée un dossier ou envoie des fichiers du téléphone.
 
 Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifiée. Un transfert commencé continue quand l'appli est fermée ou verrouillée.
+
+<a name="commun"></a>
+
+## Le dossier commun
+
+C'est un dossier que MesDrives garde à l'identique dans tous vos clouds.
+
+### Le créer
+
+1. Connectez vos clouds dans les **Paramètres**.
+2. Sur la page d'accueil, touchez **Créer** (ou **Paramètres**, puis **Créer le dossier commun**).
+3. Choisissez le cloud qui garde l'original. Vous travaillerez dans celui-ci, et les autres en reçoivent une copie.
+4. Sauvegardez les deux mots de passe affichés. **Sans eux, les fichiers chiffrés sont perdus.** Ce sont les mêmes pour tous les clouds.
+
+Sur Google Drive et kDrive, MesDrives chiffre les fichiers et leurs noms avant l'envoi. Sur Filen, il n'ajoute rien, car Filen chiffre déjà tout. Dans chaque cloud, tout est dans un dossier nommé `MesDrives` : ne le renommez pas et ne modifiez pas son contenu depuis le site du cloud.
+
+### Comment les copies se font
+
+- Elles partent seules après chaque changement fait dans l'appli, et sont vérifiées quand vous ouvrez l'appli.
+- Un cloud connecté plus tard reçoit une copie, s'il a assez de place. Sinon, l'appli l'indique et les autres copies continuent.
+- S'il n'y a pas d'Internet, elles reprennent plus tard.
+- La ligne sous les boutons du haut dit si tout est à jour. Touchez-la pour voir chaque cloud, lancer une copie ou choisir **Copier seulement en Wi-Fi**.
+
+### Ce qu'il faut savoir
+
+- Supprimer un fichier du dossier commun le supprime aussi des copies. Il y reste 30 jours dans un dossier `Corbeille`, à côté des fichiers. Il en va de même pour les anciennes versions des fichiers remplacés.
+- Si vous retirez de l'appli le compte qui garde l'original, la copie la plus récente devient l'original.
+- Nouveau téléphone : connectez vos clouds, puis créez le dossier commun. L'appli trouve l'ancien et demande vos deux mots de passe.
+
+Pour lire le dossier commun sur un PC, suivez [Lire le dossier chiffré sur un PC](#pc) avec le dossier `MesDrives` au lieu de `Coffre`. Vos fichiers sont dans `Fichiers`.
 
 <a name="essais"></a>
 

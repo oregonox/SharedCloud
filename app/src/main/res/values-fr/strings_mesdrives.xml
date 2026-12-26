@@ -194,4 +194,46 @@
         <item quantity="many">%1$d éléments en erreur. Ouvrez MesDrives pour voir le détail.</item>
         <item quantity="other">%1$d éléments en erreur. Ouvrez MesDrives pour voir le détail.</item>
     </plurals>
+
+    <!-- Common folder -->
+    <string name="common_tab">Commun</string>
+    <string name="common_title">Dossier commun</string>
+    <string name="common_hint">Créez un dossier commun : MesDrives en garde une copie dans tous vos clouds, chiffrée là où il le faut.</string>
+    <string name="common_hint_action">Créer</string>
+    <string name="common_pref_create">Créer le dossier commun</string>
+    <string name="common_pref_manage">État des copies</string>
+    <string name="common_pref_desc">Le même dossier dans tous vos clouds. C\'est la page d\'accueil de l\'appli.</string>
+    <string name="common_intro">MesDrives garde le même dossier dans tous vos clouds. Un cloud connecté plus tard reçoit aussi une copie, s\'il a assez de place.</string>
+    <string name="common_cloud_encrypted">• %1$s : chiffré par MesDrives avant l\'envoi</string>
+    <string name="common_cloud_plain">• %1$s : pas de chiffrement en plus, ce cloud chiffre déjà vos fichiers</string>
+    <string name="common_existing">Un dossier commun existe déjà dans : %1$s. Ses fichiers seront repris. Il faudra ses deux mots de passe s\'il est chiffré par MesDrives.</string>
+    <string name="common_choose_main">Quel cloud garde l\'original ? Vous travaillerez dans celui-ci, et les autres en reçoivent une copie.</string>
+    <string name="common_no_clouds">Connectez d\'abord un cloud.</string>
+    <string name="common_error_cloud">%1$s ne répond pas : %2$s</string>
+    <string name="common_error_other_passwords">Le dossier « MesDrives » de ce cloud contient déjà des fichiers qui ne s\'ouvrent pas avec vos mots de passe. Renommez-le sur le site du cloud, puis réessayez.</string>
+    <string name="common_done_title">Le dossier commun est prêt</string>
+    <string name="common_done_desc">Les copies se font toutes seules. L\'appli s\'ouvrira maintenant sur ce dossier.</string>
+    <string name="common_notification_title">Mise à jour du dossier commun</string>
+    <string name="common_status_running">Copie vers %1$s…</string>
+    <string name="common_status_checking">Vérification…</string>
+    <string name="common_status_failed">Copie incomplète : %1$s</string>
+    <string name="common_status_waiting_network">En attente d\'Internet</string>
+    <string name="common_status_waiting_wifi">En attente du Wi-Fi</string>
+    <string name="common_status_single">Un seul cloud pour le moment. Connectez-en un autre pour avoir une copie.</string>
+    <string name="common_status_pending">Copies en attente</string>
+    <string name="common_cloud_main">Original</string>
+    <string name="common_cloud_done">Copie à jour : %1$s</string>
+    <string name="common_cloud_none">Pas encore copié</string>
+    <string name="common_cloud_running">Copie en cours : %1$s</string>
+    <string name="common_wifi_only">Copier seulement en Wi-Fi</string>
+    <string name="common_sync_now">Copier maintenant</string>
+    <string name="common_sync_stop">Arrêter</string>
+    <string name="common_dialog_desc">Modifiez ce dossier depuis MesDrives, pas dans les copies. Un fichier remplacé ou supprimé reste 30 jours dans le dossier « Corbeille » des copies.</string>
+    <string name="common_remove">Retirer de l\'appli</string>
+    <string name="common_remove_desc">Les fichiers restent dans vos clouds, mais ils ne seront plus copiés. Pour les revoir ici, il faudra vos deux mots de passe.</string>
+    <plurals name="common_status_done">
+        <item quantity="one">À jour dans %1$d cloud</item>
+        <item quantity="many">À jour dans %1$d clouds</item>
+        <item quantity="other">À jour dans %1$d clouds</item>
+    </plurals>
 </resources>

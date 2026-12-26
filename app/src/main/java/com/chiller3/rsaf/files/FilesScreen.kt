@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -54,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -80,6 +82,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chiller3.rsaf.R
+import com.chiller3.rsaf.common.CommonDialog
+import com.chiller3.rsaf.common.CommonStatusCard
 import com.chiller3.rsaf.setup.SetupType
 import com.chiller3.rsaf.ui.AppScreen
 import com.chiller3.rsaf.ui.PreferenceColumn
@@ -92,6 +96,8 @@ private sealed interface FilesDialog {
 
     data object CreateDir : FilesDialog
 
+    data object Common : FilesDialog
+
     data class Rename(val item: FileItem) : FilesDialog
 
     data object Delete : FilesDialog
@@ -100,6 +106,7 @@ private sealed interface FilesDialog {
 @Composable
 fun FilesScreen(
     viewModel: FilesViewModel,
+    onCreateCommon: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -108,6 +115,7 @@ fun FilesScreen(
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val dir by viewModel.dir.collectAsStateWithLifecycle()
     val phoneHintHidden by viewModel.phoneHintHidden.collectAsStateWithLifecycle()
+    val commonHintHidden by viewModel.commonHintHidden.collectAsStateWithLifecycle()
     val path by viewModel.path.collectAsStateWithLifecycle()
     val listing by viewModel.listing.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
@@ -131,7 +139,7 @@ fun FilesScreen(
 
     BackHandler(
         enabled = path.isNotEmpty() || selection.isNotEmpty() || viewing != null
-                || tab != FilesTab.All,
+                || tab != home.startTab,
     ) {
         viewModel.goBack()
     }
@@ -253,6 +261,10 @@ fun FilesScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             if (folder == null) {
                 TabRow(home = home, tab = tab, onSelect = viewModel::setTab)
+
+                if (tab == FilesTab.Common && home.common != null) {
+                    CommonStatusCard(onClick = { dialog = FilesDialog.Common })
+                }
             }
 
             // Remember the scroll position of every opened folder.
@@ -261,6 +273,7 @@ fun FilesScreen(
                 FolderContent(
                     listing = listing,
                     clouds = home.clouds,
+                    common = home.common,
                     selection = selection,
                     hints = if (folder == null && home.loaded) {
                         hints(
@@ -269,6 +282,9 @@ fun FilesScreen(
                             phoneHintHidden = phoneHintHidden,
                             onPhoneAccess = { dialog = FilesDialog.PhoneAccess },
                             onHidePhoneHint = viewModel::hidePhoneHint,
+                            commonHintHidden = commonHintHidden,
+                            onCreateCommon = onCreateCommon,
+                            onHideCommonHint = viewModel::hideCommonHint,
                             onSettings = onSettings,
                         )
                     } else {
@@ -293,6 +309,10 @@ fun FilesScreen(
         null -> {}
         FilesDialog.PhoneAccess -> PhoneAccessDialog(
             onChanged = viewModel::refreshHome,
+            onDismiss = { dialog = null },
+        )
+        FilesDialog.Common -> CommonDialog(
+            onRemoved = viewModel::refreshHome,
             onDismiss = { dialog = null },
         )
         FilesDialog.CreateDir -> NameDialog(
@@ -655,6 +675,9 @@ private fun TransferBar(transfer: TransferState) {
 @Composable
 private fun TabRow(home: Home, tab: FilesTab, onSelect: (FilesTab) -> Unit) {
     val tabs = buildList {
+        if (home.common != null) {
+            add(Triple(FilesTab.Common, FileIcons.Sync, stringResource(R.string.common_tab)))
+        }
         add(Triple(FilesTab.All, FileIcons.Folder, stringResource(R.string.files_tab_all)))
         if (home.hasPhone) {
             add(Triple(
@@ -709,8 +732,20 @@ private fun hints(
     phoneHintHidden: Boolean,
     onPhoneAccess: () -> Unit,
     onHidePhoneHint: () -> Unit,
+    commonHintHidden: Boolean,
+    onCreateCommon: () -> Unit,
+    onHideCommonHint: () -> Unit,
     onSettings: () -> Unit,
 ): List<Hint> = buildList {
+    if (tab == FilesTab.All && home.clouds.isNotEmpty() && home.common == null
+            && !commonHintHidden) {
+        add(Hint(
+            text = stringResource(R.string.common_hint),
+            action = stringResource(R.string.common_hint_action),
+            onAction = onCreateCommon,
+            onHide = onHideCommonHint,
+        ))
+    }
     if (tab == FilesTab.All && home.clouds.isEmpty()) {
         add(Hint(
             text = stringResource(R.string.files_hint_cloud),
@@ -765,6 +800,7 @@ private fun Centered(contentPadding: PaddingValues, content: @Composable () -> U
 private fun FolderContent(
     listing: Listing,
     clouds: List<CloudPlace>,
+    common: FileItem?,
     selection: Set<FileItem>,
     hints: List<Hint>,
     onOpen: (FileItem) -> Unit,
@@ -797,6 +833,19 @@ private fun FolderContent(
     }
 
     val showOrigin = listing.origins.values.toSet().size > 1
+    val state = rememberLazyListState()
+
+    // The places are loaded one after another. Without this, the files that are added above the
+    // first visible one would be scrolled out of view.
+    val shown = remember { mutableStateOf(listing.items) }
+    SideEffect {
+        if (shown.value !== listing.items) {
+            shown.value = listing.items
+            if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) {
+                state.requestScrollToItem(0)
+            }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (listing.loading) {
@@ -804,7 +853,10 @@ private fun FolderContent(
         }
 
         // The extra space prevents the button from covering the last file.
-        PreferenceColumn(contentPadding = contentPadding + PaddingValues(bottom = 88.dp)) {
+        PreferenceColumn(
+            state = state,
+            contentPadding = contentPadding + PaddingValues(bottom = 88.dp),
+        ) {
             items(hints, key = { "hint_${it.text}" }) { HintCard(it) }
 
             items(listing.failures, key = { "failure_${it.place}" }) {
@@ -819,7 +871,8 @@ private fun FolderContent(
                 FileRow(
                     item = item,
                     isVault = CloudStore.isRoot(item),
-                    origin = if (showOrigin) origin(listing, clouds, item) else null,
+                    origin = if (showOrigin) origin(listing, clouds, common, item) else null,
+                    isCommon = item.uri == common?.uri,
                     selected = item in selection,
                     index = index,
                     count = listing.items.size,
@@ -835,13 +888,23 @@ private data class Origin(val name: String, val color: Color)
 
 /** Where a file on the start page is. Every kind of place has its own color. */
 @Composable
-private fun origin(listing: Listing, clouds: List<CloudPlace>, item: FileItem): Origin {
+private fun origin(
+    listing: Listing,
+    clouds: List<CloudPlace>,
+    common: FileItem?,
+    item: FileItem,
+): Origin {
     val place = listing.origins[item.uri]
     val dark = isSystemInDarkTheme()
 
     // An encrypted folder that is shown like a file.
     val isVault = place == null && CloudStore.isRoot(item)
-    if (isVault) {
+    if (item.uri == common?.uri) {
+        return Origin(
+            stringResource(R.string.common_title),
+            if (dark) Color(0xff9bd49a) else Color(0xff256b2c),
+        )
+    } else if (isVault) {
         return Origin(
             stringResource(R.string.setup_vault_name),
             if (dark) Color(0xffffb59f) else Color(0xffa8371b),
@@ -867,6 +930,7 @@ private fun origin(listing: Listing, clouds: List<CloudPlace>, item: FileItem): 
 private fun FileRow(
     item: FileItem,
     isVault: Boolean,
+    isCommon: Boolean,
     origin: Origin?,
     selected: Boolean,
     index: Int,
@@ -887,7 +951,7 @@ private fun FileRow(
                     modifier = Modifier.padding(8.dp),
                 )
             } else {
-                FileIcon(item, isVault)
+                FileIcon(item, isVault, isCommon)
             }
         },
         supportingContent = if (summary.isNotEmpty() || origin != null) {
@@ -947,7 +1011,7 @@ private fun fileSummary(context: Context, item: FileItem): String = listOfNotNul
 ).joinToString(" · ")
 
 @Composable
-private fun FileIcon(item: FileItem, isVault: Boolean) {
+private fun FileIcon(item: FileItem, isVault: Boolean, isCommon: Boolean) {
     val context = LocalContext.current
     val size = 40.dp
     val sizePixels = with(LocalDensity.current) { size.roundToPx() }
@@ -969,6 +1033,7 @@ private fun FileIcon(item: FileItem, isVault: Boolean) {
     } else {
         Icon(
             imageVector = when {
+                isCommon -> FileIcons.Sync
                 isVault -> FileIcons.Lock
                 item.isDir -> FileIcons.Folder
                 item.isImage -> FileIcons.Image

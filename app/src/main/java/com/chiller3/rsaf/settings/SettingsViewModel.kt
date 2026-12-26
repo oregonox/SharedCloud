@@ -11,6 +11,8 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.chiller3.rsaf.Logcat
+import com.chiller3.rsaf.common.CommonFolder
+import com.chiller3.rsaf.common.CommonSync
 import com.chiller3.rsaf.rclone.RcloneConfig
 import com.chiller3.rsaf.rclone.RcloneRpc
 import com.chiller3.rsaf.rclone.VfsCache
@@ -59,6 +61,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val _remotes = MutableStateFlow<List<Remote>>(emptyList())
     val remotes = _remotes.asStateFlow()
 
+    private val _hasCommon = MutableStateFlow(false)
+    val hasCommon = _hasCommon.asStateFlow()
+
     private val _alerts = MutableStateFlow<List<SettingsAlert>>(emptyList())
     val alerts = _alerts.asStateFlow()
 
@@ -74,19 +79,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     private suspend fun refreshRemotesInternal() {
         try {
-            val r = withContext(Dispatchers.IO) {
+            val [r, common] = withContext(Dispatchers.IO) {
                 val providers = RcloneRpc.providers
+                val configs = RcloneRpc.remoteConfigsRaw
 
-                RcloneRpc
-                    .remoteConfigsRaw
+                configs
                     .asSequence()
+                    // These have their own settings.
+                    .filter { !CommonFolder.isMember(it.value) }
                     // Silently ignore remote types that are no longer supported.
                     .mapNotNull { providers[it.value["type"]]?.let { p -> Remote(it.key, p) } }
                     .sortedBy { it.name }
-                    .toList()
+                    .toList() to CommonFolder.members(configs).isNotEmpty()
             }
 
             _remotes.update { r }
+            _hasCommon.update { common }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to refresh remotes", e)
             _alerts.update { it + SettingsAlert.ListRemotesFailed(e.toFriendlyString(getApplication())) }
@@ -181,6 +189,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             try {
                 withContext(Dispatchers.IO) {
                     operation(state.uri, state.password)
+
+                    if (state.mode == ImportExportMode.IMPORT) {
+                        // The new accounts may be different ones with the same names.
+                        CommonSync.cancel()
+                        Preferences(getApplication()).resetCommon()
+                    }
                 }
 
                 _alerts.update { it + success }

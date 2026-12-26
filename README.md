@@ -17,6 +17,7 @@ Ce qui change par rapport à RSAF :
 * jetons et mots de passe jamais écrits dans les journaux ;
 * certificats ajoutés à la main sur le téléphone refusés, contre l'interception des connexions ;
 * explorateur de fichiers intégré : téléphone, clouds et dossiers chiffrés, avec copie et déplacement de l'un à l'autre ;
+* dossier commun gardé à l'identique dans tous les clouds, chiffré par l'appli sur Google Drive et kDrive ;
 * accès aux fichiers du téléphone facultatif : tout, seulement certains dossiers, ou rien ;
 * sauvegarde Android désactivée ;
 * ni pub, ni télémétrie, ni serveur intermédiaire.

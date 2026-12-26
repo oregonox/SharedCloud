@@ -19,6 +19,8 @@ import android.os.ParcelFileDescriptor
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.chiller3.rsaf.common.CommonFolder
+import com.chiller3.rsaf.common.CommonSync
 import com.chiller3.rsaf.files.CloudStore
 import com.chiller3.rsaf.files.Conflict
 import com.chiller3.rsaf.files.FileItem
@@ -45,7 +47,8 @@ import kotlin.random.Random
 class FilesTest {
     companion object {
         private const val CLOUD = "Mon kDrive"
-        private const val VAULT = "Mon coffre"
+        private const val VAULT = "Archives secrètes"
+        private const val SECOND_CLOUD = "Mon Google Drive"
     }
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -101,7 +104,9 @@ class FilesTest {
         AppLock.onAuthSuccess()
 
         RcloneRpc.deleteRemote(VAULT)
-        RcloneRpc.deleteRemote(CLOUD)
+        if (CLOUD in RcloneRpc.remoteNames) {
+            RcloneRpc.deleteRemote(CLOUD)
+        }
         cloudDir.deleteRecursively()
         phoneDir.deleteRecursively()
     }
@@ -220,6 +225,129 @@ class FilesTest {
         assertEquals("a", File(phoneDir, "a.txt").readText())
     }
 
+    /** Clouds that are not real have to be allowed first. */
+    private fun useCommonFolder(block: () -> Unit) {
+        val ignoredTypes = CommonFolder.ignoredTypes
+        val prefs = Preferences(appContext)
+        val secondDir = File(cloudDir, "second").apply { mkdirs() }
+
+        CommonFolder.ignoredTypes = ignoredTypes - "alias"
+        prefs.resetCommon()
+        RcloneRpc.createRemote(SECOND_CLOUD, "alias", mapOf("remote" to secondDir.toString()))
+        try {
+            RcloneRpc.createRemote(
+                CommonFolder.remoteName(CLOUD),
+                CommonFolder.type(CLOUD),
+                CommonFolder.options(CLOUD, true, "password", "password2"),
+            )
+            RcloneRpc.mkdir("${main().remote}:${CommonFolder.FILES}")
+            block()
+        } finally {
+            CommonSync.cancel()
+            CommonFolder.remove()
+            if (SECOND_CLOUD in RcloneRpc.remoteNames) {
+                RcloneRpc.deleteRemote(SECOND_CLOUD)
+            }
+            prefs.resetCommon()
+            CommonFolder.ignoredTypes = ignoredTypes
+        }
+    }
+
+    private fun members() = CommonFolder.members(RcloneRpc.remoteConfigsRaw)
+
+    private fun main() = members().first { it.isMain }
+
+    /** Update the copies, no matter whether the app is already doing that too. */
+    private fun syncCommon() {
+        repeat(100) {
+            if (CommonSync.run(appContext)) {
+                return
+            }
+            Thread.sleep(200)
+        }
+        throw AssertionError("Not up to date: ${CommonSync.load(appContext)}")
+    }
+
+    @Test
+    fun commonFolderIsInAllClouds() = useCommonFolder {
+        val original = CommonFolder.files(main(), "Commun")
+        File(phoneDir, "a.txt").writeText("a")
+        assertSuccess(1, transfer(child(phone, "a.txt"), phone, original))
+
+        // The second cloud was connected later and gets everything automatically.
+        assertEquals(1, members().size)
+        syncCommon()
+        assertEquals(setOf(CLOUD, SECOND_CLOUD), members().map { it.cloud }.toSet())
+        val copy = CommonFolder.files(members().first { !it.isMain }, "Copie")
+        assertEquals(listOf("a.txt"), names(copy))
+        assertFalse(cloudDir.walk().any { it.name == "a.txt" })
+        assertTrue(CommonSync.load(appContext).all { it.error == null && it.lastSuccess > 0 })
+
+        // Changes arrive there too, and deleted files are kept for some time.
+        CloudStore.delete(child(original, "a.txt"))
+        CloudStore.createDir(original, "Dossier")
+        syncCommon()
+        assertEquals(listOf("Dossier"), names(copy))
+        val trash = FileItem(CloudStore.uri(members().first { !it.isMain }.trashDoc), "", true)
+        assertEquals(listOf("a.txt"), names(list(trash).single()))
+
+        // The copy is still there after removing the account with the original.
+        CloudStore.createDir(original, "Autre")
+        syncCommon()
+        RcloneRpc.deleteRemote(CLOUD)
+        val left = CommonFolder.cleanUp(Preferences(appContext)::getCommonLastSuccess)
+        assertEquals(listOf(SECOND_CLOUD), left.filter { it.isMain }.map { it.cloud })
+        assertEquals(listOf("Autre", "Dossier"), names(CommonFolder.files(left.single(), "")))
+
+        // Connecting it again must not lose anything.
+        CloudStore.delete(child(CommonFolder.files(left.single(), ""), "Autre"))
+        RcloneRpc.createRemote(CLOUD, "alias", mapOf("remote" to cloudDir.toString()))
+        syncCommon()
+        assertEquals(listOf("Autre", "Dossier"), names(CommonFolder.files(main(), "")))
+    }
+
+    @Test
+    fun useCommonPage() = useCommonFolder {
+        val localeManager = appContext.getSystemService(LocaleManager::class.java)
+        localeManager.applicationLocales = LocaleList.forLanguageTags("fr")
+        try {
+            val original = CommonFolder.files(main(), "Commun")
+            File(phoneDir, "Passeport.txt").writeText("texte")
+            assertSuccess(1, transfer(child(phone, "Passeport.txt"), phone, original))
+
+            // This is what the user sees first.
+            appContext.startActivity(
+                Intent(appContext, FilesActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            waitFor("Passeport.txt")
+            val done = frenchContext.resources
+                .getQuantityString(R.plurals.common_status_done, 2, 2)
+            waitFor(done)
+            screenshot("10-commun")
+            assertEquals(2, members().size)
+
+            click(done)
+            waitFor(string(R.string.common_sync_now))
+            screenshot("11-copies")
+            click(string(R.string.files_action_close))
+
+            // A change is copied without doing anything else.
+            longClick("Passeport.txt")
+            click(string(R.string.files_action_delete))
+            click(string(R.string.files_action_delete))
+            waitUntilGone("Passeport.txt")
+            val copy = CommonFolder.files(members().first { !it.isMain }, "Copie")
+            repeat(100) {
+                if (names(copy).isNotEmpty()) {
+                    Thread.sleep(200)
+                }
+            }
+            assertEquals(emptyList<String>(), names(copy))
+        } finally {
+            localeManager.applicationLocales = LocaleList.getEmptyLocaleList()
+        }
+    }
+
     // Everything below uses the app like a user does.
 
     private fun nodes(): List<AccessibilityNodeInfo> {
@@ -330,20 +458,20 @@ class FilesTest {
         try {
             createImage(File(cloudDir, "Vacances.jpg"))
             File(cloudDir, "Notes.txt").writeText("Première ligne\nDeuxième ligne")
-            File(cloudDir, "Factures").mkdirs()
+            File(cloudDir, "Achats").mkdirs()
 
             appContext.startActivity(
                 Intent(appContext, FilesActivity::class.java).addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             // The files of the phone, the cloud, and the encrypted folder are visible right away.
-            waitFor("Download")
-            waitFor("Factures")
+            waitFor("Android")
+            waitFor("Achats")
             waitFor(VAULT)
             screenshot("1-accueil")
 
             clickTab(CLOUD)
-            waitUntilGone("Download")
-            waitFor("Factures")
+            waitUntilGone("Android")
+            waitFor("Achats")
             // What is encrypted is only shown decrypted.
             waitUntilGone("Coffre")
             screenshot("2-cloud")
@@ -353,7 +481,7 @@ class FilesTest {
             screenshot("3-parametres")
             instrumentation.uiAutomation
                 .performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
-            waitFor("Factures")
+            waitFor("Achats")
 
             click("Notes.txt")
             waitFor("Deuxième ligne")
@@ -368,7 +496,7 @@ class FilesTest {
                 .performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
 
             // Copy two files into the encrypted folder.
-            waitFor("Factures")
+            waitFor("Achats")
             longClick("Vacances.jpg")
             click("Notes.txt")
             screenshot("6-selection")

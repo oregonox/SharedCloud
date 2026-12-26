@@ -11,6 +11,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
+import com.chiller3.rsaf.common.CommonSyncService
 import com.chiller3.rsaf.files.FilesActivity
 import com.chiller3.rsaf.files.TransferProgress
 import com.chiller3.rsaf.files.TransferService
@@ -32,6 +33,7 @@ class Notifications(private val context: Context) {
         const val ID_KEEP_ALIVE = -1
         const val ID_AUTHORIZE = -2
         const val ID_TRANSFER = -3
+        const val ID_COMMON = -4
     }
 
     private val prefs = Preferences(context)
@@ -156,6 +158,30 @@ class Notifications(private val context: Context) {
                 setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
             }
 
+            build()
+        }
+
+    fun createCommonNotification(): Notification =
+        Notification.Builder(context, CHANNEL_ID_KEEP_ALIVE).run {
+            setContentTitle(context.getString(R.string.common_notification_title))
+            setSmallIcon(R.drawable.ic_notifications)
+            setOngoing(true)
+            setOnlyAlertOnce(true)
+            setContentIntent(filesIntent())
+            setProgress(0, 0, true)
+
+            addAction(Notification.Action.Builder(
+                null,
+                context.getString(android.R.string.cancel),
+                PendingIntent.getService(
+                    context,
+                    0,
+                    CommonSyncService.cancelIntent(context),
+                    PendingIntent.FLAG_IMMUTABLE,
+                ),
+            ).build())
+
+            // This is not started by the user, so the 10-second delay for showing it is fine.
             build()
         }
 

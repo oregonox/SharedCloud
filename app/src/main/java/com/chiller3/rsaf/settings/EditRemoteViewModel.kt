@@ -13,6 +13,7 @@ import com.chiller3.rsaf.binding.rcbridge.RbRemoteFeaturesResult
 import com.chiller3.rsaf.binding.rcbridge.Rcbridge
 import com.chiller3.rsaf.extension.toException
 import com.chiller3.rsaf.extension.toSingleLineString
+import com.chiller3.rsaf.common.CommonFolder
 import com.chiller3.rsaf.rclone.RcloneConfig
 import com.chiller3.rsaf.rclone.RcloneRpc
 import com.chiller3.rsaf.rclone.VfsCache
@@ -248,6 +249,7 @@ class EditRemoteViewModel : ViewModel() {
                 withContext(Dispatchers.IO) {
                     RcloneConfig.copyRemote(remote, newRemote)
                     if (delete) {
+                        CommonFolder.cloudRenamed(remote, newRemote)
                         RcloneRpc.deleteRemote(remote)
                     }
                 }

@@ -187,4 +187,45 @@
         <item quantity="one">%1$d item failed. Open MesDrives for details.</item>
         <item quantity="other">%1$d items failed. Open MesDrives for details.</item>
     </plurals>
+
+    <!-- Common folder -->
+    <string name="common_tab">Common</string>
+    <string name="common_title">Common folder</string>
+    <string name="common_hint">Create a common folder: MesDrives keeps a copy of it in all of your clouds, encrypted where it is necessary.</string>
+    <string name="common_hint_action">Create</string>
+    <string name="common_pref_create">Create the common folder</string>
+    <string name="common_pref_manage">State of the copies</string>
+    <string name="common_pref_desc">The same folder in all of your clouds. It is the start page of the app.</string>
+    <string name="common_intro">MesDrives keeps the same folder in all of your clouds. Clouds that are connected later get a copy too if they have enough space.</string>
+    <string name="common_cloud_encrypted">• %1$s: encrypted by MesDrives before uploading</string>
+    <string name="common_cloud_plain">• %1$s: no additional encryption because this cloud already encrypts your files</string>
+    <string name="common_existing">There is already a common folder in: %1$s. Its files will be used. Its two passwords are needed if it is encrypted by MesDrives.</string>
+    <string name="common_choose_main">Which cloud has the original? You will work in this one and the other ones get a copy.</string>
+    <string name="common_no_clouds">Connect a cloud first.</string>
+    <string name="common_error_cloud">%1$s does not respond: %2$s</string>
+    <string name="common_error_other_passwords">The folder “MesDrives” in this cloud already contains files that can\'t be opened with your passwords. Rename it on the website of the cloud and try again.</string>
+    <string name="common_done_title">The common folder is ready</string>
+    <string name="common_done_desc">The copies are made automatically. The app will now open with this folder.</string>
+    <string name="common_notification_title">Updating the common folder</string>
+    <string name="common_status_running">Copying to %1$s…</string>
+    <string name="common_status_checking">Checking…</string>
+    <string name="common_status_failed">Incomplete copy: %1$s</string>
+    <string name="common_status_waiting_network">Waiting for the internet</string>
+    <string name="common_status_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="common_status_single">Only one cloud so far. Connect another one to have a copy.</string>
+    <string name="common_status_pending">Copies are pending</string>
+    <string name="common_cloud_main">Original</string>
+    <string name="common_cloud_done">Copy is up to date: %1$s</string>
+    <string name="common_cloud_none">Not copied yet</string>
+    <string name="common_cloud_running">Copying: %1$s</string>
+    <string name="common_wifi_only">Only copy with Wi-Fi</string>
+    <string name="common_sync_now">Copy now</string>
+    <string name="common_sync_stop">Stop</string>
+    <string name="common_dialog_desc">Change this folder with MesDrives and not in the copies. Replaced and deleted files are kept in the folder “Corbeille” of the copies for 30 days.</string>
+    <string name="common_remove">Remove from the app</string>
+    <string name="common_remove_desc">The files stay in your clouds, but they will not be copied anymore. Your two passwords are needed to see them here again.</string>
+    <plurals name="common_status_done">
+        <item quantity="one">Up to date in %1$d cloud</item>
+        <item quantity="other">Up to date in %1$d clouds</item>
+    </plurals>
 </resources>

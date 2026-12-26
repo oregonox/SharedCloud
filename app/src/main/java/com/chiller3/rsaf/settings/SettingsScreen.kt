@@ -41,6 +41,7 @@ import com.chiller3.rsaf.Preferences
 import com.chiller3.rsaf.R
 import com.chiller3.rsaf.binding.rcbridge.Rcbridge
 import com.chiller3.rsaf.extension.formattedString
+import com.chiller3.rsaf.common.CommonDialog
 import com.chiller3.rsaf.files.PhoneAccessDialog
 import com.chiller3.rsaf.rclone.RcloneConfig
 import com.chiller3.rsaf.rclone.RcloneProvider
@@ -84,6 +85,7 @@ fun SettingsScreen(
     }
 
     val remotes by viewModel.remotes.collectAsStateWithLifecycle()
+    val hasCommon by viewModel.hasCommon.collectAsStateWithLifecycle()
     val importExportState by viewModel.importExportState.collectAsStateWithLifecycle()
 
     val requestInteractiveConfiguration = rememberLauncherForActivityResult(
@@ -221,6 +223,8 @@ fun SettingsScreen(
             notificationsGranted = notificationsGranted,
             localNetworkGranted = localNetworkGranted,
             remotes = remotes,
+            hasCommon = hasCommon,
+            onCommonRemoved = viewModel::remoteEdited,
             addFileExtension = addFileExtension,
             pretendLocal = pretendLocal,
             requireAuth = requireAuth,
@@ -333,6 +337,8 @@ private fun SettingsContent(
     notificationsGranted: Boolean,
     localNetworkGranted: Boolean,
     remotes: List<Remote>,
+    hasCommon: Boolean,
+    onCommonRemoved: () -> Unit,
     addFileExtension: Boolean,
     pretendLocal: Boolean,
     requireAuth: Boolean,
@@ -391,6 +397,7 @@ private fun SettingsContent(
     var showRemoteNameDialog by rememberSaveable { mutableStateOf<RemoteNameDialogAction?>(null) }
     var showInactivityTimeoutDialog by rememberSaveable { mutableStateOf(false) }
     var showPhoneAccessDialog by rememberSaveable { mutableStateOf(false) }
+    var showCommonDialog by rememberSaveable { mutableStateOf(false) }
 
     PreferenceColumn(contentPadding = contentPadding) {
         if (missingPermissions.isNotEmpty()) {
@@ -463,6 +470,38 @@ private fun SettingsContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
+                modifier = Modifier.animateItem(),
+            )
+        }
+
+        item(key = "common_header") {
+            PreferenceCategory(
+                title = { Text(text = stringResource(R.string.common_title)) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+
+        item(key = "common") {
+            Preference(
+                onClick = {
+                    if (hasCommon) {
+                        showCommonDialog = true
+                    } else {
+                        onSetup(SetupType.COMMON)
+                    }
+                },
+                enabled = importExportState == null,
+                shapes = BetterSegmentedShapes.single(),
+                title = {
+                    Text(
+                        text = stringResource(if (hasCommon) {
+                            R.string.common_pref_manage
+                        } else {
+                            R.string.common_pref_create
+                        }),
+                    )
+                },
+                summary = { Text(text = stringResource(R.string.common_pref_desc)) },
                 modifier = Modifier.animateItem(),
             )
         }
@@ -715,6 +754,13 @@ private fun SettingsContent(
 
     if (showPhoneAccessDialog) {
         PhoneAccessDialog(onChanged = {}, onDismiss = { showPhoneAccessDialog = false })
+    }
+
+    if (showCommonDialog) {
+        CommonDialog(
+            onRemoved = onCommonRemoved,
+            onDismiss = { showCommonDialog = false },
+        )
     }
 
     if (showInactivityTimeoutDialog) {
