@@ -36,6 +36,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.OutputStream
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -204,9 +205,12 @@ class SetupTest {
             AppLock.onAppResume()
             assertFalse(AppLock.isLocked)
 
+            createSecretFile().use { it.write("hello".toByteArray()) }
+
             AppLock.onAppPause()
             Thread.sleep(timeoutMs + 500)
             assertTrue(AppLock.isLocked)
+            waitUntilNoLocalCopies()
             AppLock.onAppResume()
             assertTrue(AppLock.isLocked)
         } finally {
@@ -214,34 +218,42 @@ class SetupTest {
         }
     }
 
-    @Test
-    fun localCopiesAreDeletedWhenLocked() {
-        val cacheDir = File(appContext.filesDir, "rclone/vfs")
-        val copies = {
-            cacheDir.walk().filter { it.isFile && it.name == "secret.txt" }.toList()
-        }
+    private fun createSecretFile(): OutputStream {
         val root = DocumentsContract.buildDocumentUri(BuildConfig.DOCUMENTS_AUTHORITY, "$base:")
         val uri = DocumentsContract.createDocument(
             appContext.contentResolver, root, "text/plain", "secret.txt")!!
-        val stream = appContext.contentResolver.openOutputStream(uri)!!
 
-        stream.use {
+        return appContext.contentResolver.openOutputStream(uri)!!
+    }
+
+    private fun localCopies(): List<File> =
+        File(appContext.filesDir, "rclone/vfs").walk()
+            .filter { it.isFile && it.name == "secret.txt" }
+            .toList()
+
+    private fun waitUntilNoLocalCopies() {
+        // This is way less than what the regular cleanup takes.
+        repeat(50) {
+            if (localCopies().isNotEmpty()) {
+                Thread.sleep(200)
+            }
+        }
+        assertEquals(emptyList<File>(), localCopies())
+    }
+
+    @Test
+    fun localCopiesAreDeletedWhenLocked() {
+        createSecretFile().use {
             it.write("hello".toByteArray())
             it.flush()
 
             // Files that are still open must survive.
             AppLock.onLock()
             Thread.sleep(2000)
-            assertEquals(1, copies().size)
+            assertEquals(1, localCopies().size)
         }
 
-        // This is way less than what the regular cleanup takes.
-        repeat(50) {
-            if (copies().isNotEmpty()) {
-                Thread.sleep(200)
-            }
-        }
-        assertEquals(emptyList<File>(), copies())
+        waitUntilNoLocalCopies()
         assertEquals("hello", File(rootDir, "secret.txt").readText())
     }
 

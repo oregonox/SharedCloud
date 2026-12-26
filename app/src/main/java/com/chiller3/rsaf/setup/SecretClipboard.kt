@@ -12,9 +12,12 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
+import android.util.Log
 
 /** Copy secrets to the clipboard and remove them again after a while. */
 object SecretClipboard {
+    private val TAG = SecretClipboard::class.java.simpleName
+
     private const val LABEL = "MesDrives"
     const val CLEAR_DELAY_MS = 60_000L
 
@@ -39,9 +42,14 @@ object SecretClipboard {
     private fun clear(clipboard: ClipboardManager) {
         // Android does not let us see the clipboard when another app is in the foreground. In that
         // case, clear it anyway because it's more likely than not to still contain the secret.
-        val description = clipboard.primaryClipDescription
-        if (description == null || description.label?.toString() == LABEL) {
-            clipboard.clearPrimaryClip()
+        try {
+            val description = clipboard.primaryClipDescription
+            if (description == null || description.label?.toString() == LABEL) {
+                clipboard.clearPrimaryClip()
+            }
+        } catch (e: RuntimeException) {
+            // Some manufacturers further restrict what apps in the background can do.
+            Log.w(TAG, "Failed to clear clipboard", e)
         }
     }
 }

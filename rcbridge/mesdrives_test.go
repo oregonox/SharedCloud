@@ -382,6 +382,17 @@ func TestCacheClearIdle(t *testing.T) {
 		t.Fatal(rbErr.Msg)
 	}
 
+	// Closing another file twice must not hide that this one is still open.
+	other := RbDocOpen("idle:b.txt", os.O_CREATE|os.O_WRONLY, 0o600, &rbErr)
+	if other == nil {
+		t.Fatal(rbErr.Msg)
+	}
+	other.Close(nil)
+	other.Close(nil)
+	if !hasOpenFiles(file.vfs) {
+		t.Fatal("open file was forgotten")
+	}
+
 	if !RbCacheClearIdle() {
 		t.Fatal("open file was ignored")
 	}

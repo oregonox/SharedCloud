@@ -30,6 +30,7 @@ import (
 	"strconv"
 	"strings"
 	goSync "sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	_ "unsafe"
@@ -1223,6 +1224,7 @@ type RbFile struct {
 	vfs             *vfs.VFS
 	nonCachingWrite bool
 	flushed         bool
+	untracked       atomic.Bool
 }
 
 // Open a file in the VFS at the given path. This works like POSIX open().
@@ -1288,7 +1290,10 @@ func RbDocOpen(doc string, flags int, mode int, errOut *RbError) *RbFile {
 // Even if an error is returned, the file handle should be considered closed.
 func (rbfile *RbFile) Close(errOut *RbError) bool {
 	err := rbfile.file.Close()
-	trackOpenFile(rbfile.vfs, -1)
+	// Closing twice must not affect other files that are still open.
+	if rbfile.untracked.CompareAndSwap(false, true) {
+		trackOpenFile(rbfile.vfs, -1)
+	}
 
 	// WriteFileHandle's Flush() method calls the internal close() method, which
 	// can only be done once.

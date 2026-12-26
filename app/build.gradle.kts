@@ -528,9 +528,11 @@ val rcbridgeRaw = tasks.register("rcbridgeRaw") {
     inputs.files(
         File(rcbridgeSrcDir, "go.mod"),
         File(rcbridgeSrcDir, "go.sum"),
-        File(rcbridgeSrcDir, "rcbridge.go"),
-        File(rcbridgeSrcDir, "mesdrives.go"),
-        File(rcbridgeSrcDir, "envhack/envhack.go"),
+        // All sources, so that new files can't be forgotten.
+        fileTree(rcbridgeSrcDir) {
+            include("*.go", "envhack/*.go")
+            exclude("*_test.go")
+        },
         golang.map { it.outputs.files },
         goenv.map { it.outputs.files },
         gomobile.map { it.outputs.files },

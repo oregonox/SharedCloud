@@ -7,6 +7,8 @@ package com.chiller3.rsaf
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import com.chiller3.rsaf.binding.rcbridge.Rcbridge
@@ -38,6 +40,17 @@ object AppLock {
 
     private const val CLEANUP_ATTEMPTS = 60
     private const val CLEANUP_INTERVAL_MS = 1000L
+    // To be sure that the app is considered to be locked when the timer runs.
+    private const val TIMEOUT_MARGIN_MS = 100L
+
+    private val handler = Handler(Looper.getMainLooper())
+    // The state itself doesn't need a timer, but nothing would delete the local copies otherwise.
+    private val onTimeout = Runnable {
+        if (isLocked) {
+            Log.d(TAG, "Locked due to inactivity")
+            deleteLocalCopies()
+        }
+    }
 
     private lateinit var appContext: Context
     @SuppressLint("StaticFieldLeak")
@@ -63,11 +76,16 @@ object AppLock {
     }
 
     fun onAppResume() {
+        handler.removeCallbacks(onTimeout)
+
         state.let {
             if (it is State.Inactive) {
                 if (it.isLocked) {
                     Log.d(TAG, "Timed out due to inactivity")
                     state = State.Locked
+
+                    // Android may have frozen the app before the timer had a chance to run.
+                    deleteLocalCopies()
                 } else {
                     Log.d(TAG, "App is active again")
                     state = State.Active
@@ -80,11 +98,15 @@ object AppLock {
         if (prefs.requireAuth && state == State.Active) {
             Log.d(TAG, "App is inactive")
             state = State.Inactive()
+
+            handler.removeCallbacks(onTimeout)
+            handler.postDelayed(onTimeout, prefs.inactivityTimeout * 1000L + TIMEOUT_MARGIN_MS)
         }
     }
 
     fun onAuthSuccess() {
         Log.d(TAG, "Authentication succeeded")
+        handler.removeCallbacks(onTimeout)
         state = State.Active
 
         RcloneProvider.onUnlocked(appContext)

@@ -46,8 +46,8 @@ class AuthorizeService : Service() {
     private var lastStartId = 0
     // Only accessed on the main thread. This is null once the request has completed.
     private var request: Request? = null
-    // This is kept after the request has completed because it's needed for detecting whether the
-    // result is for the same command.
+    // This is needed for detecting whether a request is for the same command. It may contain a client
+    // secret, so it's forgotten along with the result.
     private var lastCmd: String? = null
     private var authorizeUrl: String? = null
         set(url) {
@@ -188,10 +188,12 @@ class AuthorizeService : Service() {
             request?.cancelled = true
             clearResult()
         }
-        lastCmd = null
     }
 
+    /** Must be called on the main thread. */
     private fun clearResult() {
+        lastCmd = null
+
         synchronized(listeners) {
             authorizeUrl = null
             authorizeCode = null
