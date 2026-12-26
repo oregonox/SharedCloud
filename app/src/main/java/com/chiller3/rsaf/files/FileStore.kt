@@ -52,6 +52,23 @@ data class FileItem(
 
     val isText: Boolean
         get() = !isDir && FileRules.isText(name)
+
+    /** Whether this is somewhere in a folder. */
+    fun isInside(dir: FileItem): Boolean {
+        if (!dir.isDir || uri.scheme != dir.uri.scheme || uri.authority != dir.uri.authority) {
+            return false
+        }
+
+        fun path(uri: Uri) = if (uri.scheme == ContentResolver.SCHEME_FILE) {
+            uri.path!!
+        } else {
+            DocumentsContract.getDocumentId(uri)
+        }
+
+        val parent = path(dir.uri).trimEnd('/')
+        return path(uri).startsWith(if (parent.endsWith(':')) parent else "$parent/")
+                && uri != dir.uri
+    }
 }
 
 /** A place that contains files. All functions block and throw exceptions on failure. */

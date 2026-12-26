@@ -103,6 +103,8 @@ data class Listing(
     val origins: Map<Uri, Origin> = emptyMap(),
     /** Whole places that are shown like folders. They can only be opened. */
     val places: Set<Uri> = emptySet(),
+    /** When the files were created. This is only loaded if they are sorted by it. */
+    val created: Map<Uri, Long> = emptyMap(),
     /** How many search results are not shown because there are too many. */
     val omitted: Int = 0,
 )
@@ -454,7 +456,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                     !FileRules.isTempName(it.name)
                             && !(it.isDir && CloudStore.isCloud(it) && CloudStore.doc(it) in hidden)
                 }
-                Listing(items = arrange(allItems))
+                arrange(Listing(), allItems)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -504,8 +506,10 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             allItems = items
+            val dates = shownDates()
             _listing.value = Listing(
-                items = sortFiles(items, _order.value, _showHidden.value, created),
+                items = sortFiles(items, _order.value, _showHidden.value, dates),
+                created = dates,
                 loading = pending.isNotEmpty(),
                 failures = opened.mapNotNull { failures[it.uri] },
                 origins = origins,
@@ -650,12 +654,14 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 allItems = result.items
-                _listing.value = Listing(
-                    items = arrange(allItems),
-                    loading = loading,
-                    failures = search.places.mapNotNull { search.failures[it.uri] },
-                    origins = result.origins,
-                    omitted = (result.total - FileSearch.LIMIT).coerceAtLeast(0),
+                _listing.value = arrange(
+                    Listing(
+                        loading = loading,
+                        failures = search.places.mapNotNull { search.failures[it.uri] },
+                        origins = result.origins,
+                        omitted = (result.total - FileSearch.LIMIT).coerceAtLeast(0),
+                    ),
+                    allItems,
                 )
                 if (!loading) {
                     break
@@ -751,21 +757,29 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refresh() = load(false)
 
-    private suspend fun arrange(items: List<FileItem>): List<FileItem> {
+    private fun shownDates(): Map<Uri, Long> =
+        if (_order.value.sort == FileSort.CREATED) created.toMap() else emptyMap()
+
+    private suspend fun arrange(listing: Listing, items: List<FileItem>): Listing {
         val order = _order.value
         val showHidden = _showHidden.value
-        val dates = if (order.sort == FileSort.CREATED) created.toMap() else emptyMap()
+        val dates = shownDates()
 
-        return withContext(Dispatchers.Default) { sortFiles(items, order, showHidden, dates) }
+        return listing.copy(
+            items = withContext(Dispatchers.Default) {
+                sortFiles(items, order, showHidden, dates)
+            },
+            created = dates,
+        )
     }
 
     private fun rearrange() {
         viewModelScope.launch {
             val current = allItems
-            val items = arrange(current)
+            val arranged = arrange(Listing(), current)
             // Something else may have been opened in the meantime.
             if (allItems === current) {
-                _listing.update { it.copy(items = items) }
+                _listing.update { it.copy(items = arranged.items, created = arranged.created) }
             }
         }
     }
@@ -776,9 +790,6 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
         rearrange()
         loadCreated()
     }
-
-    /** When a file was created. This is only known if the files are sorted by it. */
-    fun createdDate(item: FileItem): Long? = created[item.uri]
 
     fun setShowHidden(enabled: Boolean) {
         prefs.filesShowHidden = enabled
@@ -808,12 +819,19 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     private fun parentsOf(items: Collection<FileItem>): Set<FileItem> =
         items.mapNotNullTo(linkedSetOf(), ::parentOf)
 
+    /** Search results can contain a folder and also what is in it. */
+    private fun selectedItems(): List<FileItem> {
+        val items = _selection.value.toList()
+        val dirs = items.filter { it.isDir }
+        return items.filter { item -> dirs.none(item::isInside) }
+    }
+
     fun clearSelection() {
         _selection.value = emptySet()
     }
 
     fun copySelection(move: Boolean) {
-        val items = _selection.value.toList()
+        val items = selectedItems()
         _clipboard.value = Clipboard(items, parentsOf(items), move)
         clearSelection()
     }
@@ -827,7 +845,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
         val target = _dir.value ?: return
 
         // Copying a folder into itself makes no sense.
-        if (clipboard.items.any { item -> _path.value.any { it.uri == item.uri } }) {
+        if (clipboard.items.any { it.uri == target.uri || target.isInside(it) }) {
             showMessage(string(R.string.files_error_into_itself))
             return
         } else if (clipboard.move && clipboard.parents.any { it.uri == target.uri }) {
@@ -952,7 +970,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Save to the device without having to go there first. */
     fun download(folder: FileItem?) {
-        val items = _selection.value.toList()
+        val items = selectedItems()
         val parents = parentsOf(items)
 
         runAction {
@@ -1044,7 +1062,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteSelection() {
-        val items = _selection.value.toList()
+        val items = selectedItems()
 
         runAction {
             val deleted = mutableListOf<FileItem>()

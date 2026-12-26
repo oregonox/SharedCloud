@@ -9,6 +9,7 @@ import android.content.Context
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.system.Os
+import android.net.Uri
 import android.util.Log
 import com.chiller3.rsaf.BuildConfig
 import com.chiller3.rsaf.R
@@ -112,6 +113,9 @@ class FileTransfer(private val context: Context, private val request: TransferRe
     private var copiedFiles = 0
     private var skippedFiles = 0
     private val failures = mutableListOf<TransferFailure>()
+    // The sources can be in different folders and have the same name. They must never replace each
+    // other.
+    private val written = hashSetOf<Uri>()
 
     val progress: TransferProgress
         get() {
@@ -225,6 +229,17 @@ class FileTransfer(private val context: Context, private val request: TransferRe
         return Node(item, FileStore.of(context, item.uri).list(item).map(::plan))
     }
 
+    private fun targetName(item: FileItem, existing: TargetNames): String {
+        val name = existing.localName(item.name)
+
+        return if (request.conflict == Conflict.KEEP_BOTH
+                || existing.find(name)?.uri in written) {
+            existing.unique(name, item.isDir)
+        } else {
+            name
+        }
+    }
+
     /** Move without copying the contents. Returns false if that is not possible. */
     private fun moveDirectly(source: FileItem, existing: TargetNames): Boolean {
         val sourceStore = FileStore.of(context, source.uri)
@@ -265,6 +280,7 @@ class FileTransfer(private val context: Context, private val request: TransferRe
         }
 
         existing.add(source.copy(name = targetName))
+        written += source.uri
         copiedFiles += 1
         return true
     }
@@ -299,15 +315,13 @@ class FileTransfer(private val context: Context, private val request: TransferRe
     }
 
     private fun transferDir(node: Node, parent: FileItem, existing: TargetNames): Boolean {
-        var name = existing.localName(node.item.name)
-        if (request.conflict == Conflict.KEEP_BOTH) {
-            name = existing.unique(name, true)
-        }
-
+        val name = targetName(node.item, existing)
         val conflicting = existing.find(name)
         val [target, children] = if (conflicting == null) {
-            targetStore.createDir(parent, name).also(existing::add) to
-                    TargetNames(targetStore, emptyList())
+            val dir = targetStore.createDir(parent, name)
+            existing.add(dir)
+            written += dir.uri
+            dir to TargetNames(targetStore, emptyList())
         } else if (conflicting.isDir) {
             conflicting to TargetNames(targetStore, targetStore.list(conflicting))
         } else {
@@ -339,11 +353,7 @@ class FileTransfer(private val context: Context, private val request: TransferRe
     }
 
     private fun transferFile(item: FileItem, parent: FileItem, existing: TargetNames): Boolean {
-        var name = existing.localName(item.name)
-        if (request.conflict == Conflict.KEEP_BOTH) {
-            name = existing.unique(name, false)
-        }
-
+        val name = targetName(item, existing)
         val conflicting = existing.find(name)
         if (conflicting != null) {
             if (request.conflict == Conflict.SKIP) {
@@ -360,7 +370,7 @@ class FileTransfer(private val context: Context, private val request: TransferRe
         currentSize = item.size
 
         val sourceStore = FileStore.of(context, item.uri)
-        when (targetStore) {
+        val result = when (targetStore) {
             is CloudStore -> {
                 // Keep the exact name of the file that is replaced.
                 val doc = CloudStore.childDoc(parent, name)
@@ -370,12 +380,12 @@ class FileTransfer(private val context: Context, private val request: TransferRe
                 } else {
                     copy(CloudStore.doc(item), doc)
                 }
-                existing.add(FileItem(CloudStore.uri(doc), name, false))
+                FileItem(CloudStore.uri(doc), name, false)
             }
-            is LocalStore -> existing.add(
-                save(sourceStore, item, targetStore, parent, name, conflicting),
-            )
+            is LocalStore -> save(sourceStore, item, targetStore, parent, name, conflicting)
         }
+        existing.add(result)
+        written += result.uri
 
         copiedFiles += 1
 

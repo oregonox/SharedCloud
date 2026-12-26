@@ -328,7 +328,6 @@ fun FilesScreen(
                     selection = selection,
                     order = order,
                     onSort = { dialog = FilesDialog.Sort },
-                    createdDate = viewModel::createdDate,
                     emptyText = stringResource(when {
                         searching == null -> R.string.files_empty
                         searching.query.isBlank() -> R.string.files_search_start
@@ -1037,7 +1036,6 @@ private fun FolderContent(
     selection: Set<FileItem>,
     order: FileOrder,
     onSort: () -> Unit,
-    createdDate: (FileItem) -> Long?,
     emptyText: String,
     hints: List<Hint>,
     onOpen: (FileItem) -> Unit,
@@ -1123,7 +1121,7 @@ private fun FolderContent(
                     count = listing.items.size,
                     onClick = { onOpen(item) },
                     onLongClick = { onSelect(item) },
-                    created = if (order.sort == FileSort.CREATED) createdDate(item) else null,
+                    created = listing.created[item.uri],
                 )
             }
 

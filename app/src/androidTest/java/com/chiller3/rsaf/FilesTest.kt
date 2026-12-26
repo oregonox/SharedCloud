@@ -220,6 +220,36 @@ class FilesTest {
     }
 
     @Test
+    fun sourcesWithTheSameName() {
+        // Search results can be in different folders.
+        for (dir in listOf("A", "B")) {
+            File(phoneDir, "$dir/sous").mkdirs()
+            File(phoneDir, "$dir/a.txt").writeText(dir)
+        }
+        File(cloudDir, "a.txt").writeText("old")
+        val parents = listOf(child(phone, "A"), child(phone, "B"))
+
+        val result = FileTransfer(appContext, TransferRequest(
+            sources = parents.map { child(it, "a.txt") } + parents.map { child(it, "sous") },
+            sourceParents = parents.toSet(),
+            target = cloud,
+            move = true,
+            conflict = Conflict.REPLACE,
+        )).run()
+        assertSuccess(2, result)
+        assertEquals("A", File(cloudDir, "a.txt").readText())
+        assertEquals("B", File(cloudDir, "a (1).txt").readText())
+        assertEquals(listOf("Coffre", "a (1).txt", "a.txt", "sous", "sous (1)"), names(cloud))
+
+        val file = child(cloud, "a.txt")
+        assertTrue(file.isInside(cloud))
+        assertFalse(cloud.isInside(cloud))
+        assertFalse(child(cloud, "sous (1)").isInside(child(cloud, "sous")))
+        assertTrue(child(phone, "A").isInside(phone))
+        assertFalse(file.isInside(phone))
+    }
+
+    @Test
     fun failuresKeepTheSource() {
         File(phoneDir, "a.txt").writeText("a")
         val source = child(phone, "a.txt")
