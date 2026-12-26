@@ -1106,7 +1106,9 @@ private fun FolderContent(
             }
 
             if (listing.items.isNotEmpty()) {
-                item(key = "sort") { SortButton(order, onSort) }
+                item(key = "sort") {
+                    Box(modifier = Modifier.fillMaxWidth()) { SortButton(order, onSort) }
+                }
             }
 
             itemsIndexed(listing.items, key = { _, item -> item.uri.toString() }) { index, item ->
