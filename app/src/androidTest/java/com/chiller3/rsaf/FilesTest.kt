@@ -625,7 +625,8 @@ class FilesTest {
             appContext.startActivity(
                 Intent(appContext, FilesActivity::class.java).addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
-            waitFor("Factures")
+            // The folders of the phone may cover the ones of the cloud.
+            waitFor(VAULT)
 
             // Search everywhere.
             click(string(R.string.files_search))
