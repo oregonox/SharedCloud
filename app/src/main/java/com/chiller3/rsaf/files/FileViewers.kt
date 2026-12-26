@@ -97,6 +97,7 @@ fun FileViewer(
 @Composable
 private fun <T> rememberLoaded(item: FileItem, load: suspend () -> T): Loaded<T> {
     val context = LocalContext.current
+    val tooLarge = stringResource(R.string.files_error_too_large)
 
     val state by produceState<Loaded<T>>(Loaded.Loading, item) {
         value = try {
@@ -106,7 +107,7 @@ private fun <T> rememberLoaded(item: FileItem, load: suspend () -> T): Loaded<T>
         } catch (e: Exception) {
             Loaded.Failure(e.toFilesString(context))
         } catch (_: OutOfMemoryError) {
-            Loaded.Failure(context.getString(R.string.files_error_too_large))
+            Loaded.Failure(tooLarge)
         }
     }
 
@@ -186,7 +187,7 @@ private fun ZoomableImage(bitmap: ImageBitmap, description: String) {
         )
     }
 
-    val state = rememberTransformableState { zoom, pan, _ -> zoomTo(scale * zoom, pan) }
+    val state = rememberTransformableState { _, zoom, pan, _ -> zoomTo(scale * zoom, pan) }
 
     Image(
         bitmap = bitmap,
