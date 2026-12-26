@@ -14,6 +14,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.Bundle
 import android.os.LocaleList
 import android.os.ParcelFileDescriptor
 import android.view.accessibility.AccessibilityNodeInfo
@@ -32,6 +33,9 @@ import com.chiller3.rsaf.files.PhoneStore
 import com.chiller3.rsaf.files.TransferRequest
 import com.chiller3.rsaf.files.TransferResult
 import com.chiller3.rsaf.rclone.RcloneRpc
+import com.chiller3.rsaf.setup.SetupActivity
+import com.chiller3.rsaf.setup.SetupRules
+import com.chiller3.rsaf.setup.SetupType
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -226,7 +230,7 @@ class FilesTest {
     }
 
     /** Clouds that are not real have to be allowed first. */
-    private fun useCommonFolder(block: () -> Unit) {
+    private fun useCommonFolder(create: Boolean = true, block: () -> Unit) {
         val ignoredTypes = CommonFolder.ignoredTypes
         val prefs = Preferences(appContext)
         val secondDir = File(cloudDir, "second").apply { mkdirs() }
@@ -235,12 +239,14 @@ class FilesTest {
         prefs.resetCommon()
         RcloneRpc.createRemote(SECOND_CLOUD, "alias", mapOf("remote" to secondDir.toString()))
         try {
-            RcloneRpc.createRemote(
-                CommonFolder.remoteName(CLOUD),
-                CommonFolder.type(CLOUD),
-                CommonFolder.options(CLOUD, true, "password", "password2"),
-            )
-            RcloneRpc.mkdir("${main().remote}:${CommonFolder.FILES}")
+            if (create) {
+                RcloneRpc.createRemote(
+                    CommonFolder.remoteName(CLOUD),
+                    CommonFolder.type(CLOUD),
+                    CommonFolder.options(CLOUD, true, "password", "password2"),
+                )
+                RcloneRpc.mkdir("${main().remote}:${CommonFolder.FILES}")
+            }
             block()
         } finally {
             CommonSync.cancel()
@@ -348,6 +354,92 @@ class FilesTest {
         }
     }
 
+    private fun enterText(fields: List<String>) {
+        val editable = nodes().filter { it.isEditable }
+        assertEquals(fields.size, editable.size)
+
+        for ([node, text] in editable.zip(fields)) {
+            assertTrue(node.performAction(
+                AccessibilityNodeInfo.ACTION_SET_TEXT,
+                Bundle().apply {
+                    putCharSequence(
+                        AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+                },
+            ))
+        }
+        Thread.sleep(500)
+    }
+
+    /** Like [click], but for what may not fit on the screen. */
+    private fun scrollAndClick(text: String) {
+        repeat(20) {
+            if (nodes().any { it.text?.toString() == text }) {
+                click(text)
+                return
+            }
+            nodes().filter { it.isScrollable }
+                .forEach { it.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) }
+            Thread.sleep(300)
+        }
+
+        throw AssertionError("'$text' not found in ${nodes().mapNotNull { it.text }}")
+    }
+
+    private fun startCommonSetup() = appContext.startActivity(
+        SetupActivity.createIntent(appContext, SetupType.COMMON).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+
+    @Test
+    fun createCommonFolder() = useCommonFolder(create = false) {
+        val localeManager = appContext.getSystemService(LocaleManager::class.java)
+        localeManager.applicationLocales = LocaleList.forLanguageTags("fr")
+        try {
+            startCommonSetup()
+            waitFor(string(R.string.common_choose_main))
+            scrollAndClick(string(R.string.dialog_action_next))
+
+            waitFor(string(R.string.setup_vault_warning))
+            val passwords = nodes().mapNotNull { it.text?.toString() }
+                .filter { it.length == SetupRules.PASSWORD_LENGTH && ' ' !in it }
+            assertEquals(2, passwords.size)
+            scrollAndClick(string(R.string.setup_vault_understood))
+            scrollAndClick(string(R.string.dialog_action_next))
+
+            waitFor(string(R.string.setup_vault_create))
+            enterText(passwords.map { it.takeLast(SetupRules.CONFIRM_LENGTH) })
+            click(string(R.string.setup_vault_create))
+            waitFor(string(R.string.common_done_title))
+            click(string(R.string.setup_done_open))
+            waitFor(string(R.string.files_empty))
+            syncCommon()
+            assertEquals(2, members().size)
+
+            // The files are found again after removing everything from the app.
+            File(phoneDir, "a.txt").writeText("a")
+            assertSuccess(1, transfer(
+                child(phone, "a.txt"), phone, CommonFolder.files(main(), "Commun")))
+            syncCommon()
+            CommonFolder.remove()
+
+            startCommonSetup()
+            waitFor(string(R.string.common_choose_main))
+            scrollAndClick(string(R.string.dialog_action_next))
+            waitFor(string(R.string.setup_vault_existing_desc))
+            enterText(listOf("wrong", "wrong"))
+            click(string(R.string.setup_connect))
+            waitFor(string(R.string.setup_vault_error_wrong))
+            assertEquals(emptyList<Any>(), members())
+
+            enterText(passwords)
+            click(string(R.string.setup_connect))
+            waitFor(string(R.string.common_done_title))
+            click(string(R.string.setup_done_open))
+            waitFor("a.txt")
+        } finally {
+            localeManager.applicationLocales = LocaleList.getEmptyLocaleList()
+        }
+    }
+
     // Everything below uses the app like a user does.
 
     private fun nodes(): List<AccessibilityNodeInfo> {
@@ -409,17 +501,22 @@ class FilesTest {
 
     private fun clickTab(name: String) {
         val description = frenchContext.getString(R.string.files_tab_desc, name)
-        val scroll = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD
+        val anyTab = frenchContext.getString(R.string.files_tab_desc, "")
+        val forward = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD
+        val backward = AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD
 
-        repeat(20) {
+        // Look at all tabs on the right and then go back to the ones on the left.
+        for (scroll in List(10) { forward } + List(20) { backward }) {
             if (nodes().any { it.contentDescription?.toString() == description }) {
                 click(description)
                 return
             }
-            nodes().find {
-                it.className?.toString() == "android.widget.HorizontalScrollView"
-                        && scroll in it.actionList
-            }?.performAction(scroll.id)
+
+            var node = nodes().find { it.contentDescription?.startsWith(anyTab) == true }
+            while (node != null && scroll !in node.actionList) {
+                node = node.parent
+            }
+            node?.performAction(scroll.id)
             Thread.sleep(300)
         }
 
