@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-FileCopyrightText: 2026 MesDrives contributors
+    SPDX-License-Identifier: GPL-3.0-only
+-->
+<resources>
+    <!-- Preference headers -->
+    <string name="pref_header_permissions">Autorisations</string>
+    <string name="pref_header_remotes">Mes espaces</string>
+    <string name="pref_header_remote">Espace</string>
+    <string name="pref_header_configuration">Configuration</string>
+    <string name="pref_header_behavior">Comportement</string>
+    <string name="pref_header_app_lock">Verrouillage</string>
+    <string name="pref_header_advanced">Avancé</string>
+    <string name="pref_header_about">À propos</string>
+    <string name="pref_header_debug">Débogage</string>
+
+    <!-- Main preferences -->
+    <string name="pref_inhibit_battery_opt_name">Désactiver l\'optimisation de la batterie</string>
+    <string name="pref_inhibit_battery_opt_desc">Nécessaire pour envoyer des fichiers en arrière-plan.</string>
+    <string name="pref_allow_notifications_name">Autoriser les notifications</string>
+    <string name="pref_allow_notifications_desc">Nécessaire pour signaler les envois de fichiers en arrière-plan.</string>
+    <string name="pref_allow_local_network_name">Autoriser l\'accès au réseau local</string>
+    <string name="pref_allow_local_network_desc">Utile seulement pour un serveur sur votre réseau local. Inutile pour Google Drive, kDrive et Filen.</string>
+    <string name="pref_add_remote_name">Ajouter un autre type d\'espace</string>
+    <string name="pref_add_remote_desc">Ancien mode de configuration de rclone, avec des questions en anglais.</string>
+    <string name="pref_import_configuration_name">Importer la configuration</string>
+    <string name="pref_import_configuration_desc">Importer un fichier de configuration rclone existant.</string>
+    <string name="pref_export_configuration_name">Exporter la configuration</string>
+    <string name="pref_export_configuration_desc">Enregistrer la configuration rclone dans un fichier. Il contient vos accès : gardez-le en lieu sûr.</string>
+    <string name="pref_add_file_extension_name">Ajouter l\'extension des fichiers</string>
+    <string name="pref_add_file_extension_desc">À la création d\'un fichier, ajouter automatiquement l\'extension correspondant à son type.</string>
+    <string name="pref_pretend_local_name">Se présenter comme un stockage local</string>
+    <string name="pref_pretend_local_desc">Présenter les espaces comme un stockage local, pour les applis qui n\'acceptent que les fichiers du téléphone.</string>
+    <string name="pref_local_storage_access_name">Autoriser l\'accès au stockage local</string>
+    <string name="pref_local_storage_access_desc">Permet aux espaces comme <tt>crypt</tt> d\'accéder au stockage local dans <tt>/sdcard</tt>.</string>
+    <string name="pref_require_auth_name">Exiger le déverrouillage</string>
+    <string name="pref_require_auth_desc">Demander la biométrie ou le code du téléphone pour ouvrir MesDrives.</string>
+    <string name="pref_inactivity_timeout_name">Délai de verrouillage</string>
+    <plurals name="pref_inactivity_timeout_desc">
+        <item quantity="one">Verrouiller %d seconde après avoir quitté l\'appli.</item>
+        <item quantity="many">Verrouiller %d secondes après avoir quitté l\'appli.</item>
+        <item quantity="other">Verrouiller %d secondes après avoir quitté l\'appli.</item>
+    </plurals>
+    <string name="pref_lock_now_name">Verrouiller maintenant</string>
+    <string name="pref_lock_now_desc">Verrouiller l\'appli tout de suite, sans attendre le délai.</string>
+    <string name="pref_allow_backup_name">Autoriser les sauvegardes Android</string>
+    <string name="pref_allow_backup_desc">Autoriser la sauvegarde des données de l\'appli si Android indique qu\'elle est chiffrée de bout en bout ou transférée directement vers un autre appareil. MesDrives ne peut pas vérifier que c\'est vraiment le cas.</string>
+    <string name="pref_version_name">Version</string>
+    <string name="pref_verbose_rclone_logs_name">Journaux rclone détaillés</string>
+    <string name="pref_verbose_rclone_logs_desc">Attention : les journaux détaillés peuvent contenir des informations sensibles.</string>
+    <string name="pref_save_logs_name">Enregistrer les journaux</string>
+    <string name="pref_save_logs_desc">Enregistrer les journaux dans un fichier. Ils peuvent contenir le nom de fichiers que vous avez ouverts.</string>
+    <string name="pref_add_internal_cache_remote_name">Ajouter le cache interne de rclone</string>
+    <string name="pref_add_internal_cache_remote_desc">Ajouter un espace <tt>alias</tt> vers le dossier de cache interne de rclone. Utile pour diagnostiquer un problème.</string>
+
+    <!-- Remote preferences -->
+    <string name="pref_edit_remote_open_name">Ouvrir</string>
+    <string name="pref_edit_remote_open_desc">Ouvrir cet espace dans le gestionnaire de fichiers du téléphone.</string>
+    <string name="pref_edit_remote_configure_name">Configuration avancée</string>
+    <string name="pref_edit_remote_configure_desc">Relancer l\'assistant de rclone, avec des questions en anglais.</string>
+    <string name="pref_edit_remote_rename_name">Renommer</string>
+    <string name="pref_edit_remote_rename_desc">Changer le nom de cet espace. Si un dossier chiffré en dépend, il faudra y corriger le nom à la main.</string>
+    <string name="pref_edit_remote_duplicate_name">Dupliquer</string>
+    <string name="pref_edit_remote_duplicate_desc">Créer une copie de cet espace avec la même configuration.</string>
+    <string name="pref_edit_remote_delete_name">Supprimer</string>
+    <string name="pref_edit_remote_delete_desc">Retirer cet espace de l\'appli. Les fichiers en ligne ne sont pas supprimés.</string>
+    <string name="pref_edit_remote_allow_external_access_name">Autoriser les autres applis</string>
+    <string name="pref_edit_remote_allow_external_access_desc">Permettre aux autres applis d\'accéder à cet espace par le gestionnaire de fichiers du téléphone. Inutile si cet espace sert seulement de support à un autre.</string>
+    <string name="pref_edit_remote_allow_locked_access_name">Autoriser l\'accès une fois verrouillé</string>
+    <string name="pref_edit_remote_allow_locked_access_desc_on">Quand MesDrives est verrouillée, les fichiers restent disponibles pour les applis autorisées.</string>
+    <string name="pref_edit_remote_allow_locked_access_desc_off">Quand MesDrives est verrouillée, les fichiers sont cachés aux autres applis et toute nouvelle opération est bloquée. Les fichiers déjà ouverts ne sont pas concernés.</string>
+    <string name="pref_edit_remote_dynamic_shortcut_name">Afficher dans les raccourcis</string>
+    <string name="pref_edit_remote_dynamic_shortcut_desc">Proposer cet espace lors d\'un appui long sur l\'icône de MesDrives.</string>
+    <string name="pref_edit_remote_thumbnails_name">Activer les miniatures</string>
+    <string name="pref_edit_remote_thumbnails_desc">Afficher des miniatures pour les images, les vidéos et la musique. Cela peut consommer plus de données.</string>
+    <string name="pref_edit_remote_report_usage_name">Indiquer l\'espace utilisé</string>
+    <string name="pref_edit_remote_report_usage_desc_loading">(Vérification en cours…)</string>
+    <string name="pref_edit_remote_report_usage_desc_supported">Indiquer l\'espace libre et l\'espace total aux autres applis. Cela peut ralentir l\'affichage de la liste des espaces.</string>
+    <string name="pref_edit_remote_report_usage_desc_unsupported">Ce type d\'espace ne permet pas de connaître l\'espace libre et l\'espace total.</string>
+    <string name="pref_edit_remote_vfs_options_name">Options VFS personnalisées</string>
+    <string name="pref_edit_remote_vfs_options_desc">Définir les options VFS acceptées par <tt>rclone mount</tt>.</string>
+
+    <!-- Alerts -->
+    <string name="action_details">Détails</string>
+    <string name="dialog_error_details_title">Détails de l\'erreur</string>
+    <string name="alert_browser_not_found">Aucun navigateur web n\'est disponible.</string>
+    <string name="alert_documentsui_not_found">Le gestionnaire de fichiers d\'Android n\'est pas disponible.</string>
+
+    <!-- Main alerts -->
+    <string name="alert_list_remotes_failure">Impossible d\'obtenir la liste des espaces</string>
+    <string name="alert_add_remote_success">Espace %1$s ajouté</string>
+    <string name="alert_add_remote_partial">Espace %1$s ajouté en partie, car la configuration a été interrompue</string>
+    <string name="alert_import_success">Configuration importée</string>
+    <string name="alert_import_failure">Échec de l\'import de la configuration</string>
+    <string name="alert_import_cancelled">Import annulé</string>
+    <string name="alert_export_success">Configuration exportée</string>
+    <string name="alert_export_failure">Échec de l\'export de la configuration</string>
+    <string name="alert_export_cancelled">Export annulé</string>
+    <string name="alert_logcat_success">Journaux enregistrés dans %1$s</string>
+    <string name="alert_logcat_failure">Impossible d\'enregistrer les journaux dans %1$s</string>
+
+    <!-- Edit remote alerts -->
+    <string name="alert_edit_remote_success">Espace %1$s modifié</string>
+    <string name="alert_delete_remote_failure">Impossible de supprimer l\'espace %1$s</string>
+    <string name="alert_rename_remote_failure">Impossible de renommer l\'espace %1$s en %2$s</string>
+    <string name="alert_duplicate_remote_failure">Impossible de dupliquer l\'espace %1$s vers %2$s</string>
+    <string name="alert_set_config_failure">Impossible de modifier l\'option %1$s de l\'espace %2$s</string>
+
+    <!-- Biometric -->
+    <string name="biometric_title">Déverrouiller MesDrives</string>
+    <string name="biometric_error">Échec du déverrouillage : %1$s</string>
+    <string name="biometric_error_cancelled">Déverrouillage annulé</string>
+    <string name="biometric_ignore">Verrouillage ignoré, car le téléphone n\'a pas de verrouillage d\'écran</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_action_back">Retour</string>
+    <string name="dialog_action_next">Suivant</string>
+    <string name="dialog_action_authorize">Autoriser</string>
+    <string name="dialog_action_proceed_anyway">Continuer quand même</string>
+    <string name="dialog_remote_name_message">Donnez un nom à cet espace.</string>
+    <string name="dialog_remote_name_hint">Nom de l\'espace</string>
+    <string name="dialog_add_remote_title">Ajouter un espace</string>
+    <string name="dialog_rename_remote_title">Renommer %1$s</string>
+    <string name="dialog_duplicate_remote_title">Dupliquer %1$s</string>
+    <string name="dialog_delete_remote_title">Supprimer %1$s</string>
+    <string name="dialog_authorize_title">En attente de votre autorisation</string>
+    <string name="dialog_authorize_message_loading">Préparation de la connexion…</string>
+    <string name="dialog_authorize_message_url">Ouvrez le navigateur, connectez-vous et acceptez l\'accès. Revenez ensuite ici : la suite est automatique.</string>
+    <string name="dialog_import_password_title">Import de la configuration</string>
+    <string name="dialog_import_password_message">Ce fichier est chiffré. Saisissez son mot de passe pour l\'importer.</string>
+    <string name="dialog_import_password_hint">Mot de passe du fichier</string>
+    <string name="dialog_export_password_title">Export de la configuration</string>
+    <string name="dialog_export_password_message">Choisissez un mot de passe pour chiffrer le fichier. Si vous laissez ce champ vide, vos accès seront lisibles par toute personne qui a le fichier.</string>
+    <string name="dialog_export_password_hint">Mot de passe de chiffrement</string>
+    <string name="dialog_export_password_confirm_hint">Confirmez le mot de passe</string>
+    <string name="dialog_inactivity_timeout_title">Délai de verrouillage</string>
+    <string name="dialog_inactivity_timeout_message">Saisissez une durée en secondes.</string>
+    <string name="dialog_vfs_cache_deletion_message">Des envois sont en cours et risquent d\'être interrompus. Les fichiers en attente seraient alors supprimés définitivement du cache.</string>
+
+    <!-- Interactive configuration -->
+    <string name="ic_title_add_remote">Ajouter : %1$s</string>
+    <string name="ic_title_edit_remote">Modifier : %1$s</string>
+    <string name="ic_text_box_helper_required">Ce champ est obligatoire.</string>
+    <string name="ic_text_box_helper_not_required">Ce champ peut rester vide.</string>
+    <string name="ic_header_examples">Exemples :</string>
+
+    <!-- VFS options dialog -->
+    <string name="vfs_options_title">Options VFS : %1$s</string>
+    <string name="vfs_options_message">Saisissez les options VFS de rclone sous la forme <tt>clé=valeur</tt>, une par ligne. La clé est l\'argument de la ligne de commande sans <tt>--</tt> au début, avec des tirets bas à la place des autres tirets. La liste des options se trouve dans <annotation type="rclone_vfs_docs">la documentation de rclone</annotation>.</string>
+    <string name="vfs_options_reload_warning"><b>REMARQUE</b> : le VFS doit être rechargé pour appliquer les changements, ce qui interrompt les opérations en cours sur cet espace.</string>
+    <string name="vfs_options_save_and_reload">Enregistrer et recharger</string>
+    <string name="vfs_options_save_only">Enregistrer seulement</string>
+
+    <!-- Notifications -->
+    <string name="notification_channel_keep_alive_name">Services en arrière-plan</string>
+    <string name="notification_channel_keep_alive_desc">Garde l\'appli active pendant l\'ouverture ou l\'envoi de fichiers</string>
+    <string name="notification_channel_failure_name">Alertes d\'échec</string>
+    <string name="notification_channel_failure_desc">Signale les erreurs d\'envoi en arrière-plan</string>
+    <string name="notification_keep_alive_title">Opérations sur des fichiers en cours</string>
+    <plurals name="notification_keep_alive_files_open_desc">
+        <item quantity="one">%d fichier ouvert</item>
+        <item quantity="many">%d fichiers ouverts</item>
+        <item quantity="other">%d fichiers ouverts</item>
+    </plurals>
+    <plurals name="notification_keep_alive_files_uploading_desc">
+        <item quantity="one">%d fichier en cours d\'envoi</item>
+        <item quantity="many">%d fichiers en cours d\'envoi</item>
+        <item quantity="other">%d fichiers en cours d\'envoi</item>
+    </plurals>
+    <plurals name="notification_keep_alive_files_pending_desc">
+        <item quantity="one">%d fichier en attente d\'envoi</item>
+        <item quantity="many">%d fichiers en attente d\'envoi</item>
+        <item quantity="other">%d fichiers en attente d\'envoi</item>
+    </plurals>
+    <string name="notification_keep_alive_cleanup_wait_desc">En attente du nettoyage du cache</string>
+    <string name="notification_background_upload_failed_title">Échec de l\'envoi d\'un fichier</string>
+</resources>

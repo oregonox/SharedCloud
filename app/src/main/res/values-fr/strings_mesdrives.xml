@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-FileCopyrightText: 2026 MesDrives contributors
+    SPDX-License-Identifier: GPL-3.0-only
+-->
+<resources>
+    <!-- Main screen -->
+    <string name="pref_header_setup">Ajouter</string>
+    <string name="pref_based_on_name">Basé sur RSAF</string>
+    <string name="pref_based_on_desc">Logiciel libre d\'Andrew Gunnerson (GPL-3.0), qui utilise rclone.</string>
+    <string name="biometric_no_screen_lock">Pour utiliser l\'appli, configurez d\'abord un verrouillage d\'écran (code, schéma ou mot de passe) sur votre téléphone.</string>
+
+    <!-- Guided setup -->
+    <string name="setup_loading">Veuillez patienter…</string>
+    <string name="setup_connect">Se connecter</string>
+    <string name="setup_sign_in">Se connecter dans le navigateur</string>
+    <string name="setup_open_browser">Ouvrir le navigateur</string>
+    <string name="setup_open_guide">Ouvrir le guide</string>
+    <string name="setup_reconnect_name">Se reconnecter</string>
+    <string name="setup_reconnect_desc">À utiliser si la session a expiré ou si le mot de passe a changé.</string>
+
+    <string name="setup_google_name">Google Drive</string>
+    <string name="setup_google_desc">Connexion avec votre compte Google.</string>
+    <string name="setup_google_intro">La connexion se fait sur le site de Google. L\'appli ne voit jamais votre mot de passe Google.</string>
+    <string name="setup_google_client_desc">Facultatif mais recommandé : un identifiant client personnel. Sans lui, l\'appli utilise celui de rclone, partagé et lent, qui finira par ne plus fonctionner. Le guide explique comment en créer un gratuitement.</string>
+    <string name="setup_google_client_id">Identifiant client (facultatif)</string>
+    <string name="setup_google_client_id_helper">Il se termine par .apps.googleusercontent.com. Le code secret du client est aussi nécessaire.</string>
+    <string name="setup_google_client_secret">Code secret du client (facultatif)</string>
+
+    <string name="setup_kdrive_name">kDrive</string>
+    <string name="setup_kdrive_desc">Connexion avec votre compte Infomaniak.</string>
+    <string name="setup_kdrive_intro">La connexion se fait sur le site d\'Infomaniak. L\'appli ne voit jamais votre mot de passe Infomaniak.</string>
+    <string name="setup_kdrive_choose">Vous avez plusieurs kDrive. Lequel voulez-vous utiliser ?</string>
+    <string name="setup_kdrive_url_desc">Votre kDrive n\'a pas pu être configuré automatiquement. Ouvrez votre kDrive dans un navigateur, copiez l\'adresse de la page et collez-la ici.</string>
+    <string name="setup_kdrive_url">Adresse web de votre kDrive</string>
+    <string name="setup_kdrive_url_helper">L\'adresse doit contenir /drive/ suivi d\'un nombre.</string>
+    <string name="setup_kdrive_url_found">Numéro de kDrive trouvé : %1$s</string>
+
+    <string name="setup_filen_name">Filen</string>
+    <string name="setup_filen_desc">Connexion avec votre e-mail et votre mot de passe.</string>
+    <string name="setup_filen_intro">Votre e-mail et votre mot de passe sont envoyés uniquement à Filen. Ils restent chiffrés sur ce téléphone, car ils servent à déchiffrer vos fichiers.</string>
+    <string name="setup_filen_email">E-mail</string>
+    <string name="setup_filen_password">Mot de passe</string>
+    <string name="setup_filen_2fa">Code de double authentification</string>
+    <string name="setup_filen_2fa_helper">Laissez vide si vous n\'en utilisez pas. Il n\'est pas conservé.</string>
+    <string name="setup_filen_api_key">Clé API</string>
+    <string name="setup_filen_use_api_key">Utiliser plutôt une clé API</string>
+    <string name="setup_filen_use_login">Utiliser plutôt un code de double authentification</string>
+
+    <string name="setup_vault_name">Dossier chiffré</string>
+    <string name="setup_vault_type">Dossier chiffré (crypt)</string>
+    <string name="setup_vault_desc">Protégez des fichiers stockés sur Google Drive ou kDrive.</string>
+    <string name="setup_vault_intro">Le contenu et le nom des fichiers sont chiffrés sur ce téléphone avant l\'envoi. Où placer le dossier chiffré ?</string>
+    <string name="setup_vault_no_remotes">Connectez d\'abord Google Drive ou kDrive.</string>
+    <string name="setup_vault_folder">Nom du dossier</string>
+    <string name="setup_vault_new">Créer un nouveau dossier chiffré</string>
+    <string name="setup_vault_existing">J\'ai déjà un dossier chiffré</string>
+    <string name="setup_vault_existing_desc">Saisissez les deux mots de passe sauvegardés à la création de ce dossier.</string>
+    <string name="setup_vault_password">Mot de passe 1</string>
+    <string name="setup_vault_password2">Mot de passe 2</string>
+    <string name="setup_vault_warning">Si vous perdez ces mots de passe, vos fichiers sont perdus définitivement. Personne ne pourra les récupérer : ni cette appli, ni Google, ni Infomaniak.</string>
+    <string name="setup_vault_save_desc">Sauvegardez les deux mots de passe maintenant, par exemple dans un gestionnaire de mots de passe. Ils ne seront plus affichés ensuite. Les captures d\'écran sont bloquées.</string>
+    <string name="setup_vault_understood">J\'ai sauvegardé les deux mots de passe et je comprends que leur perte est définitive.</string>
+    <string name="setup_vault_confirm_desc">Pour vérifier la sauvegarde, saisissez les %1$d derniers caractères de chaque mot de passe.</string>
+    <string name="setup_vault_create">Créer le dossier</string>
+    <string name="setup_vault_error_not_found">Aucun dossier chiffré ne porte ce nom, ou il est vide.</string>
+    <string name="setup_vault_error_not_empty">Ce dossier contient déjà des fichiers. Choisissez un autre nom, ou « J\'ai déjà un dossier chiffré ».</string>
+    <string name="setup_vault_error_confirm">Les caractères ne correspondent pas. Vérifiez les mots de passe sauvegardés.</string>
+    <string name="setup_vault_error_wrong">Mots de passe incorrects, ou ce dossier n\'est pas un dossier chiffré.</string>
+
+    <string name="setup_done_title">%1$s est prêt</string>
+    <string name="setup_done_desc">Vos fichiers sont disponibles dans l\'appli Fichiers et dans les applis qui ouvrent des documents. Quand MesDrives est verrouillée, ils ne sont pas accessibles.</string>
+    <string name="setup_done_open">Ouvrir les fichiers</string>
+    <string name="setup_done_finish">Terminer</string>
+
+    <!-- Clear errors -->
+    <string name="error_locked">MesDrives est verrouillée. Ouvrez l\'appli et déverrouillez-la pour accéder à vos fichiers.</string>
+    <string name="error_offline">Pas de connexion. Vérifiez votre accès à Internet, puis réessayez.</string>
+    <string name="error_session_expired">La session a expiré. Dans MesDrives, touchez cet espace, puis « Se reconnecter ».</string>
+    <string name="error_quota_full">L\'espace de stockage est plein. Libérez de la place, puis réessayez.</string>
+    <string name="error_rate_limited">Trop de demandes. Attendez quelques minutes, puis réessayez.</string>
+    <string name="error_wrong_password">E-mail ou mot de passe incorrect.</string>
+    <string name="error_wrong_2fa">Le code de double authentification est absent ou incorrect.</string>
+    <string name="error_bad_client">L\'identifiant client ou son code secret a été refusé. Vérifiez-les, puis réessayez.</string>
+    <string name="error_auth_cancelled">La connexion a été annulée.</string>
+</resources>

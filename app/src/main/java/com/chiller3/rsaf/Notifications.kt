@@ -11,6 +11,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import com.chiller3.rsaf.rclone.KeepAliveService
+import com.chiller3.rsaf.setup.friendlyMessage
 
 class Notifications(private val context: Context) {
     companion object {
@@ -120,7 +121,7 @@ class Notifications(private val context: Context) {
 
         val notification = Notification.Builder(context, CHANNEL_ID_FAILURE).run {
             val text = buildString {
-                val errorMsgTrimmed = errorMsg.trim()
+                val errorMsgTrimmed = friendlyMessage(context, errorMsg.trim())
                 if (errorMsgTrimmed.isNotBlank()) {
                     append(errorMsgTrimmed)
                 }

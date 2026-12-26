@@ -38,6 +38,7 @@ data class EditRemoteActivityActions(
 
 data class RemoteState(
     val config: RcloneRpc.RemoteConfig? = null,
+    val type: String? = null,
     val features: RbRemoteFeaturesResult? = null,
 )
 
@@ -122,16 +123,17 @@ class EditRemoteViewModel : ViewModel() {
         val remote = currentRemote()
 
         try {
-            withContext(Dispatchers.IO) {
+            val type = withContext(Dispatchers.IO) {
                 yield()
                 _remoteConfigs.update { RcloneRpc.remoteConfigs }
+                RcloneRpc.remoteConfigsRaw[remote]?.get("type")
             }
 
             val config = remoteConfigs.value[remote]
 
             if (config != null) {
                 yield()
-                _remoteState.update { it.copy(config = config) }
+                _remoteState.update { it.copy(config = config, type = type) }
 
                 // Only calculate this once since the value can't change and it requires
                 // initializing the backend, which may perform network calls.

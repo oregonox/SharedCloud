@@ -7,6 +7,7 @@ package com.chiller3.rsaf.rclone
 
 import com.chiller3.rsaf.binding.rcbridge.Rcbridge
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 
@@ -22,7 +23,8 @@ object RcloneRpc {
 
     // Keep in sync with preferences_edit_remote.xml
     private const val DEFAULT_HARD_BLOCKED = false
-    private const val DEFAULT_SOFT_BLOCKED = false
+    // MesDrives: Files are inaccessible while the app is locked unless explicitly allowed.
+    private const val DEFAULT_SOFT_BLOCKED = true
     private const val DEFAULT_DYNAMIC_SHORTCUT = false
     private const val DEFAULT_THUMBNAILS = true
     private const val DEFAULT_REPORT_USAGE = false
@@ -52,7 +54,15 @@ object RcloneRpc {
         }
 
         if (result.status != 200L) {
-            throw IOException("$method call failed with status ${result.status}")
+            // Only include the error field. The output also includes the input parameters, which may
+            // contain passwords.
+            val message = try {
+                JSONObject(result.output).optString("error").lineSequence().first()
+            } catch (_: JSONException) {
+                ""
+            }
+
+            throw IOException("$method call failed with status ${result.status}: $message")
         }
 
         return JSONObject(result.output)
@@ -510,6 +520,58 @@ object RcloneRpc {
                 .put("obscure", true)
             )
         )
+    }
+
+    /**
+     * Create a remote with a complete set of options.
+     *
+     * No interactive questions are asked. Passwords must be passed in as plain text and will be
+     * obscured by rclone.
+     */
+    fun createRemote(remote: String, type: String, options: Map<String, String>) {
+        if (remote in remoteNames) {
+            throw IllegalArgumentException("Remote already exists: $remote")
+        }
+
+        invoke("config/create", JSONObject()
+            .put("name", remote)
+            .put("type", type)
+            .put("parameters", JSONObject(
+                options + RemoteConfig(softBlocked = true).toMap()
+            ))
+            .put("opt", JSONObject()
+                .put("nonInteractive", true)
+                .put("obscure", true)
+            )
+        )
+    }
+
+    /** Update options, like credentials, of an existing remote and drop everything in memory. */
+    fun updateRemote(remote: String, options: Map<String, String>) {
+        setRemoteOptions(remote, options)
+
+        // Vaults may keep a reference to the old instance, so clear everything.
+        Rcbridge.rbCacheClearAll(false)
+    }
+
+    /** List the names in a directory. This fails if the directory does not exist. */
+    fun listNames(fs: String): List<String> {
+        val output = invoke("operations/list", JSONObject()
+            .put("fs", fs)
+            .put("remote", "")
+            .put("opt", JSONObject()
+                .put("noModTime", true)
+                .put("noMimeType", true)
+            )
+        )
+        val list = output.optJSONArray("list") ?: return emptyList()
+
+        return List(list.length()) { list.getJSONObject(it).getString("Name") }
+    }
+
+    /** Create the root directory of [fs] if it does not exist. */
+    fun mkdir(fs: String) {
+        invoke("operations/mkdir", JSONObject().put("fs", fs).put("remote", ""))
     }
 
     /** Convert plain-text password to rclone-obscured password. */

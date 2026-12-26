@@ -119,6 +119,9 @@ class RcloneProviderTest {
         appContext = InstrumentationRegistry.getInstrumentation().targetContext
         prefs = Preferences(appContext)
 
+        // The app is locked by default and there is no activity that can be unlocked.
+        AppLock.onAuthSuccess()
+
         remote = "testing." + RandomUtils.generatePassword(16, RandomUtils.ASCII_ALPHANUMERIC)
         rootDir = File(appContext.cacheDir, remote)
         rootDir.mkdirs()

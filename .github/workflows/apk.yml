@@ -1,0 +1,130 @@
+# Builds the signed APK and publishes it in the "Releases" section of the repository.
+#
+# The signing key only exists in GitHub's encrypted secrets. See docs/GUIDE.md.
+name: APK
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: apk
+  cancel-in-progress: false
+jobs:
+  apk:
+    name: Construire et publier l'APK
+    # Other branches must not be able to publish.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Vérifier la clé de signature
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSPHRASE: ${{ secrets.RELEASE_KEYSTORE_PASSPHRASE }}
+        run: |
+          if [[ -z "${KEYSTORE_BASE64}" || -z "${KEYSTORE_PASSPHRASE}" ]]; then
+              echo "::error::La clé de signature n'est pas configurée. Suivez la partie « Clé de signature » de docs/GUIDE.md, puis relancez ce workflow."
+              exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          # The version is derived from the number of commits.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate gradle wrapper checksum
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: 25
+          cache: gradle
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          cache-dependency-path: rcbridge/go.sum
+          go-version-file: rcbridge/go.mod
+
+      - name: Install NDK
+        run: |
+          version=$(sed -nr 's/^\s*ndkVersion\s*=\s*"(.+)".*$/\1/p' app/build.gradle.kts)
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "ndk;${version}" > /dev/null
+
+      - name: Build
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE: ${{ runner.temp }}/release.p12
+          RELEASE_KEYSTORE_PASSPHRASE: ${{ secrets.RELEASE_KEYSTORE_PASSPHRASE }}
+          RELEASE_KEY_ALIAS: mesdrives
+          # These are always the same for PKCS#12 keystores.
+          RELEASE_KEY_PASSPHRASE: ${{ secrets.RELEASE_KEYSTORE_PASSPHRASE }}
+        run: |
+          (umask 077; base64 -di <<< "${KEYSTORE_BASE64}" > "${RELEASE_KEYSTORE}")
+          unset KEYSTORE_BASE64
+          ./gradlew --no-daemon --no-configuration-cache -Pabi=arm64-v8a assembleRelease
+
+      - name: Delete signing key
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release.p12"
+
+      - name: Vérifier la signature
+        id: apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apksigner=$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -1)
+          digest() {
+              "${apksigner}" verify --print-certs "${1}" \
+                  | sed -nr 's/^.*certificate SHA-256 digest: ([0-9a-f]+)$/\1/p' | sort -u
+          }
+
+          apk=$(find app/build/outputs/apk/release -name '*.apk')
+          current=$(digest "${apk}")
+          [[ -n "${current}" ]]
+
+          # Android refuses to install updates that were signed with another key.
+          mkdir "${RUNNER_TEMP}/previous"
+          if gh release view --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+              gh release download --repo "${GITHUB_REPOSITORY}" \
+                  --pattern '*.apk' --dir "${RUNNER_TEMP}/previous"
+              for old in "${RUNNER_TEMP}"/previous/*.apk; do
+                  if [[ "$(digest "${old}")" != "${current}" ]]; then
+                      echo "::error::La clé de signature a changé. Remettez la clé d'origine dans les secrets GitHub."
+                      exit 1
+                  fi
+              done
+          fi
+
+          echo "path=${apk}" >> "${GITHUB_OUTPUT}"
+          echo "digest=${current}" >> "${GITHUB_OUTPUT}"
+          echo "version=1.0.$(git rev-list --count HEAD)" >> "${GITHUB_OUTPUT}"
+
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: ${{ steps.apk.outputs.path }}
+          DIGEST: ${{ steps.apk.outputs.digest }}
+          VERSION: ${{ steps.apk.outputs.version }}
+        run: |
+          tag="mesdrives-${VERSION}"
+
+          if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+              gh release upload "${tag}" "${APK}" --clobber --repo "${GITHUB_REPOSITORY}"
+          else
+              gh release create "${tag}" "${APK}" \
+                  --repo "${GITHUB_REPOSITORY}" \
+                  --target "${GITHUB_SHA}" \
+                  --title "MesDrives ${VERSION}" \
+                  --notes "APK pour téléphones arm64-v8a. Empreinte SHA-256 du certificat de signature : \`${DIGEST}\`" \
+                  --latest
+          fi

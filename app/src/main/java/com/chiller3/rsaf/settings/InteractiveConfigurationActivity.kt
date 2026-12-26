@@ -24,6 +24,9 @@ class InteractiveConfigurationActivity : BaseActivity() {
             }
     }
 
+    // The passwords of existing remotes can be revealed here.
+    override val alwaysSecure = true
+
     private val remote by lazy { intent.getStringExtra(EXTRA_REMOTE)!! }
     private val new by lazy { intent.getBooleanExtra(EXTRA_NEW, false) }
 

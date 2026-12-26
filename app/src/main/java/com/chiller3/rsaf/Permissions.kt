@@ -24,11 +24,6 @@ object Permissions {
             arrayOf()
         }
 
-    val LEGACY_STORAGE: Array<String> = arrayOf(
-        Manifest.permission.READ_EXTERNAL_STORAGE,
-        Manifest.permission.WRITE_EXTERNAL_STORAGE,
-    )
-
     val LOCAL_NETWORK: Array<String> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
             arrayOf(Manifest.permission.ACCESS_LOCAL_NETWORK)

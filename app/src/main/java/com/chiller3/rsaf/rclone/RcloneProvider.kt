@@ -50,6 +50,7 @@ import com.chiller3.rsaf.binding.rcbridge.RbFile
 import com.chiller3.rsaf.binding.rcbridge.Rcbridge
 import com.chiller3.rsaf.extension.toException
 import com.chiller3.rsaf.extension.toSingleLineString
+import com.chiller3.rsaf.setup.toFriendlyString
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -445,6 +446,7 @@ class RcloneProvider : DocumentsProvider(), SharedPreferences.OnSharedPreference
          * throwing the exception.
          */
         private fun withExceptionAsCursorExtras(
+            context: Context,
             columnNames: Array<String>,
             block: () -> MatrixCursor,
         ): MatrixCursor = try {
@@ -453,7 +455,7 @@ class RcloneProvider : DocumentsProvider(), SharedPreferences.OnSharedPreference
             Log.e(TAG, "Cursor operation failed", e)
             MatrixCursor(columnNames, 1).apply {
                 extras = Bundle().apply {
-                    putString(DocumentsContract.EXTRA_ERROR, e.toSingleLineString())
+                    putString(DocumentsContract.EXTRA_ERROR, e.toFriendlyString(context))
                 }
             }
         }
@@ -647,7 +649,7 @@ class RcloneProvider : DocumentsProvider(), SharedPreferences.OnSharedPreference
 
         // queryChildDocuments() is the only function where DocumentsUI allows us to show an actual
         // error message to the user.
-        return withExceptionAsCursorExtras(projection) {
+        return withExceptionAsCursorExtras(context!!, projection) {
             val [remote, config] = remoteConfigForDocument(parentDocumentId)
             enforceNotBlocked(remote, config)
 

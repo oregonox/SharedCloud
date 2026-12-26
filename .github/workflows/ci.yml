@@ -1,8 +1,15 @@
+name: Vérification
 on:
   push:
-    branches:
-      - master
+    # Every commit in main is built by apk.yml instead.
+    branches-ignore:
+      - main
   pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build-app:
     name: Build app
@@ -14,6 +21,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
+          # The version is derived from the number of commits.
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Validate gradle wrapper checksum
         uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -30,6 +40,13 @@ jobs:
         with:
           cache-dependency-path: rcbridge/go.sum
           go-version-file: rcbridge/go.mod
+
+      - name: Test rcbridge
+        working-directory: rcbridge
+        env:
+          # Bionic exposes environ by default, but glibc does not.
+          CGO_CFLAGS: -D_GNU_SOURCE
+        run: go test -ldflags=-checklinkname=0 .
 
       - name: Get NDK version
         id: get_version
@@ -86,4 +103,10 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           # Debug build only since release builds require a signing key
-          script: ./gradlew --no-daemon build connectedDebugAndroidTest -x assembleRelease
+          script: ./gradlew --no-daemon -Pabi=x86_64 build minifyReleaseWithR8 connectedDebugAndroidTest -x assembleRelease
+
+      - name: Show reports
+        if: failure()
+        run: |
+          find app/build/reports app/build/intermediates -name 'lint-results*.txt' -exec cat {} + || true
+          grep -rhA15 '<failure' app/build/outputs/androidTest-results || true

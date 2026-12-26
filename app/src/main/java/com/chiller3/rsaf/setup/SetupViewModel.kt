@@ -1,0 +1,417 @@
+/*
+ * SPDX-FileCopyrightText: 2026 MesDrives contributors
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+package com.chiller3.rsaf.setup
+
+import android.app.Application
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.chiller3.rsaf.R
+import com.chiller3.rsaf.RandomUtils
+import com.chiller3.rsaf.binding.rcbridge.RbError
+import com.chiller3.rsaf.binding.rcbridge.Rcbridge
+import com.chiller3.rsaf.extension.toException
+import com.chiller3.rsaf.rclone.Authorizer
+import com.chiller3.rsaf.rclone.RcloneProvider
+import com.chiller3.rsaf.rclone.RcloneRpc
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class SetupType(val rcloneType: String, val defaultName: String) {
+    GOOGLE_DRIVE("drive", "GoogleDrive"),
+    KDRIVE("kdrive", "kDrive"),
+    FILEN("filen", "Filen"),
+    VAULT("crypt", "Coffre");
+
+    companion object {
+        /** Cloud accounts that can be connected again when the session has expired. */
+        fun forReconnect(rcloneType: String?): SetupType? =
+            entries.find { it != VAULT && it.rcloneType == rcloneType }
+    }
+}
+
+data class KdriveInfo(val id: String, val name: String)
+
+data class VaultPasswords(val password: String, val password2: String) {
+    override fun toString(): String = "<passwords>"
+}
+
+sealed interface SetupStep {
+    data object GoogleDrive : SetupStep
+
+    data object Kdrive : SetupStep
+
+    data class KdriveChoice(val drives: List<KdriveInfo>) : SetupStep
+
+    /** The drive could not be detected and has to be extracted from a pasted URL. */
+    data object KdriveUrl : SetupStep
+
+    data object Filen : SetupStep
+
+    data class VaultFolder(val remotes: List<String>) : SetupStep
+
+    data object VaultExistingPasswords : SetupStep
+
+    data class VaultNewPasswords(val passwords: VaultPasswords) : SetupStep
+
+    data class VaultConfirm(val passwords: VaultPasswords) : SetupStep
+
+    data class Done(val remote: String, val canAddVault: Boolean) : SetupStep
+}
+
+/** Secrets are only held in memory. They must never be put in a saved instance state or logged. */
+class SetupViewModel(application: Application) : AndroidViewModel(application) {
+    companion object {
+        private val TAG = SetupViewModel::class.java.simpleName
+
+        private const val ERROR_DIR_NOT_FOUND = "directory not found"
+    }
+
+    private var initialized = false
+    private lateinit var type: SetupType
+    private var reconnectRemote: String? = null
+
+    private var pendingOptions = emptyMap<String, String>()
+    private var vaultRemote = ""
+    private var vaultFolder = ""
+
+    private val _step = MutableStateFlow<SetupStep?>(null)
+    val step = _step.asStateFlow()
+
+    private val _loading = MutableStateFlow(false)
+    val loading = _loading.asStateFlow()
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error = _error.asStateFlow()
+
+    private val _authorizeCmd = MutableStateFlow<String?>(null)
+    val authorizeCmd = _authorizeCmd.asStateFlow()
+
+    val isReconnect: Boolean
+        get() = reconnectRemote != null
+
+    fun init(type: SetupType, reconnectRemote: String?, vaultRemote: String?) {
+        if (initialized) {
+            return
+        }
+        initialized = true
+
+        this.type = type
+        this.reconnectRemote = reconnectRemote
+
+        when (type) {
+            SetupType.GOOGLE_DRIVE -> _step.update { SetupStep.GoogleDrive }
+            SetupType.KDRIVE -> _step.update { SetupStep.Kdrive }
+            SetupType.FILEN -> _step.update { SetupStep.Filen }
+            SetupType.VAULT -> startVault(vaultRemote)
+        }
+    }
+
+    private fun runInBackground(block: () -> Unit) {
+        if (_loading.value) {
+            return
+        }
+        _loading.update { true }
+        _error.update { null }
+
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    block()
+                }
+            } catch (e: Exception) {
+                // None of the exceptions contain secrets.
+                Log.w(TAG, "Setup operation failed", e)
+                showError(e.toFriendlyString(getApplication()))
+            } finally {
+                _loading.update { false }
+            }
+        }
+    }
+
+    private fun showError(message: String) {
+        _error.update { message }
+    }
+
+    private fun showError(message: Int) {
+        showError(getApplication<Application>().getString(message))
+    }
+
+    fun clearError() {
+        _error.update { null }
+    }
+
+    private fun finishSetup(remote: String) {
+        RcloneProvider.notifyRootsChanged(getApplication())
+
+        pendingOptions = emptyMap()
+
+        _step.update {
+            SetupStep.Done(
+                remote = remote,
+                canAddVault = !isReconnect
+                        && (type == SetupType.GOOGLE_DRIVE || type == SetupType.KDRIVE),
+            )
+        }
+    }
+
+    /** Create or update the remote and make sure that it really works. */
+    private fun connect(options: Map<String, String>) {
+        val reconnect = reconnectRemote
+
+        if (reconnect != null) {
+            RcloneRpc.updateRemote(reconnect, options)
+            RcloneRpc.listNames("$reconnect:")
+            finishSetup(reconnect)
+            return
+        }
+
+        val remote = SetupRules.uniqueName(type.defaultName, RcloneRpc.remoteNames.asList())
+
+        createVerified(remote, type.rcloneType, options) {
+            RcloneRpc.listNames("$remote:")
+        }
+        finishSetup(remote)
+    }
+
+    /** Create a remote and delete it again if [verify] fails. */
+    private fun createVerified(
+        remote: String,
+        rcloneType: String,
+        options: Map<String, String>,
+        verify: () -> Unit,
+    ) {
+        // Must be outside of the try block so that an existing remote can never be deleted.
+        check(remote !in RcloneRpc.remoteNames) { "Remote already exists: $remote" }
+
+        try {
+            RcloneRpc.createRemote(remote, rcloneType, options)
+            verify()
+        } catch (e: Exception) {
+            if (remote in RcloneRpc.remoteNames) {
+                RcloneRpc.deleteRemote(remote)
+            }
+            throw e
+        }
+    }
+
+    // OAuth.
+
+    fun authorizeGoogleDrive(clientId: String, clientSecret: String) {
+        runInBackground {
+            val options = mutableMapOf("scope" to "drive")
+
+            // Tokens only work with the client that was used for obtaining them.
+            val config = reconnectRemote?.let { RcloneRpc.remoteConfigsRaw[it] }
+            val id = config?.get("client_id") ?: clientId
+            val secret = config?.get("client_secret") ?: clientSecret
+
+            if (id.isNotEmpty()) {
+                options["client_id"] = id
+                options["client_secret"] = secret
+            }
+
+            pendingOptions = options
+            _authorizeCmd.update { Authorizer.buildCmd(type.rcloneType, id, secret) }
+        }
+    }
+
+    fun authorizeKdrive() {
+        clearError()
+        pendingOptions = emptyMap()
+        _authorizeCmd.update { Authorizer.buildCmd(type.rcloneType) }
+    }
+
+    fun onAuthorizeCancelled() {
+        _authorizeCmd.update { null }
+    }
+
+    fun onAuthorizeFailed(message: String) {
+        _authorizeCmd.update { null }
+        showError(friendlyMessage(getApplication(), message))
+    }
+
+    fun onAuthorizeToken(token: String) {
+        _authorizeCmd.update { null }
+        pendingOptions = pendingOptions + ("token" to token)
+
+        if (type == SetupType.KDRIVE && !isReconnect) {
+            detectKdrive(token)
+        } else {
+            runInBackground { connect(pendingOptions) }
+        }
+    }
+
+    // kDrive.
+
+    private fun detectKdrive(token: String) {
+        runInBackground {
+            val drives = try {
+                val error = RbError()
+                val list = Rcbridge.rbKdriveListDrives(token, error)
+                    ?: throw error.toException("rbKdriveListDrives")
+
+                List(list.size().toInt()) {
+                    val drive = list.get(it.toLong())
+                    KdriveInfo(drive.id, drive.name)
+                }
+            } catch (e: Exception) {
+                // The user can still paste the URL.
+                Log.w(TAG, "Failed to detect kDrives", e)
+                emptyList()
+            }
+
+            when (drives.size) {
+                0 -> _step.update { SetupStep.KdriveUrl }
+                1 -> {
+                    // If this fails, then allow the user to choose another drive.
+                    _step.update { SetupStep.KdriveUrl }
+                    connect(pendingOptions + ("drive_id" to drives[0].id))
+                }
+                else -> _step.update { SetupStep.KdriveChoice(drives) }
+            }
+        }
+    }
+
+    fun connectKdrive(driveId: String) {
+        runInBackground { connect(pendingOptions + ("drive_id" to driveId)) }
+    }
+
+    // Filen.
+
+    fun connectFilen(email: String, password: String, twoFactorCode: String, apiKey: String) {
+        runInBackground {
+            val key = apiKey.ifEmpty {
+                val error = RbError()
+                val result = Rcbridge.rbFilenLogin(email, password, twoFactorCode, error)
+                    ?: throw error.toException("rbFilenLogin")
+                result.value
+            }
+
+            connect(mapOf("email" to email, "password" to password, "api_key" to key))
+        }
+    }
+
+    // Vault.
+
+    private fun startVault(remote: String?) {
+        runInBackground {
+            val supported = setOf(
+                SetupType.GOOGLE_DRIVE.rcloneType,
+                SetupType.KDRIVE.rcloneType,
+            )
+            val remotes = RcloneRpc.remoteConfigsRaw
+                .filter { it.value["type"] in supported }
+                .keys
+                .filter { remote == null || it == remote }
+                .sorted()
+
+            _step.update { SetupStep.VaultFolder(remotes) }
+        }
+    }
+
+    /** List the names in the (encrypted) folder or return null if it does not exist. */
+    private fun listVaultFolder(): List<String>? = try {
+        RcloneRpc.listNames("$vaultRemote:$vaultFolder")
+    } catch (e: Exception) {
+        if (e.message?.contains(ERROR_DIR_NOT_FOUND) == true) {
+            null
+        } else {
+            throw e
+        }
+    }
+
+    fun chooseVaultFolder(remote: String, folder: String, existing: Boolean) {
+        runInBackground {
+            vaultRemote = remote
+            vaultFolder = folder
+
+            val isEmpty = listVaultFolder().isNullOrEmpty()
+
+            if (existing) {
+                if (isEmpty) {
+                    showError(R.string.setup_vault_error_not_found)
+                } else {
+                    _step.update { SetupStep.VaultExistingPasswords }
+                }
+            } else if (!isEmpty) {
+                // Never mix files that were encrypted with different passwords.
+                showError(R.string.setup_vault_error_not_empty)
+            } else {
+                val passwords = VaultPasswords(generatePassword(), generatePassword())
+                _step.update { SetupStep.VaultNewPasswords(passwords) }
+            }
+        }
+    }
+
+    private fun generatePassword() =
+        RandomUtils.generatePassword(SetupRules.PASSWORD_LENGTH, SetupRules.PASSWORD_ALPHABET)
+
+    fun showVaultConfirm(passwords: VaultPasswords) {
+        clearError()
+        _step.update { SetupStep.VaultConfirm(passwords) }
+    }
+
+    fun showVaultPasswords(passwords: VaultPasswords) {
+        clearError()
+        _step.update { SetupStep.VaultNewPasswords(passwords) }
+    }
+
+    /** All other crypt options are intentionally left at their default. */
+    private fun vaultOptions(passwords: VaultPasswords) = buildMap {
+        put("remote", "$vaultRemote:$vaultFolder")
+        put("password", passwords.password)
+        // Vaults created elsewhere might not have one.
+        if (passwords.password2.isNotEmpty()) {
+            put("password2", passwords.password2)
+        }
+    }
+
+    private fun vaultName() = SetupRules.uniqueName(
+        "${type.defaultName}-$vaultRemote",
+        RcloneRpc.remoteNames.asList(),
+    )
+
+    fun createVault(passwords: VaultPasswords, lastChars: String, lastChars2: String) {
+        if (!SetupRules.isSavedPassword(passwords.password, lastChars)
+                || !SetupRules.isSavedPassword(passwords.password2, lastChars2)) {
+            showError(R.string.setup_vault_error_confirm)
+            return
+        }
+
+        runInBackground {
+            val remote = vaultName()
+
+            createVerified(remote, type.rcloneType, vaultOptions(passwords)) {
+                RcloneRpc.mkdir("$remote:")
+            }
+            finishSetup(remote)
+        }
+    }
+
+    fun openVault(passwords: VaultPasswords) {
+        runInBackground {
+            val remote = vaultName()
+            var isWrong = false
+
+            createVerified(remote, type.rcloneType, vaultOptions(passwords)) {
+                // rclone skips names that it can't decrypt and the folder is known to not be empty.
+                isWrong = RcloneRpc.listNames("$remote:").isEmpty()
+            }
+
+            if (isWrong) {
+                RcloneRpc.deleteRemote(remote)
+                showError(R.string.setup_vault_error_wrong)
+            } else {
+                finishSetup(remote)
+            }
+        }
+    }
+}

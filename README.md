@@ -1,6 +1,30 @@
-# RSAF
+# MesDrives
 
-<img src="app/images/icon.svg" alt="app icon" width="72" />
+<img src="app/images/icon.svg" alt="icône de l'appli" width="72" />
+
+Appli Android personnelle, en français, qui donne accès à Google Drive, kDrive et Filen depuis l'appli Fichiers du téléphone, avec des dossiers chiffrés sur Google Drive et kDrive.
+
+**Basé sur [RSAF](https://github.com/chenxiaolong/RSAF)** d'Andrew Gunnerson (version 4.24), qui utilise [rclone](https://rclone.org/). Ce projet n'est affilié ni à RSAF, ni à rclone, ni à Google, Infomaniak ou Filen.
+
+* Télécharger l'APK : [dernière version](https://github.com/oregonox/SharedCloud/releases/latest)
+* Mode d'emploi, clé de signature et identifiant Google : [guide](docs/GUIDE.md)
+
+Ce qui change par rapport à RSAF :
+
+* interface en français et assistants de connexion ;
+* dossiers chiffrés créés avec le type `crypt` de rclone et ses options par défaut, donc lisibles avec rclone sur PC ;
+* verrouillage activé par défaut, et fichiers inaccessibles quand l'appli est verrouillée ;
+* jetons et mots de passe jamais écrits dans les journaux ;
+* sauvegarde Android désactivée, et accès à tous les fichiers du téléphone retiré ;
+* ni pub, ni télémétrie, ni serveur intermédiaire.
+
+Licence : [GPL-3.0](LICENSE), comme RSAF. Les mentions d'auteur d'origine sont conservées.
+
+La suite est la documentation d'origine de RSAF. Ses liens de téléchargement et son empreinte de signature concernent RSAF, pas MesDrives.
+
+---
+
+# RSAF
 
 RSAF is an Android document provider for the wonderful [rclone](https://rclone.org/). It allows any app that supports Android's Storage Access Framework (SAF) to access remote files via rclone's backends.
 

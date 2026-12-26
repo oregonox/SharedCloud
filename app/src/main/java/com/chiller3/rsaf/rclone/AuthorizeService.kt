@@ -65,6 +65,18 @@ class AuthorizeService : Service(), Authorizer.AuthorizeListener {
                 }
             }
         }
+    private var authorizeError: String? = null
+        set(error) {
+            synchronized(listeners) {
+                field = error
+
+                if (error != null) {
+                    for (listener in listeners) {
+                        listener.onAuthorizeError(error)
+                    }
+                }
+            }
+        }
     private val listeners = HashSet<Authorizer.AuthorizeListener>()
     private var cancelled = false
 
@@ -97,14 +109,9 @@ class AuthorizeService : Service(), Authorizer.AuthorizeListener {
                     authorizeThread = Thread {
                         try {
                             Authorizer.authorizeBlocking(cmd, this)
-
-                            // Give the client some sort of response so that it knows we exited.
-                            if (authorizeCode == null) {
-                                Log.w(TAG, "Did not receive any code response")
-                                onAuthorizeCode("")
-                            }
                         } catch (e: Exception) {
                             Log.e(TAG, "Failed to run authorizer", e)
+                            onAuthorizeError(e.message ?: "")
                         } finally {
                             stopForeground(STOP_FOREGROUND_REMOVE)
                             stopSelf()
@@ -143,6 +150,10 @@ class AuthorizeService : Service(), Authorizer.AuthorizeListener {
         authorizeCode = code
     }
 
+    override fun onAuthorizeError(error: String) {
+        authorizeError = error
+    }
+
     inner class ServiceBinder : Binder() {
         fun registerListener(listener: Authorizer.AuthorizeListener) {
             synchronized(listeners) {
@@ -154,6 +165,7 @@ class AuthorizeService : Service(), Authorizer.AuthorizeListener {
 
                 authorizeUrl?.let(listener::onAuthorizeUrl)
                 authorizeCode?.let(listener::onAuthorizeCode)
+                authorizeError?.let(listener::onAuthorizeError)
             }
         }
 

@@ -8,3 +8,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# MesDrives: signing keys must never be committed
+*.p12
+*.jks
+*.keystore

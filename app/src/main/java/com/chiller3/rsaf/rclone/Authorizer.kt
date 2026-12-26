@@ -6,28 +6,20 @@
 package com.chiller3.rsaf.rclone
 
 import android.util.Log
-import com.chiller3.rsaf.RandomUtils
 import com.chiller3.rsaf.binding.rcbridge.RbError
 import com.chiller3.rsaf.binding.rcbridge.Rcbridge
-import java.io.InputStream
+import java.io.IOException
 
 /**
- * A hacky class that does what `rclone authorize` does.
+ * A class that does what `rclone authorize` does.
  *
- * Because the internal APIs aren't sufficient for library usage, this runs the function backing
- * the `rclone authorize` CLI command and relies on parsing the logcat to gather the results.
+ * MesDrives: Upstream reads the token from logcat. We get it directly from rcbridge instead so that
+ * tokens are never logged.
  */
 object Authorizer {
     private val TAG = Authorizer::class.java.simpleName
-    private const val GO_TAG = "GoLog"
 
-    private val MARKER_CANCEL = randomMarker("cancel")
-    private const val MARKER_URL = "Please go to the following link: "
-    private const val MARKER_CODE_START = "Paste the following into your remote machine --->"
-    private const val MARKER_CODE_STOP = "<---End paste"
-
-    private fun randomMarker(type: String) =
-        "Log marker for '$type': ${RandomUtils.generatePassword(32)}"
+    private const val POLL_INTERVAL_MS = 100L
 
     /**
      * Parse the `rclone authorize` command in the format rclone provides in the config question.
@@ -40,55 +32,20 @@ object Authorizer {
         cmdString.replace("\"", "")
             .split("\\s+".toRegex())
             .apply {
-                if (size < 2 || this[0] != "rclone" || this[1] != "authorize") {
-                    throw IllegalArgumentException("Invalid authorize command: $this")
+                if (size < 3 || this[0] != "rclone" || this[1] != "authorize") {
+                    // The arguments may contain a client secret.
+                    throw IllegalArgumentException("Invalid authorize command")
                 }
             }
             .drop(2)
 
-    private fun authorizeBlockingLocked(cmd: String, listener: AuthorizeListener) {
-        val args = parseCmd(cmd)
-
-        Log.d(TAG, "Starting logcat")
-        // We intentionally only capture error logs so that the HarmonyOS behavior is used
-        // everywhere for easier testing.
-        val logcat = ProcessBuilder("logcat", "-v", "raw", "*:S", "$GO_TAG:E")
-            .redirectOutput(ProcessBuilder.Redirect.PIPE)
-            .redirectErrorStream(true)
-            .start()
-
-        try {
-            val markerNow = randomMarker("start")
-            Rcbridge.rbLog(markerNow)
-
-            val server = Thread {
-                Log.d(TAG, "Starting authorize server for $args")
-
-                val error = RbError()
-                if (!Rcbridge.rbAuthorize(args.joinToString("\u0000"), error)) {
-                    // Intentionally no stack trace
-                    Log.w(TAG, "rbAuthorize error: ${error.msg}")
-                }
-
-                Log.d(TAG, "Stopped authorize server")
-                cancelLogReader()
-            }.apply { start() }
-
-            try {
-                processLogs(logcat.inputStream, markerNow, listener)
-            } catch (_: Exception) {
-                cancelServer()
-            } finally {
-                server.join()
-            }
-        } finally {
-            try {
-                logcat.destroy()
-            } finally {
-                logcat.waitFor()
-            }
+    /** Build the command for authorizing a backend with an optional custom OAuth client. */
+    fun buildCmd(type: String, clientId: String = "", clientSecret: String = ""): String =
+        if (clientId.isEmpty()) {
+            "rclone authorize $type"
+        } else {
+            "rclone authorize $type $clientId $clientSecret"
         }
-    }
 
     /**
      * Start an `rclone authorize` server and wait for the URL and token.
@@ -97,76 +54,56 @@ object Authorizer {
      * will be called as soon as the URL is known so that it can be shown to the user. Once the user
      * visits the URL and completes the authorization, the token will be reported via
      * [AuthorizeListener.onAuthorizeCode].
+     *
+     * @throws IOException if the authorization failed or was cancelled
      */
     fun authorizeBlocking(cmd: String, listener: AuthorizeListener) {
         synchronized(this) {
-            authorizeBlockingLocked(cmd, listener)
+            val args = parseCmd(cmd)
+            var code: String? = null
+            var errorMsg: String? = null
+
+            val server = Thread {
+                Log.d(TAG, "Starting authorize server for ${args[0]}")
+
+                val error = RbError()
+                val result = Rcbridge.rbAuthorizeCapture(args.joinToString("\u0000"), error)
+                if (result != null) {
+                    code = result.value
+                } else {
+                    errorMsg = error.msg
+                }
+
+                Log.d(TAG, "Stopped authorize server")
+            }.apply { start() }
+
+            try {
+                while (server.isAlive) {
+                    val url = RcloneRpc.authorizeUrl()
+                    if (url != null) {
+                        listener.onAuthorizeUrl(url)
+                        break
+                    }
+
+                    server.join(POLL_INTERVAL_MS)
+                }
+            } catch (e: Exception) {
+                cancel()
+                throw e
+            } finally {
+                server.join()
+            }
+
+            code?.let(listener::onAuthorizeCode) ?: throw IOException(errorMsg)
         }
     }
 
     /**
      * Try to cancel the running `rclone authorize` server.
      *
-     * This should hopefully work, but maybe not since we're relying on log parsing. This function
-     * is idempotent and does not throw exceptions.
+     * This function is idempotent and does not throw exceptions.
      */
     fun cancel() {
-        cancelLogReader()
-        cancelServer()
-    }
-
-    private fun processLogs(inputStream: InputStream, startMarker: String,
-                            listener: AuthorizeListener) {
-        var skippedOld = false
-        var inCode = false
-        val code = StringBuilder()
-
-        inputStream.use { stream ->
-            stream.bufferedReader().use { reader ->
-                while (true) {
-                    val line = reader.readLine() ?: break
-
-                    if (!skippedOld) {
-                        if (line.contains(startMarker)) {
-                            skippedOld = true
-                        }
-                        continue
-                    }
-
-                    if (line.contains(MARKER_CANCEL)) {
-                        break
-                    }
-
-                    if (!inCode) {
-                        val pos = line.indexOf(MARKER_URL)
-                        if (pos >= 0) {
-                            RcloneRpc.authorizeUrl()?.let(listener::onAuthorizeUrl)
-                            continue
-                        }
-                    }
-
-                    if (line.contains(MARKER_CODE_START)) {
-                        inCode = true
-                    } else if (line.contains(MARKER_CODE_STOP)) {
-                        @Suppress("AssignedValueIsNeverRead")
-                        inCode = false
-                        listener.onAuthorizeCode(code.toString())
-                        break
-                    } else if (inCode) {
-                        code.append(line)
-                    }
-                }
-            }
-        }
-
-        Log.d(TAG, "Stopped log parser")
-    }
-
-    private fun cancelLogReader() {
-        Rcbridge.rbLog(MARKER_CANCEL)
-    }
-
-    private fun cancelServer() {
         try {
             RcloneRpc.authorizeCancel()
         } catch (e: Exception) {
@@ -178,5 +115,7 @@ object Authorizer {
         fun onAuthorizeUrl(url: String)
 
         fun onAuthorizeCode(code: String)
+
+        fun onAuthorizeError(error: String) {}
     }
 }

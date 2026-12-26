@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-FileCopyrightText: 2026 MesDrives contributors
+    SPDX-License-Identifier: GPL-3.0-only
+-->
+<resources>
+    <!-- Main screen -->
+    <string name="pref_header_setup">Add</string>
+    <string name="pref_based_on_name">Based on RSAF</string>
+    <string name="pref_based_on_desc">Free software by Andrew Gunnerson (GPL-3.0), which uses rclone.</string>
+    <string name="biometric_no_screen_lock">Set up a screen lock (PIN, pattern, or password) on your phone to use this app.</string>
+
+    <!-- Guided setup -->
+    <string name="setup_loading">Please wait…</string>
+    <string name="setup_connect">Connect</string>
+    <string name="setup_sign_in">Sign in with the browser</string>
+    <string name="setup_open_browser">Open browser</string>
+    <string name="setup_open_guide">Open the guide</string>
+    <string name="setup_reconnect_name">Sign in again</string>
+    <string name="setup_reconnect_desc">Use this if the session has expired or if the password was changed.</string>
+
+    <string name="setup_google_name">Google Drive</string>
+    <string name="setup_google_desc">Sign in with your Google account.</string>
+    <string name="setup_google_intro">You will sign in on Google\'s website. The app never sees your Google password.</string>
+    <string name="setup_google_client_desc">Optional but recommended: a personal client ID. Without it, the shared rclone client is used, which is slow and will stop working. The guide explains how to create one for free.</string>
+    <string name="setup_google_client_id">Client ID (optional)</string>
+    <string name="setup_google_client_id_helper">Ends with .apps.googleusercontent.com. The client secret is needed too.</string>
+    <string name="setup_google_client_secret">Client secret (optional)</string>
+
+    <string name="setup_kdrive_name">kDrive</string>
+    <string name="setup_kdrive_desc">Sign in with your Infomaniak account.</string>
+    <string name="setup_kdrive_intro">You will sign in on Infomaniak\'s website. The app never sees your Infomaniak password.</string>
+    <string name="setup_kdrive_choose">You have several kDrives. Which one do you want to use?</string>
+    <string name="setup_kdrive_url_desc">Your kDrive could not be set up automatically. Open your kDrive in a web browser, copy the address of the page, and paste it here.</string>
+    <string name="setup_kdrive_url">Web address of your kDrive</string>
+    <string name="setup_kdrive_url_helper">The address must contain /drive/ followed by a number.</string>
+    <string name="setup_kdrive_url_found">kDrive number found: %1$s</string>
+
+    <string name="setup_filen_name">Filen</string>
+    <string name="setup_filen_desc">Sign in with your email and password.</string>
+    <string name="setup_filen_intro">Your email and password are sent only to Filen. They are kept encrypted on this phone because they are needed to decrypt your files.</string>
+    <string name="setup_filen_email">Email</string>
+    <string name="setup_filen_password">Password</string>
+    <string name="setup_filen_2fa">Two-factor code</string>
+    <string name="setup_filen_2fa_helper">Leave empty if you do not use one. It is not kept.</string>
+    <string name="setup_filen_api_key">API key</string>
+    <string name="setup_filen_use_api_key">Use an API key instead</string>
+    <string name="setup_filen_use_login">Use a two-factor code instead</string>
+
+    <string name="setup_vault_name">Encrypted folder</string>
+    <string name="setup_vault_type">Encrypted folder (crypt)</string>
+    <string name="setup_vault_desc">Protect files stored on Google Drive or kDrive.</string>
+    <string name="setup_vault_intro">File contents and names are encrypted on this phone before they are sent. Where should the encrypted folder be?</string>
+    <string name="setup_vault_no_remotes">Connect Google Drive or kDrive first.</string>
+    <string name="setup_vault_folder">Folder name</string>
+    <string name="setup_vault_new">Create a new encrypted folder</string>
+    <string name="setup_vault_existing">I already have an encrypted folder</string>
+    <string name="setup_vault_existing_desc">Enter the two passwords that you saved when this folder was created.</string>
+    <string name="setup_vault_password">Password 1</string>
+    <string name="setup_vault_password2">Password 2</string>
+    <string name="setup_vault_warning">If you lose these passwords, your files are lost forever. Nobody can recover them: not this app, not Google, not Infomaniak.</string>
+    <string name="setup_vault_save_desc">Save both passwords now, for example in a password manager. They will not be shown again. Screenshots are blocked.</string>
+    <string name="setup_vault_understood">I have saved both passwords and understand that losing them is permanent.</string>
+    <string name="setup_vault_confirm_desc">To check that they were saved, enter the last %1$d characters of each password.</string>
+    <string name="setup_vault_create">Create the folder</string>
+    <string name="setup_vault_error_not_found">There is no encrypted folder with this name, or it is empty.</string>
+    <string name="setup_vault_error_not_empty">This folder already contains files. Choose another name, or choose “I already have an encrypted folder”.</string>
+    <string name="setup_vault_error_confirm">The characters do not match. Check the passwords that you saved.</string>
+    <string name="setup_vault_error_wrong">Wrong passwords, or this folder is not an encrypted folder.</string>
+
+    <string name="setup_done_title">%1$s is ready</string>
+    <string name="setup_done_desc">Your files are available in the Files app and in apps that can open documents. When this app is locked, they are not accessible.</string>
+    <string name="setup_done_open">Open files</string>
+    <string name="setup_done_finish">Finish</string>
+
+    <!-- Clear errors -->
+    <string name="error_locked">MesDrives is locked. Open the app and unlock it to access your files.</string>
+    <string name="error_offline">No connection. Check your internet access and try again.</string>
+    <string name="error_session_expired">The session has expired. In MesDrives, select this storage and then “Sign in again”.</string>
+    <string name="error_quota_full">The storage is full. Free up some space and try again.</string>
+    <string name="error_rate_limited">Too many requests. Wait a few minutes and try again.</string>
+    <string name="error_wrong_password">Wrong email or password.</string>
+    <string name="error_wrong_2fa">The two-factor code is missing or wrong.</string>
+    <string name="error_bad_client">The client ID or client secret was rejected. Check them and try again.</string>
+    <string name="error_auth_cancelled">The sign-in was cancelled.</string>
+</resources>

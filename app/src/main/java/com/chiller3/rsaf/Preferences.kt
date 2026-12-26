@@ -27,6 +27,9 @@ class Preferences(private val context: Context) {
         // will briefly become inactive. We also need to make sure it's high enough that the user
         // can't lock themselves out.
         const val MIN_INACTIVITY_TIMEOUT = 15
+
+        // Files are browsed from the system file manager, during which the app is inactive.
+        const val DEFAULT_INACTIVITY_TIMEOUT = 300
     }
 
     private val prefs = PreferenceManager.getDefaultSharedPreferences(context)
@@ -55,12 +58,12 @@ class Preferences(private val context: Context) {
 
     /** Whether biometric or device credential auth is required. */
     var requireAuth: Boolean
-        get() = prefs.getBoolean(PREF_REQUIRE_AUTH, false)
+        get() = prefs.getBoolean(PREF_REQUIRE_AUTH, true)
         set(enabled) = prefs.edit { putBoolean(PREF_REQUIRE_AUTH, enabled) }
 
     /** Inactivity timeout (in seconds). */
     var inactivityTimeout: Int
-        get() = max(prefs.getInt(PREF_INACTIVITY_TIMEOUT, 60), MIN_INACTIVITY_TIMEOUT)
+        get() = max(prefs.getInt(PREF_INACTIVITY_TIMEOUT, DEFAULT_INACTIVITY_TIMEOUT), MIN_INACTIVITY_TIMEOUT)
         set(seconds) = prefs.edit {
             putInt(PREF_INACTIVITY_TIMEOUT, max(seconds, MIN_INACTIVITY_TIMEOUT))
         }
@@ -70,7 +73,7 @@ class Preferences(private val context: Context) {
         get() = prefs.getBoolean(PREF_ALLOW_BACKUP, false)
         set(enabled) = prefs.edit { putBoolean(PREF_ALLOW_BACKUP, enabled) }
 
-    /** Whether to enable verbose rclone logging. */
+    /** Whether to enable verbose rclone logging. MesDrives never logs more than this. */
     var verboseRcloneLogs: Boolean
         get() = prefs.getBoolean(PREF_VERBOSE_RCLONE_LOGS, false)
         set(enabled) = prefs.edit { putBoolean(PREF_VERBOSE_RCLONE_LOGS, enabled) }

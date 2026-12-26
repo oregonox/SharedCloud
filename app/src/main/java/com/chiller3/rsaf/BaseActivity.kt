@@ -7,9 +7,11 @@ package com.chiller3.rsaf
 
 import android.app.ActivityManager
 import android.app.KeyguardManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
@@ -46,6 +48,9 @@ abstract class BaseActivity : ComponentActivity() {
     private lateinit var activityManager: ActivityManager
     private var isCoveredBySafeActivity = false
 
+    /** Whether screenshots are always blocked because the activity shows secrets. */
+    protected open val alwaysSecure = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -53,24 +58,12 @@ abstract class BaseActivity : ComponentActivity() {
         prefs = Preferences(this)
         activityManager = getSystemService(ActivityManager::class.java)
 
+        if (alwaysSecure) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+
         setContent {
             var startedOnce by rememberSaveable { mutableStateOf(false) }
-
-            val modernLauncher = rememberAuthenticationLauncher { authResult ->
-                startedOnce = false
-
-                when (authResult) {
-                    is AuthenticationResult.Success -> onAuthenticationSucceeded()
-                    is AuthenticationResult.Error -> {
-                        // Ignore cancellation due to eg. orientation change.
-                        if (authResult.errorCode != BiometricPrompt.ERROR_CANCELED) {
-                            onAuthenticationError(authResult.errorCode, authResult.errString)
-                        }
-                    }
-                    is AuthenticationResult.CustomFallbackSelected ->
-                        throw IllegalStateException("Custom fallback not used")
-                }
-            }
 
             val legacyLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.StartActivityForResult()
@@ -85,6 +78,27 @@ abstract class BaseActivity : ComponentActivity() {
                         BiometricPrompt.ERROR_USER_CANCELED,
                         getString(R.string.biometric_error_cancelled),
                     )
+                }
+            }
+
+            val modernLauncher = rememberAuthenticationLauncher { authResult ->
+                startedOnce = false
+
+                when (authResult) {
+                    is AuthenticationResult.Success -> onAuthenticationSucceeded()
+                    is AuthenticationResult.Error -> {
+                        // Ignore cancellation due to eg. orientation change.
+                        if (authResult.errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS
+                                && getSystemService(KeyguardManager::class.java).isDeviceSecure) {
+                            // There is a screen lock, but it can't be used in the biometric prompt.
+                            startedOnce = true
+                            startLegacyDeviceCredentialAuth(legacyLauncher)
+                        } else if (authResult.errorCode != BiometricPrompt.ERROR_CANCELED) {
+                            onAuthenticationError(authResult.errorCode, authResult.errString)
+                        }
+                    }
+                    is AuthenticationResult.CustomFallbackSelected ->
+                        throw IllegalStateException("Custom fallback not used")
                 }
             }
 
@@ -119,7 +133,8 @@ abstract class BaseActivity : ComponentActivity() {
 
         refreshTaskState()
 
-        val secure = prefs.requireAuth && !hasFocus && !isCoveredBySafeActivity
+        val secure = alwaysSecure
+                || (prefs.requireAuth && !hasFocus && !isCoveredBySafeActivity)
         Log.d(tag, "Updating window secure flag: $secure")
 
         // We only want the top-level activity to handle FLAG_SECURE to avoid flicker in screen
@@ -195,7 +210,7 @@ abstract class BaseActivity : ComponentActivity() {
         } else {
             onAuthenticationError(
                 BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL,
-                getString(R.string.biometric_ignore),
+                getString(R.string.biometric_no_screen_lock),
             )
         }
     }
@@ -205,11 +220,19 @@ abstract class BaseActivity : ComponentActivity() {
 
         if (errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS
                 || errorCode == BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL) {
-            Log.w(tag, "No biometrics or device credential; allowing access")
+            // MesDrives: Never allow access without authentication.
+            Log.w(tag, "No biometrics or device credential; denying access")
 
-            Toast.makeText(this, R.string.biometric_ignore, Toast.LENGTH_LONG).show()
+            Toast.makeText(this, R.string.biometric_no_screen_lock, Toast.LENGTH_LONG).show()
 
-            onAuthenticationSucceeded()
+            // Let the user set up a screen lock.
+            try {
+                startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+            } catch (e: ActivityNotFoundException) {
+                Log.w(tag, "Security settings not available", e)
+            }
+
+            finish()
             return
         }
 

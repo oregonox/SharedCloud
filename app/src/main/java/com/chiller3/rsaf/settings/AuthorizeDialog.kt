@@ -5,6 +5,9 @@
 
 package com.chiller3.rsaf.settings
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,6 +33,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.net.toUri
 import com.chiller3.rsaf.R
 import com.chiller3.rsaf.rclone.AuthorizeService
 import com.chiller3.rsaf.rclone.Authorizer
@@ -40,11 +44,13 @@ fun AuthorizeDialog(
     cmd: String,
     onReceive: (String) -> Unit,
     onDismiss: () -> Unit,
+    onError: (String) -> Unit = { onDismiss() },
 ) {
     val context = LocalContext.current
 
     var authorizeUrl by remember { mutableStateOf<String?>(null) }
     val latestOnReceive by rememberUpdatedState(onReceive)
+    val latestOnError by rememberUpdatedState(onError)
 
     rememberAuthorizeWatcher(listener = object : Authorizer.AuthorizeListener {
         override fun onAuthorizeUrl(url: String) {
@@ -53,6 +59,10 @@ fun AuthorizeDialog(
 
         override fun onAuthorizeCode(code: String) {
             latestOnReceive(code)
+        }
+
+        override fun onAuthorizeError(error: String) {
+            latestOnError(error)
         }
     })
 
@@ -77,7 +87,24 @@ fun AuthorizeDialog(
             }
         },
         onDismissRequest = cancelAndDismiss,
-        confirmButton = {},
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, authorizeUrl!!.toUri()))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(
+                            context,
+                            R.string.alert_browser_not_found,
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                },
+                enabled = authorizeUrl != null,
+            ) {
+                Text(text = stringResource(R.string.setup_open_browser))
+            }
+        },
         dismissButton = {
             TextButton(onClick = cancelAndDismiss) {
                 Text(text = stringResource(android.R.string.cancel))

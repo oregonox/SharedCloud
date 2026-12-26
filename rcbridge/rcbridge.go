@@ -45,7 +45,6 @@ import (
 	"github.com/rclone/rclone/fs/fspath"
 	"github.com/rclone/rclone/fs/operations"
 	"github.com/rclone/rclone/fs/sync"
-	"github.com/rclone/rclone/lib/oauthutil"
 	"github.com/rclone/rclone/librclone/librclone"
 	"github.com/rclone/rclone/vfs"
 	"github.com/rclone/rclone/vfs/vfscommon"
@@ -281,9 +280,9 @@ func RbFinalize() {
 func RbSetLogVerbosity(verbosity int) {
 	ci := fs.GetConfig(context.Background())
 
-	if verbosity >= 2 {
-		ci.LogLevel = fs.LogLevelDebug
-	} else if verbosity == 1 {
+	// MesDrives: Never enable debug logs because librclone logs the parameters of
+	// every RPC call, which includes passwords and tokens.
+	if verbosity >= 1 {
 		ci.LogLevel = fs.LogLevelInfo
 	} else {
 		ci.LogLevel = fs.LogLevelNotice
@@ -1309,60 +1308,4 @@ func (rbfile *RbFile) GetSize(errOut *RbError) int64 {
 	}
 
 	return fi.Size()
-}
-
-// The internal API for `rclone authorize` is not suitable for library usage.
-// None of the underlying functions are available outside of the oauthutil
-// package and the higher level functions print to stdout and can only be killed
-// by sending a bad request to it. But since that's what we have to work with,
-// we'll deal with it.
-//
-// There are two pieces of information we need: the local server URL and the
-// oauth refresh token once authorized. The former can only be obtained via
-// logcat since oauthutil.configSetup() uses fs.Logf(). The latter gets printed
-// to stdout, which normally shows up in logcat due to gomobile, but some OS's
-// like HarmonyOS only show messages with error priority. We work around this by
-// temporarily sending stdout to stderr.
-func RbAuthorize(argsNullSep string, errOut *RbError) bool {
-	stdoutHijackLock.Lock()
-	defer stdoutHijackLock.Unlock()
-
-	var args = strings.Split(argsNullSep, "\x00")
-
-	origStdout, err := syscall.Dup(int(os.Stdout.Fd()))
-	if err != nil {
-		assignError(errOut, err, syscall.EIO)
-		return false
-	}
-	defer syscall.Close(origStdout)
-
-	if err = syscall.Dup3(int(os.Stderr.Fd()), int(os.Stdout.Fd()), 0); err != nil {
-		assignError(errOut, err, syscall.EIO)
-		return false
-	}
-
-	if err = config.Authorize(context.Background(), args, true, ""); err != nil {
-		assignError(errOut, err, syscall.EIO)
-		return false
-	}
-
-	if err = syscall.Dup3(int(origStdout), int(os.Stdout.Fd()), 0); err != nil {
-		assignError(errOut, err, syscall.EIO)
-		return false
-	}
-
-	return true
-}
-
-func RbAuthorizeUrl() string {
-	return oauthutil.RedirectLocalhostURL
-}
-
-// Log a message from the golang side. This is needed for the authorization flow
-// due to log buffering. If the cancel message is logged from the Java side, it
-// might appear in logcat before go's log buffers are flushed.
-func RbLog(message string) {
-	// This is intentionally logging at the error level because HarmonyOS
-	// devices seem to only preserve error logs.
-	fs.LogLevelPrint(fs.LogLevelError, nil, message)
 }

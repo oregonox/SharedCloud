@@ -34,7 +34,7 @@
     <string name="pref_local_storage_access_name">Allow local storage access</string>
     <string name="pref_local_storage_access_desc">Allows wrapper remotes, like <tt>crypt</tt>, to access local storage under <tt>/sdcard</tt>.</string>
     <string name="pref_require_auth_name">Require authentication</string>
-    <string name="pref_require_auth_desc">Require biometric unlock or screen lock PIN/password to view and change RSAF settings.</string>
+    <string name="pref_require_auth_desc">Require biometric unlock or screen lock PIN/password to view and change MesDrives settings.</string>
     <string name="pref_inactivity_timeout_name">Inactivity timeout</string>
     <plurals name="pref_inactivity_timeout_desc">
         <item quantity="one">Lock %d second after leaving the app.</item>
@@ -43,7 +43,7 @@
     <string name="pref_lock_now_name">Lock now</string>
     <string name="pref_lock_now_desc">Lock the app now instead of waiting for the inactivity timeout.</string>
     <string name="pref_allow_backup_name">Allow Android backups</string>
-    <string name="pref_allow_backup_desc">Allow app data to be backed up if Android claims that the transport is end-to-end encrypted or if it is being directly transferred to another device. RSAF cannot know if either of these conditions are actually true.</string>
+    <string name="pref_allow_backup_desc">Allow app data to be backed up if Android claims that the transport is end-to-end encrypted or if it is being directly transferred to another device. MesDrives cannot know if either of these conditions are actually true.</string>
     <string name="pref_version_name">Version</string>
     <string name="pref_verbose_rclone_logs_name">Verbose rclone logs</string>
     <string name="pref_verbose_rclone_logs_desc">Warning: The verbose logs may contain sensitive information, like authentication tokens.</string>
@@ -66,10 +66,10 @@
     <string name="pref_edit_remote_allow_external_access_name">Allow external app access</string>
     <string name="pref_edit_remote_allow_external_access_desc">Allow external apps to access this remote via the system file manager. Access is not needed if this remote is just a backend for another remote.</string>
     <string name="pref_edit_remote_allow_locked_access_name">Allow access while locked</string>
-    <string name="pref_edit_remote_allow_locked_access_desc_on">While RSAF is locked, files are still available to external apps that have been granted access.</string>
-    <string name="pref_edit_remote_allow_locked_access_desc_off">While RSAF is locked, files are hidden from external apps and new file operations are blocked. Ongoing operations with files that are already open are unaffected.</string>
+    <string name="pref_edit_remote_allow_locked_access_desc_on">While MesDrives is locked, files are still available to external apps that have been granted access.</string>
+    <string name="pref_edit_remote_allow_locked_access_desc_off">While MesDrives is locked, files are hidden from external apps and new file operations are blocked. Ongoing operations with files that are already open are unaffected.</string>
     <string name="pref_edit_remote_dynamic_shortcut_name">Show in launcher shortcuts</string>
-    <string name="pref_edit_remote_dynamic_shortcut_desc">Include this remote in the list of shortcuts when long pressing RSAF\'s launcher icon.</string>
+    <string name="pref_edit_remote_dynamic_shortcut_desc">Include this remote in the list of shortcuts when long pressing MesDrives\'s launcher icon.</string>
     <string name="pref_edit_remote_thumbnails_name">Enable thumbnails</string>
     <string name="pref_edit_remote_thumbnails_desc">Allow showing thumbnails for images, videos, and music (album art). This may result in additional network traffic when browsing files.</string>
     <string name="pref_edit_remote_report_usage_name">Report filesystem usage</string>

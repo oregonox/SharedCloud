@@ -80,4 +80,8 @@ class AuthorizeWatcher(
     override fun onAuthorizeCode(code: String) {
         handler.post { listener.onAuthorizeCode(code) }
     }
+
+    override fun onAuthorizeError(error: String) {
+        handler.post { listener.onAuthorizeError(error) }
+    }
 }

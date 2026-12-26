@@ -9,9 +9,6 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
-import android.os.Build
-import android.os.Environment
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,6 +42,9 @@ import com.chiller3.rsaf.binding.rcbridge.Rcbridge
 import com.chiller3.rsaf.extension.formattedString
 import com.chiller3.rsaf.rclone.RcloneConfig
 import com.chiller3.rsaf.rclone.RcloneProvider
+import com.chiller3.rsaf.rclone.RcloneRpc
+import com.chiller3.rsaf.setup.SetupActivity
+import com.chiller3.rsaf.setup.SetupType
 import com.chiller3.rsaf.ui.AppScreen
 import com.chiller3.rsaf.ui.BetterSegmentedShapes
 import com.chiller3.rsaf.ui.Preference
@@ -68,9 +68,7 @@ fun SettingsScreen(
     val pretendLocal = remember(reloadPrefs) { prefs.pretendLocal }
     val requireAuth = remember(reloadPrefs) { prefs.requireAuth }
     val inactivityTimeout = remember(reloadPrefs) { prefs.inactivityTimeout }
-    val allowBackup = remember(reloadPrefs) { prefs.allowBackup }
     val isDebugMode = remember(reloadPrefs) { prefs.isDebugMode }
-    val verboseRcloneLogs = remember(reloadPrefs) { prefs.verboseRcloneLogs }
 
     var reloadPerms by remember { mutableIntStateOf(0) }
     val inhibitBatteryOpt = remember(reloadPerms) { Permissions.isInhibitingBatteryOpt(context) }
@@ -79,13 +77,6 @@ fun SettingsScreen(
     }
     val localNetworkGranted = remember(reloadPerms) {
         Permissions.have(context, Permissions.LOCAL_NETWORK)
-    }
-    val localStorageAccess = remember(reloadPerms) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            Permissions.have(context, Permissions.LEGACY_STORAGE)
-        }
     }
 
     val remotes by viewModel.remotes.collectAsStateWithLifecycle()
@@ -100,6 +91,11 @@ fun SettingsScreen(
         viewModel.interactiveConfigurationCompleted(remote, cancelled)
     }
     val requestEditRemote = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        viewModel.remoteEdited()
+    }
+    val requestSetup = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) {
         viewModel.remoteEdited()
@@ -218,13 +214,10 @@ fun SettingsScreen(
             remotes = remotes,
             addFileExtension = addFileExtension,
             pretendLocal = pretendLocal,
-            localStorageAccess = localStorageAccess,
             requireAuth = requireAuth,
             inactivityTimeout = inactivityTimeout,
-            allowBackup = allowBackup,
             isDebugMode = isDebugMode,
             rcloneVersion = Rcbridge.rbVersion(),
-            verboseRcloneLogs = verboseRcloneLogs,
             onInhibitBatteryOptGrant = {
                 requestPermissionActivity.launch(Permissions.getInhibitBatteryOptIntent(context))
             },
@@ -233,6 +226,9 @@ fun SettingsScreen(
             },
             onLocalNetworkGrant = {
                 requestPermissionsRequired.launch(Permissions.LOCAL_NETWORK)
+            },
+            onSetup = { type ->
+                requestSetup.launch(SetupActivity.createIntent(context, type))
             },
             onRemoteAdd = { name ->
                 requestInteractiveConfiguration.launch(
@@ -258,20 +254,6 @@ fun SettingsScreen(
                 prefs.pretendLocal = enabled
                 reloadPrefs++
             },
-            onLocalStorageAccessChange = { enabled ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                        "package:${BuildConfig.APPLICATION_ID}".toUri(),
-                    )
-
-                    requestPermissionActivity.launch(intent)
-                } else if (enabled) {
-                    requestPermissionsRequired.launch(Permissions.LEGACY_STORAGE)
-                } else {
-                    requestPermissionActivity.launch(Permissions.getAppInfoIntent(context))
-                }
-            },
             onRequireAuthChange = { enabled ->
                 prefs.requireAuth = enabled
                 reloadPrefs++
@@ -281,10 +263,6 @@ fun SettingsScreen(
                 reloadPrefs++
             },
             onLockNow = onLockNow,
-            onAllowBackupChange = { enabled ->
-                prefs.allowBackup = enabled
-                reloadPrefs++
-            },
             onDebugModeChange = { enabled ->
                 prefs.isDebugMode = enabled
                 reloadPrefs++
@@ -297,9 +275,14 @@ fun SettingsScreen(
                     viewModel.addAlert(SettingsAlert.BrowserNotFound)
                 }
             },
-            onVerboseRcloneLogsChange = { enabled ->
-                prefs.verboseRcloneLogs = enabled
-                reloadPrefs++
+            onUpstreamRepoOpen = {
+                try {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, BuildConfig.UPSTREAM_URL.toUri()),
+                    )
+                } catch (_: ActivityNotFoundException) {
+                    viewModel.addAlert(SettingsAlert.BrowserNotFound)
+                }
             },
             onSaveLogs = {
                 requestSafSaveLogs.launch(Logcat.FILENAME_DEFAULT)
@@ -345,30 +328,26 @@ private fun SettingsContent(
     remotes: List<Remote>,
     addFileExtension: Boolean,
     pretendLocal: Boolean,
-    localStorageAccess: Boolean,
     requireAuth: Boolean,
     inactivityTimeout: Int,
-    allowBackup: Boolean,
     isDebugMode: Boolean,
     rcloneVersion: String,
-    verboseRcloneLogs: Boolean,
     onInhibitBatteryOptGrant: () -> Unit,
     onNotificationsGrant: () -> Unit,
     onLocalNetworkGrant: () -> Unit,
+    onSetup: (SetupType) -> Unit,
     onRemoteAdd: (String) -> Unit,
     onRemoteEdit: (String) -> Unit,
     onConfigurationImport: () -> Unit,
     onConfigurationExport: () -> Unit,
     onAddFileExtensionChange: (Boolean) -> Unit,
     onPretendLocalChange: (Boolean) -> Unit,
-    onLocalStorageAccessChange: (Boolean) -> Unit,
     onRequireAuthChange: (Boolean) -> Unit,
     onInactivityTimeoutChange: (Int) -> Unit,
     onLockNow: () -> Unit,
-    onAllowBackupChange: (Boolean) -> Unit,
     onDebugModeChange: (Boolean) -> Unit,
     onSourceRepoOpen: () -> Unit,
-    onVerboseRcloneLogsChange: (Boolean) -> Unit,
+    onUpstreamRepoOpen: () -> Unit,
     onSaveLogs: () -> Unit,
     onAddInternalCacheRemote: () -> Unit,
     isVfsCacheDirty: () -> Boolean,
@@ -398,14 +377,6 @@ private fun SettingsContent(
                 onGrant = onNotificationsGrant,
             ))
         }
-        if (!localNetworkGranted) {
-            add(MissingPermission(
-                key = "allow_local_network",
-                title = stringResource(R.string.pref_allow_local_network_name),
-                summary = stringResource(R.string.pref_allow_local_network_desc),
-                onGrant = onLocalNetworkGrant,
-            ))
-        }
     }
 
     var showVfsWarningDialog by rememberSaveable { mutableStateOf<VfsCacheDeletionReason?>(null) }
@@ -432,37 +403,53 @@ private fun SettingsContent(
             }
         }
 
-        item(key = "remotes") {
+        val setupItems = listOf(
+            SetupType.GOOGLE_DRIVE to
+                    (R.string.setup_google_name to R.string.setup_google_desc),
+            SetupType.KDRIVE to
+                    (R.string.setup_kdrive_name to R.string.setup_kdrive_desc),
+            SetupType.FILEN to
+                    (R.string.setup_filen_name to R.string.setup_filen_desc),
+            SetupType.VAULT to
+                    (R.string.setup_vault_name to R.string.setup_vault_desc),
+        )
+
+        item(key = "setup") {
             PreferenceCategory(
-                title = { Text(text = stringResource(R.string.pref_header_remotes)) },
+                title = { Text(text = stringResource(R.string.pref_header_setup)) },
                 modifier = Modifier.animateItem(),
             )
         }
 
-        item(key = "add_remote") {
+        itemsIndexed(setupItems, key = { _, item -> "setup_${item.first}" }) { index, item ->
             Preference(
-                onClick = { showRemoteNameDialog = RemoteNameDialogAction.Add },
+                onClick = { onSetup(item.first) },
                 enabled = importExportState == null,
-                shapes = if (remotes.isEmpty()) {
-                    BetterSegmentedShapes.single()
-                } else {
-                    BetterSegmentedShapes.top()
-                },
-                title = { Text(text = stringResource(R.string.pref_add_remote_name)) },
-                summary = { Text(text = stringResource(R.string.pref_add_remote_desc)) },
+                shapes = betterSegmentedShapes(index, setupItems.size),
+                title = { Text(text = stringResource(item.second.first)) },
+                summary = { Text(text = stringResource(item.second.second)) },
                 modifier = Modifier.animateItem(),
             )
         }
 
-        itemsIndexed(remotes, key = { _, remote -> remote.name }) { index, remote ->
+        if (remotes.isNotEmpty()) {
+            item(key = "remotes") {
+                PreferenceCategory(
+                    title = { Text(text = stringResource(R.string.pref_header_remotes)) },
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
+
+        itemsIndexed(remotes, key = { _, remote -> "remote_${remote.name}" }) { index, remote ->
             Preference(
                 onClick = { onRemoteEdit(remote.name) },
                 enabled = importExportState == null,
-                shapes = betterSegmentedShapes(index = index + 1, count = remotes.size + 1),
+                shapes = betterSegmentedShapes(index, remotes.size),
                 title = { Text(text = remote.name) },
                 summary = {
                     Text(
-                        text = remote.provider.description,
+                        text = providerDescription(remote.provider),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -528,20 +515,9 @@ private fun SettingsContent(
             SwitchPreference(
                 checked = pretendLocal,
                 onCheckedChange = onPretendLocalChange,
-                shapes = BetterSegmentedShapes.middle(),
+                shapes = BetterSegmentedShapes.bottom(),
                 title = { Text(text = stringResource(R.string.pref_pretend_local_name)) },
                 summary = { Text(text = stringResource(R.string.pref_pretend_local_desc)) },
-                modifier = Modifier.animateItem(),
-            )
-        }
-
-        item(key = "local_storage_access") {
-            SwitchPreference(
-                checked = localStorageAccess,
-                onCheckedChange = onLocalStorageAccessChange,
-                shapes = BetterSegmentedShapes.bottom(),
-                title = { Text(text = stringResource(R.string.pref_local_storage_access_name)) },
-                summary = { Text(text = stringResource(R.string.pref_local_storage_access_desc)) },
                 modifier = Modifier.animateItem(),
             )
         }
@@ -593,15 +569,31 @@ private fun SettingsContent(
             )
         }
 
-        item(key = "allow_backup") {
-            SwitchPreference(
-                checked = allowBackup,
-                onCheckedChange = onAllowBackupChange,
-                shapes = BetterSegmentedShapes.single(),
-                title = { Text(text = stringResource(R.string.pref_allow_backup_name)) },
-                summary = { Text(text = stringResource(R.string.pref_allow_backup_desc)) },
+        item(key = "add_remote") {
+            Preference(
+                onClick = { showRemoteNameDialog = RemoteNameDialogAction.Add },
+                enabled = importExportState == null,
+                shapes = if (localNetworkGranted) {
+                    BetterSegmentedShapes.single()
+                } else {
+                    BetterSegmentedShapes.top()
+                },
+                title = { Text(text = stringResource(R.string.pref_add_remote_name)) },
+                summary = { Text(text = stringResource(R.string.pref_add_remote_desc)) },
                 modifier = Modifier.animateItem(),
             )
+        }
+
+        if (!localNetworkGranted) {
+            item(key = "allow_local_network") {
+                Preference(
+                    onClick = onLocalNetworkGrant,
+                    shapes = BetterSegmentedShapes.bottom(),
+                    title = { Text(text = stringResource(R.string.pref_allow_local_network_name)) },
+                    summary = { Text(text = stringResource(R.string.pref_allow_local_network_desc)) },
+                    modifier = Modifier.animateItem(),
+                )
+            }
         }
 
         item(key = "about") {
@@ -615,9 +607,19 @@ private fun SettingsContent(
             Preference(
                 onClick = onSourceRepoOpen,
                 onLongClick = { onDebugModeChange(!isDebugMode) },
-                shapes = BetterSegmentedShapes.single(),
+                shapes = BetterSegmentedShapes.top(),
                 title = { Text(text = stringResource(R.string.pref_version_name)) },
                 summary = { Text(text = versionSummary(isDebugMode, rcloneVersion)) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+
+        item(key = "based_on") {
+            Preference(
+                onClick = onUpstreamRepoOpen,
+                shapes = BetterSegmentedShapes.bottom(),
+                title = { Text(text = stringResource(R.string.pref_based_on_name)) },
+                summary = { Text(text = stringResource(R.string.pref_based_on_desc)) },
                 modifier = Modifier.animateItem(),
             )
         }
@@ -630,21 +632,10 @@ private fun SettingsContent(
                 )
             }
 
-            item(key = "verbose_rclone_logs") {
-                SwitchPreference(
-                    checked = verboseRcloneLogs,
-                    onCheckedChange = onVerboseRcloneLogsChange,
-                    shapes = BetterSegmentedShapes.top(),
-                    title = { Text(text = stringResource(R.string.pref_verbose_rclone_logs_name)) },
-                    summary = { Text(text = stringResource(R.string.pref_verbose_rclone_logs_desc)) },
-                    modifier = Modifier.animateItem(),
-                )
-            }
-
             item(key = "save_logs") {
                 Preference(
                     onClick = onSaveLogs,
-                    shapes = BetterSegmentedShapes.middle(),
+                    shapes = BetterSegmentedShapes.top(),
                     title = { Text(text = stringResource(R.string.pref_save_logs_name)) },
                     summary = { Text(text = stringResource(R.string.pref_save_logs_desc)) },
                     modifier = Modifier.animateItem(),
@@ -709,6 +700,15 @@ private fun SettingsContent(
 }
 
 @Composable
+private fun providerDescription(provider: RcloneRpc.Provider) = when (provider.name) {
+    SetupType.GOOGLE_DRIVE.rcloneType -> stringResource(R.string.setup_google_name)
+    SetupType.KDRIVE.rcloneType -> stringResource(R.string.setup_kdrive_name)
+    SetupType.FILEN.rcloneType -> stringResource(R.string.setup_filen_name)
+    SetupType.VAULT.rcloneType -> stringResource(R.string.setup_vault_type)
+    else -> provider.description
+}
+
+@Composable
 private fun inactivityTimeoutSummary(timeout: Int) =
     pluralStringResource(R.plurals.pref_inactivity_timeout_desc, timeout, timeout)
 
@@ -749,30 +749,26 @@ private fun PreviewSettingsScreen() {
                 remotes = emptyList(),
                 addFileExtension = true,
                 pretendLocal = false,
-                localStorageAccess = false,
                 requireAuth = true,
                 inactivityTimeout = 60,
-                allowBackup = false,
                 isDebugMode = true,
                 rcloneVersion = "1.74.2-rsaf.0",
-                verboseRcloneLogs = false,
                 onInhibitBatteryOptGrant = {},
                 onNotificationsGrant = {},
                 onLocalNetworkGrant = {},
+                onSetup = {},
                 onRemoteAdd = {},
                 onRemoteEdit = {},
                 onConfigurationImport = {},
                 onConfigurationExport = {},
                 onAddFileExtensionChange = {},
                 onPretendLocalChange = {},
-                onLocalStorageAccessChange = {},
                 onRequireAuthChange = {},
                 onInactivityTimeoutChange = {},
                 onLockNow = {},
-                onAllowBackupChange = {},
                 onDebugModeChange = {},
                 onSourceRepoOpen = {},
-                onVerboseRcloneLogsChange = {},
+                onUpstreamRepoOpen = {},
                 onSaveLogs = {},
                 onAddInternalCacheRemote = {},
                 isVfsCacheDirty = { false },

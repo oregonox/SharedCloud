@@ -1,0 +1,50 @@
+/*
+ * SPDX-FileCopyrightText: 2026 MesDrives contributors
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+package com.chiller3.rsaf.setup
+
+/** Input validation for the guided setup. There are no dependencies on Android or rclone here. */
+object SetupRules {
+    const val DEFAULT_VAULT_FOLDER = "Coffre"
+
+    private const val GOOGLE_CLIENT_ID_SUFFIX = ".apps.googleusercontent.com"
+
+    // Only what comes after /drive/. The other number in the URL is the account ID.
+    private val KDRIVE_URL = "/drive/([0-9]+)(?:[/?#]|$)".toRegex()
+
+    /** Letters and digits, minus the ones that are easily confused when written down. */
+    val PASSWORD_ALPHABET: List<Int> =
+        (('a'..'z') + ('A'..'Z') + ('0'..'9')).filter { it !in "0Oo1lI" }.map { it.code }
+    const val PASSWORD_LENGTH = 32
+    const val CONFIRM_LENGTH = 4
+
+    fun extractKdriveId(url: String): String? =
+        KDRIVE_URL.find(url.trim())?.groupValues?.get(1)
+
+    /** Both are empty for the shared client or both are set for a personal client. */
+    fun isValidGoogleClient(clientId: String, clientSecret: String): Boolean =
+        if (clientId.isEmpty()) {
+            clientSecret.isEmpty()
+        } else {
+            clientId.endsWith(GOOGLE_CLIENT_ID_SUFFIX)
+                    && clientSecret.isNotEmpty()
+                    && "$clientId$clientSecret".none { it.isWhitespace() || it == '"' }
+        }
+
+    fun isValidFolder(folder: String): Boolean =
+        folder.isNotBlank()
+                && folder == folder.trim()
+                && folder != "."
+                && folder != ".."
+                && folder.none { it in "/\\:\"" || it.isISOControl() }
+
+    fun uniqueName(base: String, existing: Collection<String>): String =
+        generateSequence(1) { it + 1 }
+            .map { if (it == 1) base else "$base-$it" }
+            .first { it !in existing }
+
+    fun isSavedPassword(password: String, lastChars: String): Boolean =
+        lastChars.length == CONFIRM_LENGTH && password.endsWith(lastChars)
+}

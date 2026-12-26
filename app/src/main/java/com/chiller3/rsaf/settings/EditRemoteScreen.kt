@@ -33,6 +33,9 @@ import com.chiller3.rsaf.R
 import com.chiller3.rsaf.rclone.RcloneProvider
 import com.chiller3.rsaf.rclone.RcloneProvider.Companion.documentsUiIntent
 import com.chiller3.rsaf.rclone.RcloneRpc
+import com.chiller3.rsaf.setup.SetupActivity
+import com.chiller3.rsaf.setup.SetupType
+import com.chiller3.rsaf.setup.friendlyMessage
 import com.chiller3.rsaf.ui.AppScreen
 import com.chiller3.rsaf.ui.BetterSegmentedShapes
 import com.chiller3.rsaf.ui.Preference
@@ -68,6 +71,12 @@ fun EditRemoteScreen(
         viewModel.interactiveConfigurationCompleted(remote)
     }
 
+    val requestReconnect = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        // Nothing to do. The setup screen already reports the result.
+    }
+
     var showErrorDialog by rememberSaveable { mutableStateOf<String?>(null) }
 
     AppScreen(
@@ -93,7 +102,7 @@ fun EditRemoteScreen(
                     EditRemoteAlert.DocumentsUINotFound ->
                         resources.getString(R.string.alert_documentsui_not_found)
                 }
-                val details = when (alert) {
+                val technicalDetails = when (alert) {
                     is EditRemoteAlert.ListRemotesFailed -> alert.error
                     is EditRemoteAlert.RemoteEditSucceeded -> null
                     is EditRemoteAlert.RemoteDeleteFailed -> alert.error
@@ -102,6 +111,7 @@ fun EditRemoteScreen(
                     is EditRemoteAlert.SetConfigFailed -> alert.error
                     EditRemoteAlert.DocumentsUINotFound -> null
                 }
+                val details = technicalDetails?.let { friendlyMessage(context, it) }
 
                 val result = params.snackbarHostState.showSnackbar(
                     message = msg,
@@ -135,6 +145,11 @@ fun EditRemoteScreen(
                 } catch (_: ActivityNotFoundException) {
                     viewModel.addAlert(EditRemoteAlert.DocumentsUINotFound)
                 }
+            },
+            onRemoteReconnect = { type ->
+                requestReconnect.launch(
+                    SetupActivity.createIntent(context, type, reconnectRemote = remote)
+                )
             },
             onRemoteConfigure = {
                 requestInteractiveConfiguration.launch(
@@ -201,6 +216,7 @@ private fun EditRemoteContent(
     existingRemotes: List<String>,
     requireAuth: Boolean,
     onRemoteOpen: () -> Unit,
+    onRemoteReconnect: (SetupType) -> Unit,
     onRemoteConfigure: () -> Unit,
     onRemoteRename: (String) -> Unit,
     onRemoteDuplicate: (String) -> Unit,
@@ -238,6 +254,18 @@ private fun EditRemoteContent(
                 summary = { Text(text = stringResource(R.string.pref_edit_remote_open_desc)) },
                 modifier = Modifier.animateItem(),
             )
+        }
+
+        SetupType.forReconnect(state.type)?.let { type ->
+            item(key = "reconnect_remote") {
+                Preference(
+                    onClick = { onRemoteReconnect(type) },
+                    shapes = BetterSegmentedShapes.middle(),
+                    title = { Text(text = stringResource(R.string.setup_reconnect_name)) },
+                    summary = { Text(text = stringResource(R.string.setup_reconnect_desc)) },
+                    modifier = Modifier.animateItem(),
+                )
+            }
         }
 
         item(key = "configure_remote") {
@@ -467,6 +495,7 @@ private fun PreviewEditRemoteScreen() {
                 existingRemotes = listOf(remote),
                 requireAuth = false,
                 onRemoteOpen = {},
+                onRemoteReconnect = {},
                 onRemoteConfigure = {},
                 onRemoteRename = {},
                 onRemoteDuplicate = {},

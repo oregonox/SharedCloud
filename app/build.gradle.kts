@@ -63,56 +63,18 @@ fun describeVersion(git: Git): VersionTriple {
     }
 }
 
-fun getVersionCode(triple: VersionTriple): Int {
-    val tag = triple.first
-    val (major, minor) = if (tag != null) {
-        if (!tag.startsWith('v')) {
-            throw IllegalArgumentException("Tag does not begin with 'v': $tag")
-        }
-
-        val pieces = tag.substring(1).split('.')
-        if (pieces.size != 2) {
-            throw IllegalArgumentException("Tag is not in the form 'v<major>.<minor>': $tag")
-        }
-
-        Pair(pieces[0].toInt(), pieces[1].toInt())
-    } else {
-        Pair(0, 0)
-    }
-
-    // 4 bits for major version, 8 bits for minor version, 5 bits for git commit count, and 3 bits
-    // for the ABI.
-    assert(major in 0 until 1.shl(4))
-    assert(minor in 0 until 1.shl(8))
-    assert(triple.second in 0 until 1.shl(5))
-
-    return major.shl(8 + 5 + 3) or minor.shl(5 + 3) or triple.second.shl(3)
-}
-
-fun getVersionName(git: Git, triple: VersionTriple): String {
-    val tag = triple.first?.replace(Regex("^v"), "") ?: "NONE"
-
-    return buildString {
-        append(tag)
-
-        if (triple.second > 0) {
-            append(".r")
-            append(triple.second)
-
-            append(".g")
-            git.repository.newObjectReader().use {
-                append(it.abbreviate(triple.third).name())
-            }
-        }
-    }
-}
-
 val git = Git.open(File(rootDir, ".git"))!!
 val gitVersionTriple = describeVersion(git)
-val gitVersionCode = getVersionCode(gitVersionTriple)
-val gitVersionName = getVersionName(git, gitVersionTriple)
 
-val projectUrl = "https://github.com/chenxiaolong/RSAF"
+// MesDrives: Upstream derives the version from the git tag, which only allows 31 commits after a tag.
+// We count every commit instead so that each commit in the main branch results in a newer version.
+// The lowest 3 bits of the version code are for the ABI. This requires the full git history.
+val gitCommitCount = git.log().call().count()
+val gitVersionCode = gitCommitCount.shl(3)
+val gitVersionName = "1.0.$gitCommitCount"
+
+val projectUrl = "https://github.com/oregonox/SharedCloud"
+val upstreamUrl = "https://github.com/chenxiaolong/RSAF"
 
 val extraDir = layout.buildDirectory.map { it.dir("extra") }
 val archiveDir = extraDir.map { it.dir("archive") }
@@ -128,6 +90,14 @@ val goSrcDir = File(goDir, "src")
 val goBinDir = File(goDir, "bin")
 
 val abis = arrayOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+// Only build a single ABI with -Pabi=arm64-v8a, for example.
+val singleAbi = (project.findProperty("abi") as String?)?.also { require(it in abis) }
+val gomobileArchs = mapOf(
+    "armeabi-v7a" to "arm",
+    "arm64-v8a" to "arm64",
+    "x86" to "386",
+    "x86_64" to "amd64",
+)
 
 val isWindows = DefaultNativePlatform.getCurrentOperatingSystem().isWindows
 val exeExt = if (isWindows) ".exe" else ""
@@ -144,18 +114,22 @@ android {
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
-        applicationId = "com.chiller3.rsaf"
+        // The namespace is intentionally unchanged to make it easier to merge upstream changes.
+        applicationId = "io.github.oregonox.mesdrives"
         minSdk = 28
         targetSdk = 37
         versionCode = gitVersionCode
         versionName = gitVersionName
 
-        base.archivesName.set("RSAF-$versionName")
+        base.archivesName.set("MesDrives-$versionName")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "PROJECT_URL_AT_COMMIT",
             "\"${projectUrl}/tree/${gitVersionTriple.third.name}\"")
+
+        buildConfigField("String", "UPSTREAM_URL", "\"$upstreamUrl\"")
+        buildConfigField("String", "GUIDE_URL", "\"$projectUrl/blob/main/docs/GUIDE.md\"")
 
         buildConfigField("String", "DOCUMENTS_AUTHORITY",
             "APPLICATION_ID + \".documents\"")
@@ -204,7 +178,7 @@ android {
             isEnable = true
             isUniversalApk = false
             reset()
-            include(*abis)
+            include(*(singleAbi?.let { arrayOf(it) } ?: abis))
         }
     }
     lint {
@@ -522,6 +496,7 @@ val rcbridgeRaw = tasks.register("rcbridgeRaw") {
         File(rcbridgeSrcDir, "go.mod"),
         File(rcbridgeSrcDir, "go.sum"),
         File(rcbridgeSrcDir, "rcbridge.go"),
+        File(rcbridgeSrcDir, "mesdrives.go"),
         File(rcbridgeSrcDir, "envhack/envhack.go"),
         golang.map { it.outputs.files },
         goenv.map { it.outputs.files },
@@ -529,6 +504,7 @@ val rcbridgeRaw = tasks.register("rcbridgeRaw") {
         gowrapper.map { it.outputs.files },
     )
     inputs.properties(
+        "singleAbi" to singleAbi.orEmpty(),
         "android.defaultConfig.minSdk" to android.defaultConfig.minSdk!!,
         "android.namespace" to android.namespace!!,
         "androidComponents.sdkComponents.ndkDirectory" to
@@ -567,7 +543,7 @@ val rcbridgeRaw = tasks.register("rcbridgeRaw") {
                 "bind",
                 "-v",
                 "-o", rcbridgeRawAar.get().asFile.absolutePath,
-                "-target=android",
+                "-target=${singleAbi?.let { "android/${gomobileArchs[it]}" } ?: "android"}",
                 "-androidapi=${android.defaultConfig.minSdk}",
                 "-javapkg=${android.namespace}.binding",
                 "-trimpath",
@@ -837,7 +813,7 @@ fun updateChangelog(version: String?, replaceFirst: Boolean) {
 
 tasks.register("changelogUpdateLinks") {
     doLast {
-        updateChangelogLinks(projectUrl)
+        updateChangelogLinks(upstreamUrl)
     }
 }
 

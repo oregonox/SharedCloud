@@ -11,10 +11,10 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.chiller3.rsaf.Logcat
-import com.chiller3.rsaf.extension.toSingleLineString
 import com.chiller3.rsaf.rclone.RcloneConfig
 import com.chiller3.rsaf.rclone.RcloneRpc
 import com.chiller3.rsaf.rclone.VfsCache
+import com.chiller3.rsaf.setup.toFriendlyString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,7 +89,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             _remotes.update { r }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to refresh remotes", e)
-            _alerts.update { it + SettingsAlert.ListRemotesFailed(e.toSingleLineString()) }
+            _alerts.update { it + SettingsAlert.ListRemotesFailed(e.toFriendlyString(getApplication())) }
         }
     }
 
@@ -196,7 +196,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to perform import/export", e)
-                _alerts.update { it + failure(e.toSingleLineString()) }
+                _alerts.update { it + failure(e.toFriendlyString(getApplication())) }
                 _importExportState.update { null }
 
                 if (state.mode == ImportExportMode.IMPORT) {
@@ -242,7 +242,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 _alerts.update { it + SettingsAlert.LogcatSucceeded(uri) }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to dump logs to $uri", e)
-                _alerts.update { it + SettingsAlert.LogcatFailed(uri, e.toSingleLineString()) }
+                _alerts.update { it + SettingsAlert.LogcatFailed(uri, e.toFriendlyString(getApplication())) }
             }
         }
     }
