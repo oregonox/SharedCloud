@@ -14,6 +14,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Bundle
 import android.os.LocaleList
 import android.os.ParcelFileDescriptor
@@ -24,14 +26,20 @@ import com.chiller3.rsaf.common.CommonFolder
 import com.chiller3.rsaf.common.CommonSync
 import com.chiller3.rsaf.files.CloudStore
 import com.chiller3.rsaf.files.Conflict
+import com.chiller3.rsaf.files.CreationDates
 import com.chiller3.rsaf.files.FileItem
+import com.chiller3.rsaf.files.FileOrder
+import com.chiller3.rsaf.files.FileSearch
+import com.chiller3.rsaf.files.FileSort
 import com.chiller3.rsaf.files.FileStore
 import com.chiller3.rsaf.files.FileTransfer
 import com.chiller3.rsaf.files.FilesActivity
+import com.chiller3.rsaf.files.Origin
 import com.chiller3.rsaf.files.PhoneAccess
 import com.chiller3.rsaf.files.PhoneStore
 import com.chiller3.rsaf.files.TransferRequest
 import com.chiller3.rsaf.files.TransferResult
+import com.chiller3.rsaf.files.sortFiles
 import com.chiller3.rsaf.rclone.RcloneRpc
 import com.chiller3.rsaf.setup.SetupActivity
 import com.chiller3.rsaf.setup.SetupRules
@@ -455,7 +463,211 @@ class FilesTest {
         }
     }
 
+    @Test
+    fun sortedFiles() {
+        fun item(name: String, isDir: Boolean = false, size: Long = -1, modified: Long = 0) =
+            FileItem(CloudStore.uri("$CLOUD:$name"), name, isDir, size, modified)
+
+        val items = listOf(
+            item("Photo 10.jpg", size = 5, modified = 30),
+            item("photo 2.JPG", size = 7, modified = 10),
+            item("Été", isDir = true, modified = 20),
+            item("étude.pdf", size = 6),
+            item(".caché", size = 1, modified = 1),
+        )
+        val created = mapOf(items[1].uri to 40L)
+        fun sorted(order: FileOrder) = sortFiles(items, order, false, created).map { it.name }
+
+        assertEquals(
+            listOf("Été", "étude.pdf", "photo 2.JPG", "Photo 10.jpg"),
+            sorted(FileOrder()),
+        )
+        assertEquals(
+            listOf("Photo 10.jpg", "photo 2.JPG", "étude.pdf", "Été"),
+            sorted(FileOrder(descending = true, dirsFirst = false)),
+        )
+        assertEquals(
+            listOf("Photo 10.jpg", "Été", "photo 2.JPG", "étude.pdf"),
+            sorted(FileOrder(FileSort.DATE, dirsFirst = false)),
+        )
+        // What is unknown is always last.
+        assertEquals(
+            listOf("photo 2.JPG", "Été", "Photo 10.jpg", "étude.pdf"),
+            sorted(FileOrder(FileSort.DATE, descending = false, dirsFirst = false)),
+        )
+        assertEquals(
+            listOf("photo 2.JPG", "Photo 10.jpg", "Été", "étude.pdf"),
+            sorted(FileOrder(FileSort.CREATED, dirsFirst = false)),
+        )
+        assertEquals(
+            listOf("Été", "photo 2.JPG", "étude.pdf", "Photo 10.jpg"),
+            sorted(FileOrder(FileSort.SIZE)),
+        )
+        assertEquals(
+            listOf("Été", "photo 2.JPG", "Photo 10.jpg", "étude.pdf"),
+            sorted(FileOrder(FileSort.TYPE)),
+        )
+    }
+
+    @Test
+    fun creationDates() {
+        val before = System.currentTimeMillis() - 60_000
+        // These characters have a meaning in databases.
+        val dir = File(phoneDir, "100%_a").apply { mkdirs() }
+        val file = File(dir, "a.txt").apply { writeText("a") }
+        // The date of the last change is something else.
+        file.setLastModified(1_500_000_000_000)
+        File(phoneDir, "100 b").mkdirs()
+        File(phoneDir, "100 b/b.txt").writeText("b")
+
+        var dates = emptyMap<Uri, Long>()
+        repeat(50) {
+            if (dates.isEmpty()) {
+                MediaScannerConnection.scanFile(appContext, arrayOf(file.path), null, null)
+                Thread.sleep(200)
+                dates = CreationDates.list(appContext, PhoneStore.item(dir))
+            }
+        }
+        assertEquals(setOf(PhoneStore.item(file).uri), dates.keys)
+        assertTrue(dates.values.single() > before)
+
+        // This only has to work for real clouds.
+        assertEquals(emptyMap<Uri, Long>(), CreationDates.list(appContext, cloud))
+    }
+
+    @Test
+    fun searchInAllPlaces() {
+        File(phoneDir, "Vacances/Été 2024").mkdirs()
+        File(phoneDir, "Vacances/Été 2024/plage.txt").writeText("a")
+        File(cloudDir, "Plages").mkdirs()
+        File(phoneDir, "plage secrète.txt").writeText("b")
+        assertSuccess(1, transfer(child(phone, "plage secrète.txt"), phone, vault, move = true))
+
+        val search = FileSearch(appContext, listOf(phone, cloud, vault), setOf("$CLOUD:Coffre"))
+        try {
+            search.places.forEach(search::load)
+            fun find(query: String) = search.find(query, false)
+                .let { result -> result.items.map { it.name to result.origins[it.uri]!! } }
+                .sortedBy { it.first }
+
+            val expected = listOf(
+                "Plages" to Origin(cloud, cloud, ""),
+                "plage secrète.txt" to Origin(vault, vault, ""),
+                "plage.txt" to Origin(
+                    child(child(phone, "Vacances"), "Été 2024").copy(modified = 0),
+                    phone,
+                    "Vacances/Été 2024",
+                ),
+            )
+            assertEquals(expected, find("PLÂGE"))
+            assertEquals(3, search.find("plage", false).total)
+            // Every found file can be used like all other files.
+            val found = search.find("plage.txt", false).items.single()
+            assertEquals(child(child(child(phone, "Vacances"), "Été 2024"), "plage.txt"), found)
+
+            // Renamed folders keep their contents.
+            val dir = search.find("vacances", false)
+            val renamed = PhoneStore.rename(dir.items.single(), "Voyages")
+            search.rename(dir.items.single(), renamed, dir.origins.values.single())
+            assertEquals("Voyages/Été 2024", find("plage.txt").single().second.folder)
+            assertEquals(emptyList<Any>(), find("vacances"))
+
+            search.remove(child(cloud, "Plages"))
+            assertEquals(2, find("plage").size)
+        } finally {
+            search.close()
+        }
+    }
+
+    @Test
+    fun useSearch() {
+        val localeManager = appContext.getSystemService(LocaleManager::class.java)
+        localeManager.applicationLocales = LocaleList.forLanguageTags("fr")
+        val prefs = Preferences(appContext)
+        val order = prefs.filesOrder
+
+        try {
+            File(cloudDir, "Factures/2025").mkdirs()
+            File(cloudDir, "Factures/2025/Électricité 2.txt").writeText("Deux")
+            File(cloudDir, "Factures/2025/Électricité 10.txt").writeText("Dix, plus long")
+            File(phoneDir, "Relevé électricité.txt").writeText("Relevé")
+
+            appContext.startActivity(
+                Intent(appContext, FilesActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            waitFor("Factures")
+
+            // Search everywhere.
+            click(string(R.string.files_search))
+            waitFor(string(R.string.files_search_start))
+            enterText(listOf("electricite"))
+            waitFor("Relevé électricité.txt")
+            waitFor("Électricité 2.txt")
+            waitFor("Factures/2025")
+            screenshot("12-recherche")
+
+            // Go to the folder and back to the results.
+            longClick("Électricité 2.txt")
+            click(string(R.string.files_action_more))
+            click(string(R.string.files_action_show_parent))
+            waitUntilGone("Relevé électricité.txt")
+            waitFor("Électricité 10.txt")
+
+            // Sort in there.
+            click(frenchContext.getString(R.string.files_sort_desc,
+                string(R.string.files_sort_name), string(R.string.files_sort_az)))
+            click(string(R.string.files_sort_size))
+            screenshot("13-tri")
+            click(frenchContext.getString(android.R.string.ok))
+            waitFor(frenchContext.getString(R.string.files_sort_desc,
+                string(R.string.files_sort_size), string(R.string.files_sort_largest)))
+            waitForOrder("Électricité 10.txt", "Électricité 2.txt")
+
+            instrumentation.uiAutomation
+                .performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            waitFor("Relevé électricité.txt")
+            waitFor("Électricité 2.txt")
+
+            // Delete a result.
+            longClick("Électricité 2.txt")
+            click(string(R.string.files_action_delete))
+            click(string(R.string.files_action_delete))
+            waitUntilGone("Électricité 2.txt")
+            waitFor("Relevé électricité.txt")
+            assertFalse(File(cloudDir, "Factures/2025/Électricité 2.txt").exists())
+
+            // Search in a single cloud.
+            instrumentation.uiAutomation
+                .performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            clickTab(CLOUD)
+            waitFor("Factures")
+            click(string(R.string.files_search))
+            enterText(listOf("elec"))
+            waitFor("Électricité 10.txt")
+            waitUntilGone("Relevé électricité.txt")
+            screenshot("14-recherche-dossier")
+            click(string(R.string.files_search_everywhere))
+            waitFor("Relevé électricité.txt")
+        } finally {
+            prefs.filesOrder = order
+            localeManager.applicationLocales = LocaleList.getEmptyLocaleList()
+        }
+    }
+
     // Everything below uses the app like a user does.
+
+    private fun waitForOrder(vararg names: String) {
+        var shown = emptyList<String>()
+        repeat(50) {
+            shown = nodes().mapNotNull { it.text?.toString() }.filter { it in names }
+            if (shown == names.toList()) {
+                return
+            }
+            Thread.sleep(200)
+        }
+
+        throw AssertionError("Wrong order: $shown")
+    }
 
     private fun nodes(): List<AccessibilityNodeInfo> {
         val root = instrumentation.uiAutomation.rootInActiveWindow

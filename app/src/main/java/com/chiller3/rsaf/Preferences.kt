@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
+import com.chiller3.rsaf.files.FileOrder
 import com.chiller3.rsaf.files.FileSort
 import kotlin.math.max
 
@@ -23,6 +24,8 @@ class Preferences(private val context: Context) {
         private const val PREF_ALLOW_BACKUP = "allow_backup"
         const val PREF_VERBOSE_RCLONE_LOGS = "verbose_rclone_logs"
         private const val PREF_FILES_SORT = "files_sort"
+        private const val PREF_FILES_SORT_DESCENDING = "files_sort_descending"
+        private const val PREF_FILES_SORT_DIRS_FIRST = "files_sort_dirs_first"
         private const val PREF_FILES_SHOW_HIDDEN = "files_show_hidden"
         private const val PREF_FILES_PHONE_HINT_HIDDEN = "files_phone_hint_hidden"
         private const val PREF_COMMON_HINT_HIDDEN = "common_hint_hidden"
@@ -89,11 +92,23 @@ class Preferences(private val context: Context) {
         set(enabled) = prefs.edit { putBoolean(PREF_VERBOSE_RCLONE_LOGS, enabled) }
 
     /** How files are sorted in the file explorer. */
-    var filesSort: FileSort
-        get() = prefs.getString(PREF_FILES_SORT, null)
-            .let { name -> FileSort.entries.find { it.name == name } }
-            ?: FileSort.NAME
-        set(sort) = prefs.edit { putString(PREF_FILES_SORT, sort.name) }
+    var filesOrder: FileOrder
+        get() {
+            val sort = prefs.getString(PREF_FILES_SORT, null)
+                .let { name -> FileSort.entries.find { it.name == name } }
+                ?: FileSort.NAME
+
+            return FileOrder(
+                sort = sort,
+                descending = prefs.getBoolean(PREF_FILES_SORT_DESCENDING, sort.descendingFirst),
+                dirsFirst = prefs.getBoolean(PREF_FILES_SORT_DIRS_FIRST, true),
+            )
+        }
+        set(order) = prefs.edit {
+            putString(PREF_FILES_SORT, order.sort.name)
+            putBoolean(PREF_FILES_SORT_DESCENDING, order.descending)
+            putBoolean(PREF_FILES_SORT_DIRS_FIRST, order.dirsFirst)
+        }
 
     /** Whether the user does not want to be asked about access to the files on the device. */
     var filesPhoneHintHidden: Boolean

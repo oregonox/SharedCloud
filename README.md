@@ -18,6 +18,7 @@ Ce qui change par rapport à RSAF :
 * certificats ajoutés à la main sur le téléphone refusés, contre l'interception des connexions ;
 * explorateur de fichiers intégré : téléphone, clouds et dossiers chiffrés, avec copie et déplacement de l'un à l'autre ;
 * dossier commun gardé à l'identique dans tous les clouds, chiffré par l'appli sur Google Drive et kDrive ;
+* recherche par nom, partout ou dans le dossier ouvert, et tri par nom, date de modification ou de création, taille ou type ;
 * accès aux fichiers du téléphone facultatif : tout, seulement certains dossiers, ou rien ;
 * sauvegarde Android désactivée ;
 * ni pub, ni télémétrie, ni serveur intermédiaire.

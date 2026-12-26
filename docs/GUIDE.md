@@ -129,6 +129,29 @@ Vous pouvez changer d'avis dans les Paramètres. **Retirer** enlève un dossier 
 
 Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifiée. Un transfert commencé continue quand l'appli est fermée ou verrouillée.
 
+### Rechercher
+
+Touchez la loupe, puis tapez une partie du nom. Les accents, les majuscules et l'ordre des mots ne comptent pas.
+
+- **Dans ce dossier** : cherche dans le dossier ouvert et dans tous ses sous-dossiers.
+- **Partout** : cherche dans le téléphone, tous les clouds, les dossiers chiffrés et le dossier commun. Sur la page **Tout**, c'est automatique.
+
+Les résultats arrivent au fur et à mesure et indiquent où se trouve chaque fichier. Avec beaucoup de fichiers, la première recherche peut prendre un moment. Pour aller à l'emplacement d'un résultat : appui long, puis **Plus d'actions** (trois points) et **Ouvrir le dossier qui le contient**.
+
+La recherche porte sur les noms, pas sur le contenu. Elle se fait dans l'appli : ce que vous tapez n'est envoyé nulle part.
+
+### Trier
+
+Le tri actuel est écrit au-dessus des fichiers, par exemple « Nom · de A à Z ». Touchez-le pour le changer :
+
+- **Nom** : les nombres sont classés comme il faut (« Photo 2 » avant « Photo 10 »).
+- **Date de modification** ou **Date de création**.
+- **Taille** ou **Type de fichier**.
+
+Chaque tri existe dans les deux sens. **Dossiers d'abord** garde les dossiers en haut de la liste.
+
+Pour la date de création, l'appli affiche « Créé le… » quand elle la connaît : Google Drive, kDrive et Filen la donnent. Sur le téléphone, c'est la date de prise de vue des photos ou la date d'arrivée du fichier. Sinon, la date de modification est utilisée.
+
 <a name="commun"></a>
 
 ## Le dossier commun
@@ -176,6 +199,8 @@ Utilisez d'abord des fichiers sans importance.
 - [ ] Copier un fichier du téléphone vers le dossier chiffré, puis de là vers un autre cloud.
 - [ ] Dossier commun : le créer, y copier un fichier, attendre « À jour », puis vérifier sur chaque site web que le dossier `MesDrives` est apparu.
 - [ ] Dossier commun : supprimer ce fichier et vérifier que les copies se mettent à jour.
+- [ ] Recherche : chercher **Partout** un fichier de chaque cloud, puis ouvrir le dossier qui le contient.
+- [ ] Tri par date de création dans chaque cloud : « Créé le… » apparaît sous les fichiers.
 - [ ] « Verrouiller maintenant » : les fichiers ne sont plus accessibles dans l'appli Fichiers.
 - [ ] Mode avion : le message d'erreur est clair.
 

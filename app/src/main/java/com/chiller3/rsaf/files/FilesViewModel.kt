@@ -9,7 +9,6 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -23,6 +22,7 @@ import com.chiller3.rsaf.setup.SetupType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -30,17 +30,13 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.text.Collator
 import java.util.UUID
-
-enum class FileSort {
-    NAME,
-    DATE,
-    SIZE,
-}
+import kotlin.time.Duration.Companion.milliseconds
 
 data class CloudPlace(
     val item: FileItem,
@@ -89,16 +85,26 @@ sealed interface FilesTab {
 /** A place whose files could not be listed. */
 data class ListingFailure(val place: String, val message: String)
 
+/** Where a file is if this is not the same for all shown files. */
+data class Origin(
+    val parent: FileItem,
+    /** The account, the encrypted folder, or the storage of the device. */
+    val place: FileItem,
+    /** The path of the parent in there. This is only set for search results. */
+    val folder: String? = null,
+)
+
 data class Listing(
     val items: List<FileItem> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
     /** The start page still shows the files of all other places. */
     val failures: List<ListingFailure> = emptyList(),
-    /** The place of every file if there is more than one. */
-    val origins: Map<Uri, FileItem> = emptyMap(),
+    val origins: Map<Uri, Origin> = emptyMap(),
     /** Whole places that are shown like folders. They can only be opened. */
     val places: Set<Uri> = emptySet(),
+    /** How many search results are not shown because there are too many. */
+    val omitted: Int = 0,
 )
 
 data class Clipboard(
@@ -127,6 +133,15 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
         private val TAG = FilesViewModel::class.java.simpleName
 
         private const val AUTHORITY_STORAGE = "com.android.externalstorage.documents"
+
+        /** Wait until the user stops typing. */
+        private val SEARCH_DELAY = 250.milliseconds
+        /** How often the results are updated while the files are still being loaded. */
+        private val SEARCH_INTERVAL = 500.milliseconds
+
+        /** The dates of files in search results are only loaded for this many folders. */
+        private const val MAX_CREATED_DIRS = 50
+        private const val PARALLEL_CREATED_DIRS = 4
 
         /** Copies of files that can't be opened directly. They are deleted when locking. */
         fun openedDir(context: Context) = File(context.cacheDir, "opened")
@@ -175,8 +190,11 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     private val _events = MutableStateFlow<List<FilesEvent>>(emptyList())
     val events = _events.asStateFlow()
 
-    private val _sort = MutableStateFlow(prefs.filesSort)
-    val sort = _sort.asStateFlow()
+    private val _order = MutableStateFlow(prefs.filesOrder)
+    val order = _order.asStateFlow()
+
+    private val _search = MutableStateFlow<SearchState?>(null)
+    val search = _search.asStateFlow()
 
     private val _showHidden = MutableStateFlow(prefs.filesShowHidden)
     val showHidden = _showHidden.asStateFlow()
@@ -194,6 +212,22 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     // Everything in the current folder, including hidden files.
     private var allItems = emptyList<FileItem>()
 
+    /** The files to search in. They are loaded once the user enters something. */
+    private var fileSearch: FileSearch? = null
+    private var fileSearchJob: Job? = null
+
+    // When files were created. This is only loaded if the files are sorted by it.
+    private val created = mutableMapOf<Uri, Long>()
+    private val createdDirs = mutableSetOf<Uri>()
+    private var createdJob: Job? = null
+
+    /** Whether the search results are shown and not a folder that was found. */
+    private val isSearching: Boolean
+        get() = _search.value?.depth == _path.value.size
+
+    private val isStartPage: Boolean
+        get() = _path.value.isEmpty() && !isSearching
+
     init {
         viewModelScope.launch {
             TransferService.finished.collect(::transferFinished)
@@ -205,13 +239,15 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                 .distinctUntilChanged()
                 .drop(1)
                 .collect { running ->
-                    if (!running && _tab.value == FilesTab.Common && _path.value.isEmpty()
+                    if (!running && _tab.value == FilesTab.Common && isStartPage
                             && _selection.value.isEmpty()) {
                         loadStart(false)
                     }
                 }
         }
     }
+
+    override fun onCleared() = forgetSearch()
 
     private fun string(id: Int, vararg args: Any): String =
         getApplication<Application>().getString(id, *args)
@@ -305,7 +341,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                 _tab.value = FilesTab.All
             }
 
-            if (_path.value.isEmpty() && _selection.value.isEmpty()) {
+            if (isStartPage && _selection.value.isEmpty()) {
                 loadStart(false)
             }
         }
@@ -345,6 +381,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun openTab(tab: FilesTab) {
         _viewing.value = null
+        stopSearch()
         _tab.value = tab
         _path.value = emptyList()
         load(true)
@@ -356,6 +393,9 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
             _viewing.value = null
         } else if (_selection.value.isNotEmpty()) {
             clearSelection()
+        } else if (isSearching) {
+            stopSearch()
+            load(true)
         } else if (_path.value.isNotEmpty()) {
             _path.update { it.dropLast(1) }
             load(true)
@@ -374,6 +414,15 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     private fun load(newFolder: Boolean) {
         listJob?.cancel()
         clearSelection()
+
+        if (isSearching) {
+            if (newFolder) {
+                _listing.value = Listing(loading = true)
+            }
+            loadSearch(!newFolder)
+            return
+        }
+        forgetCreated()
 
         val dir = _path.value.lastOrNull()
         if (dir == null) {
@@ -399,7 +448,12 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     store.list(dir)
                 }
-                allItems = items.filter { !FileRules.isTempName(it.name) }
+                val hidden = _home.value.hidden
+                allItems = items.filter {
+                    // The names are unreadable in the latter.
+                    !FileRules.isTempName(it.name)
+                            && !(it.isDir && CloudStore.isCloud(it) && CloudStore.doc(it) in hidden)
+                }
                 Listing(items = arrange(allItems))
             } catch (e: CancellationException) {
                 throw e
@@ -409,12 +463,14 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                 Listing(error = e.toFilesString(getApplication()))
             }
             _listing.value = listing
+            loadCreated()
         }
     }
 
     /** Load the start page, which shows the files of several places at once. */
     private fun loadStart(forget: Boolean) {
         listJob?.cancel()
+        forgetCreated()
 
         val home = _home.value
         val tab = _tab.value
@@ -425,30 +481,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // The contents of these are shown.
-        val opened = mutableListOf<FileItem>()
-        // These are shown like folders.
-        val places = mutableListOf<FileItem>()
-        val vaults = home.clouds.filter { it.isVault }
-
-        if (tab == FilesTab.Common) {
-            opened += listOfNotNull(home.common)
-        } else if (tab == FilesTab.All) {
-            places += listOfNotNull(home.common)
-        }
-        if (tab == FilesTab.All || tab == FilesTab.Phone) {
-            opened += home.volumes.take(1)
-            places += home.volumes.drop(1)
-            places += home.folders
-        }
-        if (tab == FilesTab.All) {
-            opened += home.clouds.filter { !it.isVault }.map { it.item }
-            places += vaults.map { it.item }
-        } else if (tab is FilesTab.Cloud) {
-            opened += CloudStore.root(tab.remote)
-            places += vaults.filter { it.wrapped?.substringBefore(':') == tab.remote }
-                .map { it.item }
-        }
+        val [opened, places] = places(home, tab)
 
         _dir.value = if (tab == FilesTab.All) null else opened.firstOrNull()
 
@@ -456,8 +489,8 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
         val pending = opened.mapTo(mutableSetOf()) { it.uri }
 
         fun publish() {
-            val origins = mutableMapOf<Uri, FileItem>()
-            val items = places.toMutableList()
+            val origins = mutableMapOf<Uri, Origin>()
+            val items = places.toMutableList<FileItem>()
 
             for (place in opened) {
                 for (item in placeItems[place.uri] ?: continue) {
@@ -465,14 +498,14 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                     if (item.isDir && "${place.name}:${item.name}" in home.hidden) {
                         continue
                     }
-                    origins[item.uri] = place
+                    origins[item.uri] = Origin(place, place)
                     items += item
                 }
             }
 
             allItems = items
             _listing.value = Listing(
-                items = sortFiles(items, _sort.value, _showHidden.value),
+                items = sortFiles(items, _order.value, _showHidden.value, created),
                 loading = pending.isNotEmpty(),
                 failures = opened.mapNotNull { failures[it.uri] },
                 origins = origins,
@@ -503,6 +536,214 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     pending.remove(place.uri)
                     publish()
+                    loadCreated()
+                }
+            }
+        }
+    }
+
+    /**
+     * Get the places on a page of the start page. The contents of the first ones are shown, while
+     * the other ones are shown like folders.
+     */
+    private fun places(home: Home, tab: FilesTab): Pair<List<FileItem>, List<FileItem>> {
+        val opened = mutableListOf<FileItem>()
+        val places = mutableListOf<FileItem>()
+        val vaults = home.clouds.filter { it.isVault }
+
+        if (tab == FilesTab.Common) {
+            opened += listOfNotNull(home.common)
+        } else if (tab == FilesTab.All) {
+            places += listOfNotNull(home.common)
+        }
+        if (tab == FilesTab.All || tab == FilesTab.Phone) {
+            opened += home.volumes.take(1)
+            places += home.volumes.drop(1)
+            places += home.folders
+        }
+        if (tab == FilesTab.All) {
+            opened += home.clouds.filter { !it.isVault }.map { it.item }
+            places += vaults.map { it.item }
+        } else if (tab is FilesTab.Cloud) {
+            opened += CloudStore.root(tab.remote)
+            places += vaults.filter { it.wrapped?.substringBefore(':') == tab.remote }
+                .map { it.item }
+        }
+
+        return opened to places
+    }
+
+    fun startSearch() {
+        stopSearch()
+
+        val isAll = _path.value.isEmpty() && _tab.value == FilesTab.All
+        _search.value = SearchState(
+            depth = _path.value.size,
+            everywhere = isAll,
+            canChoose = !isAll,
+        )
+        load(true)
+    }
+
+    private fun stopSearch() {
+        _search.value = null
+        forgetSearch()
+    }
+
+    private fun forgetSearch() {
+        fileSearchJob?.cancel()
+        fileSearchJob = null
+        fileSearch?.close()
+        fileSearch = null
+    }
+
+    fun setSearchQuery(query: String) {
+        val search = _search.value ?: return
+        if (isSearching && search.query != query) {
+            _search.value = search.copy(query = query)
+            loadSearch(false, wait = true)
+        }
+    }
+
+    fun setSearchEverywhere(everywhere: Boolean) {
+        val search = _search.value ?: return
+        if (isSearching && search.everywhere != everywhere) {
+            _search.value = search.copy(everywhere = everywhere)
+            loadSearch(true)
+        }
+    }
+
+    /** Show the results. The files are only loaded once for each search. */
+    private fun loadSearch(restart: Boolean, wait: Boolean = false) {
+        listJob?.cancel()
+        if (restart) {
+            forgetSearch()
+            forgetCreated()
+        }
+
+        val state = _search.value ?: return
+        _dir.value = null
+        if (state.query.isBlank()) {
+            allItems = emptyList()
+            _listing.value = Listing()
+            return
+        }
+
+        val previous = fileSearch
+        val search = previous ?: newSearch(state)
+        if (previous == null) {
+            _listing.value = Listing(loading = true)
+        } else {
+            _listing.update { it.copy(loading = true) }
+        }
+
+        listJob = viewModelScope.launch {
+            if (wait) {
+                delay(SEARCH_DELAY)
+            }
+
+            while (true) {
+                // The last files may be added at any time, so check this before searching.
+                val loading = search.pending.isNotEmpty()
+                val result = withContext(Dispatchers.IO) {
+                    search.find(state.query, _showHidden.value)
+                }
+
+                allItems = result.items
+                _listing.value = Listing(
+                    items = arrange(allItems),
+                    loading = loading,
+                    failures = search.places.mapNotNull { search.failures[it.uri] },
+                    origins = result.origins,
+                    omitted = (result.total - FileSearch.LIMIT).coerceAtLeast(0),
+                )
+                if (!loading) {
+                    break
+                }
+                delay(SEARCH_INTERVAL)
+            }
+
+            loadCreated()
+        }
+    }
+
+    private fun newSearch(state: SearchState): FileSearch {
+        val home = _home.value
+        val dir = _path.value.lastOrNull()
+        val places = if (dir != null && !state.everywhere) {
+            listOf(dir)
+        } else {
+            val [opened, places] =
+                places(home, if (state.everywhere) FilesTab.All else _tab.value)
+            opened + places
+        }
+
+        val search = FileSearch(getApplication(), places, home.hidden)
+        fileSearch = search
+        fileSearchJob = viewModelScope.launch {
+            for (place in places) {
+                launch {
+                    try {
+                        withContext(Dispatchers.IO) { search.load(place) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed to search in place", e)
+                        search.failures[place.uri] =
+                            ListingFailure(place.name, e.toFilesString(getApplication()))
+                    }
+                    search.pending.remove(place.uri)
+                }
+            }
+        }
+        return search
+    }
+
+    /** Show the folder that contains a search result. */
+    fun openParent(item: FileItem) {
+        val origin = _listing.value.origins[item.uri] ?: return
+        open(origin.parent)
+    }
+
+    private fun forgetCreated() {
+        createdJob?.cancel()
+        createdDirs.clear()
+    }
+
+    /** Load when the shown files were created, if that's needed. */
+    private fun loadCreated() {
+        if (_order.value.sort != FileSort.CREATED) {
+            return
+        }
+
+        val previous = createdJob
+        createdJob = viewModelScope.launch {
+            // This may load the same folders.
+            previous?.join()
+
+            val listing = _listing.value
+            val dirs = listing.items
+                .filter { it.uri !in listing.places }
+                .mapNotNullTo(linkedSetOf(), ::parentOf)
+                .filter { it.uri !in createdDirs }
+                .take(MAX_CREATED_DIRS)
+            val semaphore = Semaphore(PARALLEL_CREATED_DIRS)
+            for (dir in dirs) {
+                launch {
+                    val dates = try {
+                        semaphore.withPermit {
+                            withContext(Dispatchers.IO) { CreationDates.list(getApplication(), dir) }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // The date of the last change is used instead.
+                        Log.w(TAG, "Failed to load creation dates", e)
+                        emptyMap()
+                    }
+                    createdDirs += dir.uri
+                    created += dates
+                    rearrange()
                 }
             }
         }
@@ -511,29 +752,42 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     fun refresh() = load(false)
 
     private suspend fun arrange(items: List<FileItem>): List<FileItem> {
-        val sort = _sort.value
+        val order = _order.value
         val showHidden = _showHidden.value
+        val dates = if (order.sort == FileSort.CREATED) created.toMap() else emptyMap()
 
-        return withContext(Dispatchers.Default) { sortFiles(items, sort, showHidden) }
+        return withContext(Dispatchers.Default) { sortFiles(items, order, showHidden, dates) }
     }
 
     private fun rearrange() {
         viewModelScope.launch {
-            val items = arrange(allItems)
-            _listing.update { it.copy(items = items) }
+            val current = allItems
+            val items = arrange(current)
+            // Something else may have been opened in the meantime.
+            if (allItems === current) {
+                _listing.update { it.copy(items = items) }
+            }
         }
     }
 
-    fun setSort(sort: FileSort) {
-        prefs.filesSort = sort
-        _sort.value = sort
+    fun setOrder(order: FileOrder) {
+        prefs.filesOrder = order
+        _order.value = order
         rearrange()
+        loadCreated()
     }
+
+    /** When a file was created. This is only known if the files are sorted by it. */
+    fun createdDate(item: FileItem): Long? = created[item.uri]
 
     fun setShowHidden(enabled: Boolean) {
         prefs.filesShowHidden = enabled
         _showHidden.value = enabled
-        rearrange()
+        if (isSearching) {
+            loadSearch(false)
+        } else {
+            rearrange()
+        }
     }
 
     fun toggleSelection(item: FileItem) {
@@ -549,7 +803,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun parentOf(item: FileItem): FileItem? =
-        _listing.value.origins[item.uri] ?: _dir.value
+        _listing.value.origins[item.uri]?.parent ?: _dir.value
 
     private fun parentsOf(items: Collection<FileItem>): Set<FileItem> =
         items.mapNotNullTo(linkedSetOf(), ::parentOf)
@@ -623,12 +877,21 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
         ))
     }
 
-    private fun transferFinished(finished: FinishedTransfer) {
+    private suspend fun transferFinished(finished: FinishedTransfer) {
         val [request, result] = finished
 
-        val changed = request.sourceParents + request.target
-        val shown = _listing.value.origins.values + listOfNotNull(_dir.value)
-        if (shown.any { place -> changed.any { it.uri == place.uri } }) {
+        val changed = (request.sourceParents + request.target).mapTo(hashSetOf()) { it.uri }
+        // Loading all files again would take a long time.
+        fileSearch?.let { search ->
+            if (request.move && !result.cancelled && result.failures.isEmpty()
+                    && result.skipped == 0) {
+                withContext(Dispatchers.IO) { request.sources.forEach(search::remove) }
+            }
+        }
+        if (isSearching) {
+            loadSearch(false)
+        } else if (_listing.value.origins.values.any { it.parent.uri in changed }
+                || _dir.value?.uri in changed) {
             refresh()
         }
 
@@ -731,16 +994,52 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Change the files that are searched and then show the results or the current folder. */
+    private suspend fun updateSearch(block: (FileSearch) -> Unit) {
+        fileSearch?.let {
+            try {
+                withContext(Dispatchers.IO) { block(it) }
+            } catch (e: IOException) {
+                Log.w(TAG, "Failed to update search", e)
+            }
+        }
+        clearSelection()
+        if (isSearching) {
+            loadSearch(false)
+        } else {
+            refresh()
+        }
+    }
+
     fun rename(item: FileItem, name: String) {
         if (item.name == name) {
             clearSelection()
             return
         }
 
+        val parent = parentOf(item) ?: return
+        val origin = _listing.value.origins[item.uri]?.takeIf { isSearching }
+
         runAction {
-            FileStore.of(getApplication(), item.uri).rename(item, name)
+            val store = FileStore.of(getApplication(), item.uri)
+            // Not all files in the folder are known when searching.
+            if (store.list(parent).any {
+                    it.uri != item.uri && it.name.equals(name, ignoreCase = true)
+                }) {
+                throw FilesException(R.string.files_error_exists)
+            }
+
+            val renamed = store.rename(item, name)
             CommonSync.itemsChanged(getApplication(), listOf(item))
-            withContext(Dispatchers.Main) { refresh() }
+            withContext(Dispatchers.Main) {
+                updateSearch {
+                    if (origin != null) {
+                        it.rename(item, renamed, origin)
+                    } else {
+                        it.remove(item)
+                    }
+                }
+            }
         }
     }
 
@@ -748,13 +1047,17 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
         val items = _selection.value.toList()
 
         runAction {
+            val deleted = mutableListOf<FileItem>()
             try {
                 for (item in items) {
                     FileStore.of(getApplication(), item.uri).delete(item)
+                    deleted += item
                 }
             } finally {
                 CommonSync.itemsChanged(getApplication(), items)
-                withContext(Dispatchers.Main) { refresh() }
+                withContext(Dispatchers.Main) {
+                    updateSearch { deleted.forEach(it::remove) }
+                }
             }
         }
     }
@@ -816,21 +1119,4 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
         return dir.listFiles()!!.first()
     }
-}
-
-/** Folders always come first. */
-fun sortFiles(items: List<FileItem>, sort: FileSort, showHidden: Boolean): List<FileItem> {
-    val collator = Collator.getInstance().apply { strength = Collator.SECONDARY }
-    val byName = Comparator<FileItem> { a, b -> collator.compare(a.name, b.name) }
-        .thenBy { it.name }
-
-    val order = when (sort) {
-        FileSort.NAME -> byName
-        FileSort.DATE -> compareByDescending<FileItem> { it.modified }.then(byName)
-        FileSort.SIZE -> compareByDescending<FileItem> { it.size }.then(byName)
-    }
-
-    return items
-        .filter { showHidden || !it.name.startsWith('.') }
-        .sortedWith(compareByDescending<FileItem> { it.isDir }.then(order))
 }
