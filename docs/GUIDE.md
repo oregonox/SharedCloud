@@ -174,6 +174,8 @@ Utilisez d'abord des fichiers sans importance.
 - [ ] Pour chacun : copier un petit fichier, le retrouver sur le site web, puis le supprimer.
 - [ ] Dossier chiffré : le créer, y copier un fichier, et vérifier sur le site web que son nom est illisible.
 - [ ] Copier un fichier du téléphone vers le dossier chiffré, puis de là vers un autre cloud.
+- [ ] Dossier commun : le créer, y copier un fichier, attendre « À jour », puis vérifier sur chaque site web que le dossier `MesDrives` est apparu.
+- [ ] Dossier commun : supprimer ce fichier et vérifier que les copies se mettent à jour.
 - [ ] « Verrouiller maintenant » : les fichiers ne sont plus accessibles dans l'appli Fichiers.
 - [ ] Mode avion : le message d'erreur est clair.
 
