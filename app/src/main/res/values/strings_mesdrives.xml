@@ -199,7 +199,7 @@
     <string name="common_intro">MesDrives keeps the same folder in all of your clouds. Clouds that are connected later get a copy too if they have enough space.</string>
     <string name="common_cloud_encrypted">• %1$s: encrypted by MesDrives before uploading</string>
     <string name="common_cloud_plain">• %1$s: no additional encryption because this cloud already encrypts your files</string>
-    <string name="common_existing">There is already a common folder in: %1$s. Its files will be used. Its two passwords are needed if it is encrypted by MesDrives.</string>
+    <string name="common_existing">There is already a common folder in: %1$s. Its files will be used. Its two passwords are needed if it is encrypted by MesDrives. If another phone uses it, choose the same original as on that phone.</string>
     <string name="common_choose_main">Which cloud has the original? You will work in this one and the other ones get a copy.</string>
     <string name="common_no_clouds">Connect a cloud first.</string>
     <string name="common_error_cloud">%1$s does not respond: %2$s</string>

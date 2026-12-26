@@ -156,6 +156,7 @@ Sur Google Drive et kDrive, MesDrives chiffre les fichiers et leurs noms avant l
 - Supprimer un fichier du dossier commun le supprime aussi des copies. Il y reste 30 jours dans un dossier `Corbeille`, à côté des fichiers. Il en va de même pour les anciennes versions des fichiers remplacés.
 - Si vous retirez de l'appli le compte qui garde l'original, la copie la plus récente devient l'original.
 - Nouveau téléphone : connectez vos clouds, puis créez le dossier commun. L'appli trouve l'ancien et demande vos deux mots de passe.
+- Deux téléphones en même temps : choisissez le même original sur les deux. Sinon, chacun remplacerait les changements de l'autre.
 
 Pour lire le dossier commun sur un PC, suivez [Lire le dossier chiffré sur un PC](#pc) avec le dossier `MesDrives` au lieu de `Coffre`. Vos fichiers sont dans `Fichiers`.
 

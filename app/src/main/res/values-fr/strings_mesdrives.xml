@@ -206,7 +206,7 @@
     <string name="common_intro">MesDrives garde le même dossier dans tous vos clouds. Un cloud connecté plus tard reçoit aussi une copie, s\'il a assez de place.</string>
     <string name="common_cloud_encrypted">• %1$s : chiffré par MesDrives avant l\'envoi</string>
     <string name="common_cloud_plain">• %1$s : pas de chiffrement en plus, ce cloud chiffre déjà vos fichiers</string>
-    <string name="common_existing">Un dossier commun existe déjà dans : %1$s. Ses fichiers seront repris. Il faudra ses deux mots de passe s\'il est chiffré par MesDrives.</string>
+    <string name="common_existing">Un dossier commun existe déjà dans : %1$s. Ses fichiers seront repris. Il faudra ses deux mots de passe s\'il est chiffré par MesDrives. Si un autre téléphone l\'utilise, choisissez le même original que là-bas.</string>
     <string name="common_choose_main">Quel cloud garde l\'original ? Vous travaillerez dans celui-ci, et les autres en reçoivent une copie.</string>
     <string name="common_no_clouds">Connectez d\'abord un cloud.</string>
     <string name="common_error_cloud">%1$s ne répond pas : %2$s</string>

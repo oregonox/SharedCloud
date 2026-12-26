@@ -72,8 +72,11 @@ func (t *RbTransfer) mirror(source string, target string, trash string, space bo
 	}
 
 	ctx, ci := fs.AddConfig(t.ctx)
-	// Everything that is replaced or deleted is kept in here.
-	ci.BackupDir = trash
+	// Everything that is replaced or deleted is kept in here. A few clouds can't
+	// move files, so there is no trash in them.
+	if operations.CanServerSideMove(targetFs) {
+		ci.BackupDir = trash
+	}
 	ci.Transfers = mirrorTransfers
 	// Renaming a folder should not upload everything in it again.
 	ci.TrackRenames = true

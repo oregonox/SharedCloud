@@ -825,6 +825,8 @@ private fun PreviewSettingsScreen() {
                 notificationsGranted = false,
                 localNetworkGranted = false,
                 remotes = emptyList(),
+                hasCommon = true,
+                onCommonRemoved = {},
                 addFileExtension = true,
                 pretendLocal = false,
                 requireAuth = true,

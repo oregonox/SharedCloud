@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.chiller3.rsaf.Logcat
+import com.chiller3.rsaf.Preferences
 import com.chiller3.rsaf.common.CommonFolder
 import com.chiller3.rsaf.common.CommonSync
 import com.chiller3.rsaf.rclone.RcloneConfig
