@@ -673,6 +673,7 @@ class FilesTest {
             clickTab(CLOUD)
             waitFor("Factures")
             click(string(R.string.files_search))
+            waitFor(string(R.string.files_search_start))
             enterText(listOf("elec"))
             waitFor("Électricité 10.txt")
             waitUntilGone("Relevé électricité.txt")

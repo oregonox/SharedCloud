@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -1227,7 +1228,11 @@ private fun FileRow(
                             Box(modifier = Modifier.size(8.dp).background(it.color, CircleShape))
                             Text(
                                 text = it.name,
-                                modifier = Modifier.weight(1f, fill = false),
+                                modifier = if (folder != null) {
+                                    Modifier.widthIn(max = 140.dp)
+                                } else {
+                                    Modifier.weight(1f, fill = false)
+                                },
                                 color = it.color,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -1236,6 +1241,11 @@ private fun FileRow(
                         }
                         Text(
                             text = folder ?: summary,
+                            modifier = if (folder != null) {
+                                Modifier.weight(1f, fill = false)
+                            } else {
+                                Modifier
+                            },
                             maxLines = 1,
                             overflow = if (folder != null) {
                                 TextOverflow.StartEllipsis
