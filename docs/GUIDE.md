@@ -95,7 +95,7 @@ Sans identifiant personnel, l'appli utilise celui de rclone. Il est partagé ent
 2. Cherchez **Google Drive API** et activez-la.
 3. Ouvrez **Google Auth Platform** (ou « Écran de consentement OAuth ») et cliquez sur **Commencer**. Indiquez un nom et votre e-mail, puis choisissez l'audience **Externe**.
 4. Dans **Accès aux données**, ajoutez l'autorisation `https://www.googleapis.com/auth/drive`.
-5. Dans **Audience**, cliquez sur **Publier l'application**. Si l'appli reste en mode « Test », Google coupe la connexion au bout d'une semaine. La validation par Google n'est pas nécessaire pour votre usage personnel.
+5. Dans **Audience**, cliquez sur **Publier l'application**. Si l'appli reste en mode « Test », Google coupe la connexion au bout d'une semaine. La validation par Google n'est pas nécessaire pour votre usage personnel. Si le bouton est grisé, Google demande d'abord une page d'accueil et une page de confidentialité dans **Branding** : une page web gratuite, par exemple sur GitHub Pages, suffit.
 6. Dans **Clients**, créez un client OAuth de type **Application de bureau**.
 7. Copiez l'**identifiant client** et le **code secret** dans l'assistant Google Drive de l'appli.
 
