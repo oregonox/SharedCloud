@@ -5,6 +5,8 @@
 
 package com.chiller3.rsaf
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.provider.DocumentsContract
@@ -14,6 +16,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.chiller3.rsaf.rclone.RcloneRpc
 import com.chiller3.rsaf.settings.SettingsActivity
 import com.chiller3.rsaf.setup.FriendlyError
+import com.chiller3.rsaf.setup.SecretClipboard
 import com.chiller3.rsaf.setup.SetupActivity
 import com.chiller3.rsaf.setup.SetupRules
 import com.chiller3.rsaf.setup.SetupType
@@ -212,6 +215,29 @@ class SetupTest {
             start(SetupActivity.createIntent(appContext, type))
             waitForText(appContext.getString(text))
         }
+    }
+
+    @Test
+    fun copiedSecretIsCleared() {
+        // The clipboard can only be read by the app that is in the foreground.
+        start(SetupActivity.createIntent(appContext, SetupType.VAULT))
+        waitForText(appContext.getString(R.string.setup_vault_intro))
+
+        val clipboard = appContext.getSystemService(ClipboardManager::class.java)
+
+        instrumentation.runOnMainSync { SecretClipboard.copy(appContext, "secret", 2000) }
+        assertTrue(clipboard.hasPrimaryClip())
+        Thread.sleep(4000)
+        assertFalse(clipboard.hasPrimaryClip())
+
+        // Something else that was copied in the meantime must be left alone.
+        instrumentation.runOnMainSync {
+            SecretClipboard.copy(appContext, "secret", 1000)
+            clipboard.setPrimaryClip(ClipData.newPlainText("other", "other"))
+        }
+        Thread.sleep(3000)
+        assertTrue(clipboard.hasPrimaryClip())
+        clipboard.clearPrimaryClip()
     }
 
     @Test

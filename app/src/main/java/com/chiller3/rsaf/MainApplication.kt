@@ -8,6 +8,7 @@ package com.chiller3.rsaf
 import android.app.Application
 import android.app.backup.BackupManager
 import android.content.SharedPreferences
+import android.os.Build
 import android.util.Log
 import java.io.File
 
@@ -28,7 +29,14 @@ class MainApplication : Application(), SharedPreferences.OnSharedPreferenceChang
 
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             try {
-                val logcatFile = File(getExternalFilesDir(null), Logcat.FILENAME_CRASH)
+                // MesDrives: Before Android 11, other apps with the storage permission can read the
+                // external directory. The logs may contain file names.
+                val logcatDir = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    getExternalFilesDir(null)
+                } else {
+                    filesDir
+                }
+                val logcatFile = File(logcatDir, Logcat.FILENAME_CRASH)
                 Log.e(TAG, "Saving logcat to $logcatFile due to uncaught exception in $t", e)
                 Logcat.dump(logcatFile)
             } finally {

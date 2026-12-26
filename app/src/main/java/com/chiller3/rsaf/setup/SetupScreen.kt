@@ -7,12 +7,8 @@ package com.chiller3.rsaf.setup
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.ClipDescription
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.os.PersistableBundle
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -516,17 +512,6 @@ private fun VaultExistingPasswordsStep(viewModel: SetupViewModel, enabled: Boole
     }
 }
 
-private fun copySecret(context: Context, secret: String) {
-    val clip = ClipData.newPlainText("", secret).apply {
-        // Hide the content in Android's clipboard preview.
-        description.extras = PersistableBundle().apply {
-            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-        }
-    }
-
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-}
-
 @Composable
 private fun PasswordDisplay(label: String, password: String) {
     val context = LocalContext.current
@@ -538,7 +523,7 @@ private fun PasswordDisplay(label: String, password: String) {
             fontFamily = FontFamily.Monospace,
             style = MaterialTheme.typography.titleMedium,
         )
-        TextButton(onClick = { copySecret(context, password) }) {
+        TextButton(onClick = { SecretClipboard.copy(context, password) }) {
             Text(text = stringResource(android.R.string.copy))
         }
     }

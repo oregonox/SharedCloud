@@ -38,7 +38,7 @@
 
     <string name="setup_filen_name">Filen</string>
     <string name="setup_filen_desc">Sign in with your email and password.</string>
-    <string name="setup_filen_intro">Your email and password are sent only to Filen. They are kept encrypted on this phone because they are needed to decrypt your files.</string>
+    <string name="setup_filen_intro">Your password is never sent: Filen only receives your email and a key derived from the password. Both are kept encrypted on this phone because they are needed to decrypt your files.</string>
     <string name="setup_filen_email">Email</string>
     <string name="setup_filen_password">Password</string>
     <string name="setup_filen_2fa">Two-factor code</string>
@@ -59,7 +59,7 @@
     <string name="setup_vault_password">Password 1</string>
     <string name="setup_vault_password2">Password 2</string>
     <string name="setup_vault_warning">If you lose these passwords, your files are lost forever. Nobody can recover them: not this app, not Google, not Infomaniak.</string>
-    <string name="setup_vault_save_desc">Save both passwords now, for example in a password manager. They will not be shown again. Screenshots are blocked.</string>
+    <string name="setup_vault_save_desc">Save both passwords now, for example in a password manager. They will not be shown again. Screenshots are blocked, and a copied password is removed from the clipboard after one minute.</string>
     <string name="setup_vault_understood">I have saved both passwords and understand that losing them is permanent.</string>
     <string name="setup_vault_confirm_desc">To check that they were saved, enter the last %1$d characters of each password.</string>
     <string name="setup_vault_create">Create the folder</string>

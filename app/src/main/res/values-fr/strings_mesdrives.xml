@@ -38,7 +38,7 @@
 
     <string name="setup_filen_name">Filen</string>
     <string name="setup_filen_desc">Connexion avec votre e-mail et votre mot de passe.</string>
-    <string name="setup_filen_intro">Votre e-mail et votre mot de passe sont envoyés uniquement à Filen. Ils restent chiffrés sur ce téléphone, car ils servent à déchiffrer vos fichiers.</string>
+    <string name="setup_filen_intro">Votre mot de passe n\'est jamais envoyé : Filen reçoit seulement votre e-mail et une clé calculée à partir du mot de passe. L\'e-mail et le mot de passe restent chiffrés sur ce téléphone, car ils servent à déchiffrer vos fichiers.</string>
     <string name="setup_filen_email">E-mail</string>
     <string name="setup_filen_password">Mot de passe</string>
     <string name="setup_filen_2fa">Code de double authentification</string>
@@ -59,7 +59,7 @@
     <string name="setup_vault_password">Mot de passe 1</string>
     <string name="setup_vault_password2">Mot de passe 2</string>
     <string name="setup_vault_warning">Si vous perdez ces mots de passe, vos fichiers sont perdus définitivement. Personne ne pourra les récupérer : ni cette appli, ni Google, ni Infomaniak.</string>
-    <string name="setup_vault_save_desc">Sauvegardez les deux mots de passe maintenant, par exemple dans un gestionnaire de mots de passe. Ils ne seront plus affichés ensuite. Les captures d\'écran sont bloquées.</string>
+    <string name="setup_vault_save_desc">Sauvegardez les deux mots de passe maintenant, par exemple dans un gestionnaire de mots de passe. Ils ne seront plus affichés ensuite. Les captures d\'écran sont bloquées, et un mot de passe copié est effacé du presse-papiers après une minute.</string>
     <string name="setup_vault_understood">J\'ai sauvegardé les deux mots de passe et je comprends que leur perte est définitive.</string>
     <string name="setup_vault_confirm_desc">Pour vérifier la sauvegarde, saisissez les %1$d derniers caractères de chaque mot de passe.</string>
     <string name="setup_vault_create">Créer le dossier</string>

@@ -32,7 +32,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.DividerDefaults
@@ -48,7 +47,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -112,6 +110,7 @@ fun InteractiveConfigurationScreen(
     ) { params ->
         question?.let { [error, option] ->
             InteractiveConfigurationContent(
+                state = viewModel.answerState,
                 loading = loading,
                 error = error,
                 option = option,
@@ -200,6 +199,7 @@ private fun tryReveal(text: String, isPassword: Boolean): String {
 @SuppressLint("PrivateResource")
 @Composable
 private fun InteractiveConfigurationContent(
+    state: AnswerState,
     loading: Boolean,
     error: String?,
     option: RcloneRpc.ProviderOption,
@@ -210,11 +210,11 @@ private fun InteractiveConfigurationContent(
 ) {
     val isPreview = LocalInspectionMode.current
 
-    val input = rememberTextFieldState()
+    val input = state.input
 
     // When going back to the previous question, we need to discard state and reload the option,
     // which may have a different value now.
-    var epoch by rememberSaveable { mutableIntStateOf(0) }
+    val epoch = state.epoch
     val currentOrDefault = remember(epoch, option.name) {
         if (option.value.isNotEmpty()) {
             tryReveal(option.value, option.isPassword && !isPreview)
@@ -222,19 +222,17 @@ private fun InteractiveConfigurationContent(
             tryReveal(option.default, option.isPassword && !isPreview)
         }
     }
-    var loadedOnce by rememberSaveable(epoch, option.name) { mutableStateOf(false) }
-    if (!loadedOnce) {
+    val loadKey = epoch to option.name
+    if (state.loadedKey != loadKey) {
         LaunchedEffect(epoch, option.name) {
             input.edit {
                 replace(0, length, currentOrDefault)
             }
-            loadedOnce = true
+            state.loadedKey = loadKey
         }
     }
 
     val answer = parseAnswer(option, input.text.toString())
-
-    var showAuthorizeDialog by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -277,7 +275,7 @@ private fun InteractiveConfigurationContent(
             if (option.isAuthorize) {
                 item("authorize") {
                     Button(
-                        onClick = { showAuthorizeDialog = option.authorizeCmd },
+                        onClick = { state.authorizeCmd = option.authorizeCmd },
                         modifier = Modifier.padding(top = 8.dp),
                         enabled = !loading,
                     ) {
@@ -349,7 +347,7 @@ private fun InteractiveConfigurationContent(
                 hasPrevious = hasPrevious,
                 answer = answer,
                 onPrevQuestion = {
-                    epoch++
+                    state.epoch++
                     onPrevQuestion()
                 },
                 onNextQuestion = onNextQuestion,
@@ -358,15 +356,15 @@ private fun InteractiveConfigurationContent(
         }
     }
 
-    showAuthorizeDialog?.let { cmd ->
+    state.authorizeCmd?.let { cmd ->
         AuthorizeDialog(
             cmd = cmd,
             onReceive = {
                 input.edit { replace(0, length, it) }
-                showAuthorizeDialog = null
+                state.authorizeCmd = null
             },
             onDismiss = {
-                showAuthorizeDialog = null
+                state.authorizeCmd = null
             },
         )
     }
@@ -517,6 +515,7 @@ private fun PreviewQuestionArbitrary() {
             backIsExit = true,
         ) { params ->
             InteractiveConfigurationContent(
+                state = remember { AnswerState() },
                 loading = true,
                 error = null,
                 option = option,
@@ -579,6 +578,7 @@ private fun PreviewQuestionExclusive() {
             backIsExit = true,
         ) { params ->
             InteractiveConfigurationContent(
+                state = remember { AnswerState() },
                 loading = false,
                 error = null,
                 option = option,
@@ -628,6 +628,7 @@ private fun PreviewQuestionPassword() {
             backIsExit = true,
         ) { params ->
             InteractiveConfigurationContent(
+                state = remember { AnswerState() },
                 loading = false,
                 error = "This is an error message from rclone.",
                 option = option,

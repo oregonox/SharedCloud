@@ -5,6 +5,11 @@
 
 package com.chiller3.rsaf.settings
 
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.chiller3.rsaf.rclone.RcloneRpc
@@ -15,7 +20,22 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * State of the answer to the current question.
+ *
+ * MesDrives: This is not saveable because the answer and the authorize command may contain secrets,
+ * which should not be stored in the saved instance state.
+ */
+class AnswerState {
+    val input = TextFieldState()
+    var epoch by mutableIntStateOf(0)
+    var loadedKey by mutableStateOf<Pair<Int, String>?>(null)
+    var authorizeCmd by mutableStateOf<String?>(null)
+}
+
 class InteractiveConfigurationViewModel : ViewModel() {
+    val answerState = AnswerState()
+
     private var loadedOnce = false
 
     private lateinit var ic: RcloneRpc.InteractiveConfiguration
