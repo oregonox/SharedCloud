@@ -59,7 +59,9 @@ fun describeVersion(git: Git): VersionTriple {
             ++count
         }
 
-        Triple(null, count, head.id)
+        // RevCommit.id returns the commit itself, including its ancestors. Gradle would overflow the
+        // stack when serializing it, so keep the hash only.
+        Triple(null, count, head.copy())
     }
 }
 
