@@ -8,6 +8,7 @@ package com.chiller3.rsaf.ui
 import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -39,6 +40,9 @@ fun AppScreen(
     onBack: (() -> Unit)? = null,
     backIsExit: Boolean = false,
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
+    actions: @Composable RowScope.() -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
+    floatingActionButton: @Composable () -> Unit = {},
     content: @Composable (AppScreenParams) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
@@ -75,10 +79,13 @@ fun AppScreen(
                         }
                     }
                 },
+                actions = actions,
                 colors = PreferenceDefaults.appBarColors(),
                 scrollBehavior = scrollBehavior,
             )
         },
+        bottomBar = bottomBar,
+        floatingActionButton = floatingActionButton,
         containerColor = PreferenceDefaults.containerColor,
         contentWindowInsets = contentWindowInsets,
     ) { contentPadding ->

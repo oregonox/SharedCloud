@@ -69,7 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.chiller3.rsaf.BuildConfig
 import com.chiller3.rsaf.R
-import com.chiller3.rsaf.rclone.RcloneProvider
+import com.chiller3.rsaf.files.FilesActivity
 import com.chiller3.rsaf.settings.AuthorizeDialog
 import com.chiller3.rsaf.ui.AppScreen
 import com.chiller3.rsaf.ui.PreferenceDefaults
@@ -642,12 +642,7 @@ private fun DoneStep(step: SetupStep.Done, onAddVault: (String) -> Unit, onExit:
 
     Button(
         onClick = {
-            try {
-                context.startActivity(RcloneProvider.documentsUiIntent(step.remote))
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(context, R.string.alert_documentsui_not_found, Toast.LENGTH_LONG)
-                    .show()
-            }
+            context.startActivity(FilesActivity.createIntent(context, step.remote))
         },
     ) {
         Text(text = stringResource(R.string.setup_done_open))

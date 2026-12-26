@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-FileCopyrightText: 2026 MesDrives contributors
+    SPDX-License-Identifier: GPL-3.0-only
+-->
+<paths>
+    <!-- The shared storage and SD cards. -->
+    <root-path name="storage" path="storage/" />
+    <cache-path name="opened" path="opened/" />
+</paths>

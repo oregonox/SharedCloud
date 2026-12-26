@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import com.chiller3.rsaf.binding.rcbridge.Rcbridge
+import com.chiller3.rsaf.files.FilesViewModel
 import com.chiller3.rsaf.rclone.RcloneProvider
 import kotlin.concurrent.thread
 
@@ -127,6 +128,8 @@ object AppLock {
      */
     private fun deleteLocalCopies() {
         thread(name = "AppLock-cleanup") {
+            FilesViewModel.openedDir(appContext).deleteRecursively()
+
             repeat(CLEANUP_ATTEMPTS) {
                 if (!isLocked || !Rcbridge.rbCacheClearIdle()) {
                     return@thread

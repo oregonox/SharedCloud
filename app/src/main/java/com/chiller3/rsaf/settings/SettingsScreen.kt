@@ -41,6 +41,7 @@ import com.chiller3.rsaf.Preferences
 import com.chiller3.rsaf.R
 import com.chiller3.rsaf.binding.rcbridge.Rcbridge
 import com.chiller3.rsaf.extension.formattedString
+import com.chiller3.rsaf.files.PhoneAccessDialog
 import com.chiller3.rsaf.rclone.RcloneConfig
 import com.chiller3.rsaf.rclone.RcloneProvider
 import com.chiller3.rsaf.rclone.RcloneRpc
@@ -58,6 +59,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
+    onBack: () -> Unit,
     onLockNow: () -> Unit,
     viewModel: SettingsViewModel = viewModel(),
 ) {
@@ -145,7 +147,8 @@ fun SettingsScreen(
     var showErrorDialog by rememberSaveable { mutableStateOf<String?>(null) }
 
     AppScreen(
-        title = { Text(text = stringResource(R.string.app_name)) },
+        title = { Text(text = stringResource(R.string.files_action_settings)) },
+        onBack = onBack,
     ) { params ->
         LaunchedEffect(Unit) {
             viewModel.alerts.collect { alerts ->
@@ -387,6 +390,7 @@ private fun SettingsContent(
     var showVfsWarningDialog by rememberSaveable { mutableStateOf<VfsCacheDeletionReason?>(null) }
     var showRemoteNameDialog by rememberSaveable { mutableStateOf<RemoteNameDialogAction?>(null) }
     var showInactivityTimeoutDialog by rememberSaveable { mutableStateOf(false) }
+    var showPhoneAccessDialog by rememberSaveable { mutableStateOf(false) }
 
     PreferenceColumn(contentPadding = contentPadding) {
         if (missingPermissions.isNotEmpty()) {
@@ -525,6 +529,23 @@ private fun SettingsContent(
                 shapes = BetterSegmentedShapes.bottom(),
                 title = { Text(text = stringResource(R.string.pref_pretend_local_name)) },
                 summary = { Text(text = stringResource(R.string.pref_pretend_local_desc)) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+
+        item(key = "phone_access_header") {
+            PreferenceCategory(
+                title = { Text(text = stringResource(R.string.files_header_phone)) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+
+        item(key = "phone_access") {
+            Preference(
+                onClick = { showPhoneAccessDialog = true },
+                shapes = BetterSegmentedShapes.single(),
+                title = { Text(text = stringResource(R.string.files_access_title)) },
+                summary = { Text(text = stringResource(R.string.files_access_desc)) },
                 modifier = Modifier.animateItem(),
             )
         }
@@ -690,6 +711,10 @@ private fun SettingsContent(
                 showRemoteNameDialog = null
             },
         )
+    }
+
+    if (showPhoneAccessDialog) {
+        PhoneAccessDialog(onChanged = {}, onDismiss = { showPhoneAccessDialog = false })
     }
 
     if (showInactivityTimeoutDialog) {

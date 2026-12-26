@@ -1146,6 +1146,10 @@ func RbDocRemove(doc string, recurse bool, errOut *RbError) bool {
 // This uses server-side copying/moving if it's supported by the remote backend.
 // Otherwise, it falls back to downloading and reuploading the data.
 func RbDocCopyOrMove(sourceDoc string, targetDoc string, copy bool, errOut *RbError) bool {
+	return docCopyOrMove(context.Background(), sourceDoc, targetDoc, copy, errOut)
+}
+
+func docCopyOrMove(ctx context.Context, sourceDoc string, targetDoc string, copy bool, errOut *RbError) bool {
 	// If a document exists and is a file, then fs points to its parent
 	// directory and the filename is the document's filename. Otherwise, the fs
 	// points to the document directly and the filename is empty. This means we
@@ -1168,7 +1172,6 @@ func RbDocCopyOrMove(sourceDoc string, targetDoc string, copy bool, errOut *RbEr
 	}
 
 	var opErr error
-	ctx := context.Background()
 
 	if sourceFile == "" {
 		if targetFile != "" {

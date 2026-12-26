@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.SharedPreferences.OnSharedPreferenceChangeListener
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
+import com.chiller3.rsaf.files.FileSort
 import kotlin.math.max
 
 class Preferences(private val context: Context) {
@@ -21,6 +22,8 @@ class Preferences(private val context: Context) {
         private const val PREF_INACTIVITY_TIMEOUT = "inactivity_timeout"
         private const val PREF_ALLOW_BACKUP = "allow_backup"
         const val PREF_VERBOSE_RCLONE_LOGS = "verbose_rclone_logs"
+        private const val PREF_FILES_SORT = "files_sort"
+        private const val PREF_FILES_SHOW_HIDDEN = "files_show_hidden"
         private const val PREF_NEXT_NOTIFICATION_ID = "next_notification_id"
 
         // This needs to be large enough to account for activity transitions, where the lock state
@@ -77,6 +80,18 @@ class Preferences(private val context: Context) {
     var verboseRcloneLogs: Boolean
         get() = prefs.getBoolean(PREF_VERBOSE_RCLONE_LOGS, false)
         set(enabled) = prefs.edit { putBoolean(PREF_VERBOSE_RCLONE_LOGS, enabled) }
+
+    /** How files are sorted in the file explorer. */
+    var filesSort: FileSort
+        get() = prefs.getString(PREF_FILES_SORT, null)
+            .let { name -> FileSort.entries.find { it.name == name } }
+            ?: FileSort.NAME
+        set(sort) = prefs.edit { putString(PREF_FILES_SORT, sort.name) }
+
+    /** Whether the file explorer shows files that start with a dot. */
+    var filesShowHidden: Boolean
+        get() = prefs.getBoolean(PREF_FILES_SHOW_HIDDEN, false)
+        set(enabled) = prefs.edit { putBoolean(PREF_FILES_SHOW_HIDDEN, enabled) }
 
     /** Get a unique notification ID that increments on every call. */
     val nextNotificationId: Int

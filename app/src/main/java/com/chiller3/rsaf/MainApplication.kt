@@ -9,6 +9,7 @@ import android.app.Application
 import android.app.backup.BackupManager
 import android.content.SharedPreferences
 import android.util.Log
+import com.chiller3.rsaf.files.FilesViewModel
 import java.io.File
 
 class MainApplication : Application(), SharedPreferences.OnSharedPreferenceChangeListener {
@@ -40,6 +41,9 @@ class MainApplication : Application(), SharedPreferences.OnSharedPreferenceChang
 
         // Older versions saved it where it can be read via USB.
         File(getExternalFilesDir(null), Logcat.FILENAME_CRASH).delete()
+
+        // These are only needed while they are open in another app.
+        FilesViewModel.openedDir(this).deleteRecursively()
 
         prefs = Preferences(this)
         prefs.migrate()

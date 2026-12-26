@@ -11,9 +11,20 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"
         android:minSdkVersion="34" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Optional. The user decides in the app whether it can see all files on the device. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        android:minSdkVersion="30"
+        tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- For finishing transfers when the screen is off. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29"
+        tools:ignore="ScopedStorage" />
 
     <application
         android:name=".MainApplication"
@@ -25,6 +36,7 @@
         android:enableOnBackInvokedCallback="true"
         android:memtagMode="sync"
         android:networkSecurityConfig="@xml/network_security_config"
+        android:requestLegacyExternalStorage="true"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.RSAF"
@@ -43,14 +55,24 @@
             </intent-filter>
         </provider>
 
+        <provider
+            android:name=".files.OpenedFileProvider"
+            android:authorities="${applicationId}.opened"
+            android:grantUriPermissions="true"
+            android:exported="false" />
+
         <activity
-            android:name=".settings.SettingsActivity"
+            android:name=".files.FilesActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".settings.SettingsActivity"
+            android:exported="false" />
 
         <activity
             android:name=".settings.EditRemoteActivity"
@@ -62,6 +84,11 @@
 
         <activity
             android:name=".setup.SetupActivity"
+            android:exported="false" />
+
+        <service
+            android:name=".files.TransferService"
+            android:foregroundServiceType="specialUse"
             android:exported="false" />
 
         <service

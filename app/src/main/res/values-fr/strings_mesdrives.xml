@@ -71,7 +71,7 @@
     <string name="setup_vault_error_wrong">Mots de passe incorrects, ou ce dossier n\'est pas un dossier chiffré.</string>
 
     <string name="setup_done_title">%1$s est prêt</string>
-    <string name="setup_done_desc">Vos fichiers sont disponibles dans l\'appli Fichiers et dans les applis qui ouvrent des documents. Quand MesDrives est verrouillée, ils ne sont pas accessibles.</string>
+    <string name="setup_done_desc">Vos fichiers sont disponibles dans MesDrives, et aussi dans l\'appli Fichiers d\'Android et dans les applis qui ouvrent des documents. Quand MesDrives est verrouillée, ils ne sont pas accessibles.</string>
     <string name="setup_done_open">Ouvrir les fichiers</string>
     <string name="setup_done_finish">Terminer</string>
 
@@ -86,4 +86,116 @@
     <string name="error_wrong_2fa">Le code de double authentification est absent ou incorrect.</string>
     <string name="error_bad_client">L\'identifiant client ou son code secret a été refusé. Vérifiez-les, puis réessayez.</string>
     <string name="error_auth_cancelled">La connexion a été annulée.</string>
+
+    <!-- File explorer -->
+    <string name="files_header_phone">Téléphone</string>
+    <string name="files_header_clouds">Mes clouds</string>
+    <string name="files_phone_storage">Tout le téléphone</string>
+    <string name="files_folder_desc">Dossier choisi. Appui long pour le retirer.</string>
+    <string name="files_other_cloud">Autre espace</string>
+    <string name="files_cloud_free">%1$s · %2$s libres</string>
+    <string name="files_empty">Ce dossier est vide.</string>
+    <string name="files_access_title">Accès aux fichiers du téléphone</string>
+    <string name="files_access_desc">Choisissez ce que MesDrives peut voir : tout le téléphone, ou seulement certains dossiers.</string>
+    <string name="files_access_summary_all">MesDrives voit tout le téléphone.</string>
+    <string name="files_access_summary_folders">MesDrives voit seulement les dossiers choisis.</string>
+    <string name="files_access_summary_none">MesDrives ne voit aucun fichier du téléphone.</string>
+    <string name="files_access_all">Autoriser tout le téléphone</string>
+    <string name="files_access_all_revoke">Retirer l\'accès à tout le téléphone</string>
+    <string name="files_access_all_desc">Tout le téléphone : MesDrives voit tous vos fichiers, sauf les données privées des autres applis. Android ouvre une page où vous activez ou désactivez cet accès.</string>
+    <string name="files_access_folder">Choisir un dossier</string>
+    <string name="files_access_folder_desc">Certains dossiers seulement : c\'est plus prudent, mais Android ne permet pas de choisir Téléchargements ni la mémoire entière. Vous pouvez en ajouter plusieurs.</string>
+    <string name="files_remove_folder_title">Retirer « %1$s » ?</string>
+    <string name="files_remove_folder_desc">MesDrives ne verra plus ce dossier. Aucun fichier n\'est supprimé.</string>
+    <string name="files_action_settings">Paramètres</string>
+    <string name="files_action_close">Fermer</string>
+    <string name="files_action_more">Plus d\'actions</string>
+    <string name="files_action_add">Ajouter</string>
+    <string name="files_action_create_dir">Nouveau dossier</string>
+    <string name="files_action_import">Ajouter des fichiers du téléphone</string>
+    <string name="files_action_copy">Copier</string>
+    <string name="files_action_move">Déplacer</string>
+    <string name="files_action_paste">Coller ici</string>
+    <string name="files_action_delete">Supprimer</string>
+    <string name="files_action_remove">Retirer</string>
+    <string name="files_action_rename">Renommer</string>
+    <string name="files_action_download">Télécharger sur le téléphone</string>
+    <string name="files_action_share">Partager</string>
+    <string name="files_action_open_with">Ouvrir avec…</string>
+    <string name="files_action_select">Sélectionner</string>
+    <string name="files_action_select_all">Tout sélectionner</string>
+    <string name="files_action_refresh">Actualiser</string>
+    <string name="files_action_retry">Réessayer</string>
+    <string name="files_sort_name">Trier par nom</string>
+    <string name="files_sort_date">Trier par date</string>
+    <string name="files_sort_size">Trier par taille</string>
+    <string name="files_show_hidden">Afficher les fichiers cachés</string>
+    <string name="files_selected_desc">Sélectionné</string>
+    <string name="files_name">Nom</string>
+    <string name="files_clipboard_choose">Ouvrez le dossier de destination.</string>
+    <string name="files_delete_cloud_desc">Selon le cloud, les fichiers vont dans sa corbeille ou sont supprimés définitivement.</string>
+    <string name="files_delete_phone_desc">Les fichiers sont supprimés définitivement du téléphone.</string>
+    <string name="files_conflict_title">Fichiers déjà présents</string>
+    <string name="files_conflict_keep_both">Garder les deux</string>
+    <string name="files_conflict_skip">Garder ceux déjà présents</string>
+    <string name="files_conflict_replace">Remplacer</string>
+    <string name="files_conflict_replace_confirm">Confirmer : remplacer les fichiers déjà présents</string>
+    <string name="files_transfer_title">Transfert en cours</string>
+    <string name="files_transfer_count">%1$d fichiers sur %2$d</string>
+    <string name="files_transfer_progress">%1$d fichiers sur %2$d · %3$s sur %4$s</string>
+    <string name="files_transfer_copied">Copie terminée.</string>
+    <string name="files_transfer_moved">Déplacement terminé.</string>
+    <string name="files_transfer_cancelled">Transfert annulé. Les fichiers déjà transférés sont conservés.</string>
+    <string name="files_transfer_failed_title">Certains fichiers n\'ont pas été transférés</string>
+    <string name="files_error_no_access">Android ne donne pas accès à ce dossier.</string>
+    <string name="files_error_uploading">Des fichiers modifiés de ce cloud sont encore en cours d\'envoi. Réessayez quand l\'envoi est terminé.</string>
+    <string name="files_error_type_conflict">Un dossier et un fichier ont le même nom.</string>
+    <string name="files_error_same_file">C\'est le même fichier.</string>
+    <string name="files_error_into_itself">Un dossier ne peut pas être copié dans lui-même.</string>
+    <string name="files_error_already_here">Ces fichiers sont déjà dans ce dossier.</string>
+    <string name="files_error_name">Ce nom n\'est pas autorisé.</string>
+    <string name="files_error_exists">Ce nom existe déjà.</string>
+    <string name="files_error_share_folder">Seuls des fichiers peuvent être partagés, pas des dossiers.</string>
+    <string name="files_error_no_app">Aucune appli ne peut ouvrir ce fichier.</string>
+    <string name="files_error_too_large">Ce fichier est trop grand pour être affiché ici.</string>
+    <plurals name="files_selected">
+        <item quantity="one">%1$d sélectionné</item>
+        <item quantity="many">%1$d sélectionnés</item>
+        <item quantity="other">%1$d sélectionnés</item>
+    </plurals>
+    <plurals name="files_clipboard_copy">
+        <item quantity="one">%1$d élément à copier</item>
+        <item quantity="many">%1$d éléments à copier</item>
+        <item quantity="other">%1$d éléments à copier</item>
+    </plurals>
+    <plurals name="files_clipboard_move">
+        <item quantity="one">%1$d élément à déplacer</item>
+        <item quantity="many">%1$d éléments à déplacer</item>
+        <item quantity="other">%1$d éléments à déplacer</item>
+    </plurals>
+    <plurals name="files_delete_title">
+        <item quantity="one">Supprimer %1$d élément ?</item>
+        <item quantity="many">Supprimer %1$d éléments ?</item>
+        <item quantity="other">Supprimer %1$d éléments ?</item>
+    </plurals>
+    <plurals name="files_conflict_desc">
+        <item quantity="one">%1$d élément porte un nom qui existe déjà dans ce dossier. Que faire ?</item>
+        <item quantity="many">%1$d éléments portent un nom qui existe déjà dans ce dossier. Que faire ?</item>
+        <item quantity="other">%1$d éléments portent un nom qui existe déjà dans ce dossier. Que faire ?</item>
+    </plurals>
+    <plurals name="files_transfer_queued">
+        <item quantity="one">Puis %1$d autre transfert</item>
+        <item quantity="many">Puis %1$d autres transferts</item>
+        <item quantity="other">Puis %1$d autres transferts</item>
+    </plurals>
+    <plurals name="files_transfer_skipped">
+        <item quantity="one">%1$d fichier déjà présent, rien n\'a été copié.</item>
+        <item quantity="many">%1$d fichiers déjà présents, rien n\'a été copié.</item>
+        <item quantity="other">%1$d fichiers déjà présents, rien n\'a été copié.</item>
+    </plurals>
+    <plurals name="files_transfer_failed_desc">
+        <item quantity="one">%1$d élément en erreur. Ouvrez MesDrives pour voir le détail.</item>
+        <item quantity="many">%1$d éléments en erreur. Ouvrez MesDrives pour voir le détail.</item>
+        <item quantity="other">%1$d éléments en erreur. Ouvrez MesDrives pour voir le détail.</item>
+    </plurals>
 </resources>

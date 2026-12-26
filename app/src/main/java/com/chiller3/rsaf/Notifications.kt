@@ -8,8 +8,12 @@ package com.chiller3.rsaf
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
+import com.chiller3.rsaf.files.FilesActivity
+import com.chiller3.rsaf.files.TransferProgress
+import com.chiller3.rsaf.files.TransferService
 import com.chiller3.rsaf.rclone.KeepAliveService
 import com.chiller3.rsaf.setup.friendlyMessage
 
@@ -23,8 +27,11 @@ class Notifications(private val context: Context) {
             "background_uploads",
         )
 
+        private const val PROGRESS_MAX = 1000
+
         const val ID_KEEP_ALIVE = -1
         const val ID_AUTHORIZE = -2
+        const val ID_TRANSFER = -3
     }
 
     private val prefs = Preferences(context)
@@ -115,6 +122,64 @@ class Notifications(private val context: Context) {
 
             build()
         }
+
+    fun createTransferNotification(progress: TransferProgress?): Notification =
+        Notification.Builder(context, CHANNEL_ID_KEEP_ALIVE).run {
+            setContentTitle(context.getString(R.string.files_transfer_title))
+            setSmallIcon(R.drawable.ic_notifications)
+            setOngoing(true)
+            setOnlyAlertOnce(true)
+            setContentIntent(filesIntent())
+
+            // There are no file names because this is visible on the lock screen.
+            if (progress != null && progress.totalFiles > 0) {
+                setContentText(context.getString(
+                    R.string.files_transfer_count, progress.files, progress.totalFiles))
+                setProgress(PROGRESS_MAX, progress.permille, false)
+            } else {
+                setProgress(0, 0, true)
+            }
+
+            addAction(Notification.Action.Builder(
+                null,
+                context.getString(android.R.string.cancel),
+                PendingIntent.getService(
+                    context,
+                    0,
+                    TransferService.cancelIntent(context),
+                    PendingIntent.FLAG_IMMUTABLE,
+                ),
+            ).build())
+
+            // Inhibit 10-second delay when showing persistent notification
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            }
+
+            build()
+        }
+
+    private fun filesIntent() = PendingIntent.getActivity(
+        context,
+        0,
+        FilesActivity.createIntent(context),
+        PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    fun notifyTransferFailed(count: Int) {
+        val notification = Notification.Builder(context, CHANNEL_ID_FAILURE).run {
+            setContentTitle(context.getString(R.string.files_transfer_failed_title))
+            setContentText(context.resources.getQuantityString(
+                R.plurals.files_transfer_failed_desc, count, count))
+            setSmallIcon(R.drawable.ic_notifications)
+            setContentIntent(filesIntent())
+            setAutoCancel(true)
+
+            build()
+        }
+
+        notificationManager.notify(prefs.nextNotificationId, notification)
+    }
 
     fun notifyBackgroundUploadFailed(documentId: String, errorMsg: String) {
         val notificationId = prefs.nextNotificationId

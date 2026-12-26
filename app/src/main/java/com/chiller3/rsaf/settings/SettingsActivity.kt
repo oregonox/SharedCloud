@@ -23,6 +23,7 @@ class SettingsActivity : BaseActivity() {
     override fun ActivityContent() {
         AppTheme {
             SettingsScreen(
+                onBack = ::finish,
                 onLockNow = {
                     AppLock.onLock()
                     finishAndRemoveTask()
