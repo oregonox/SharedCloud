@@ -382,10 +382,10 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        checkConflicts(clipboard, target)
+        runAction { pasteOrAsk(clipboard, target) }
     }
 
-    private fun checkConflicts(clipboard: Clipboard, target: FileItem) = runAction {
+    private suspend fun pasteOrAsk(clipboard: Clipboard, target: FileItem) {
         val store = FileStore.of(getApplication(), target.uri)
         val names = store.list(target).mapTo(hashSetOf()) { it.name.lowercase() }
         val existing = clipboard.items.count { item ->
@@ -470,13 +470,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
 
         runAction {
             val store = DocumentStore(resolver)
-            val clipboard = Clipboard(uris.map(store::openable), null, false)
-
-            withContext(Dispatchers.Main) {
-                // The current action is this one.
-                _busy.value = false
-                checkConflicts(clipboard, target)
-            }
+            pasteOrAsk(Clipboard(uris.map(store::openable), null, false), target)
         }
     }
 

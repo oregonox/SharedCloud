@@ -2,7 +2,7 @@
 
 <img src="app/images/icon.svg" alt="icône de l'appli" width="72" />
 
-Appli Android personnelle, en français, qui donne accès à Google Drive, kDrive et Filen depuis l'appli Fichiers du téléphone, avec des dossiers chiffrés sur Google Drive et kDrive.
+Appli Android personnelle, en français, qui affiche et gère les fichiers du téléphone, de Google Drive, de kDrive et de Filen, avec des dossiers chiffrés sur Google Drive et kDrive.
 
 **Basé sur [RSAF](https://github.com/chenxiaolong/RSAF)** d'Andrew Gunnerson (version 4.24), qui utilise [rclone](https://rclone.org/). Ce projet n'est affilié ni à RSAF, ni à rclone, ni à Google, Infomaniak ou Filen.
 

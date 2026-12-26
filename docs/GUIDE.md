@@ -3,6 +3,7 @@
 - [Clé de signature](#signature) : à faire une seule fois, avant le premier APK
 - [Installer l'appli](#installer)
 - [Identifiant client Google](#google) : facultatif mais recommandé
+- [Voir et gérer vos fichiers](#fichiers)
 - [Premiers essais](#essais)
 - [Lire le dossier chiffré sur un PC](#pc)
 
@@ -101,6 +102,30 @@ Sans identifiant personnel, l'appli utilise celui de rclone. Il est partagé ent
 
 À la connexion, Google affiche « Google n'a pas validé cette application ». C'est normal, car c'est la vôtre : choisissez **Paramètres avancés**, puis continuez.
 
+<a name="fichiers"></a>
+
+## Voir et gérer vos fichiers
+
+L'appli s'ouvre sur vos fichiers : le téléphone, puis vos clouds et vos dossiers chiffrés. La roue dentée ouvre les **Paramètres** : connexions, sécurité et options.
+
+### Choisir ce que l'appli voit du téléphone
+
+Au départ, elle ne voit rien. Touchez **Accès aux fichiers du téléphone**, puis choisissez :
+
+- **Autoriser tout le téléphone** : Android ouvre une page où vous activez l'accès. L'appli voit alors tous vos fichiers, sauf les données privées des autres applis.
+- **Choisir un dossier** : l'appli ne voit que ce dossier. Vous pouvez en ajouter plusieurs. Android refuse Téléchargements et la mémoire entière.
+
+Vous pouvez changer d'avis au même endroit. Un appui long sur un dossier choisi le retire de la liste, sans rien supprimer.
+
+### Les gestes
+
+- **Ouvrir** : touchez un fichier. Les photos et les textes s'affichent dans l'appli, les autres fichiers dans l'appli adaptée.
+- **Sélectionner** : appui long sur un fichier, puis touchez les autres.
+- **Copier ou déplacer** : sélectionnez, touchez **Copier** ou **Déplacer**, ouvrez le dossier de destination, puis **Coller ici**. Cela marche aussi d'un cloud à l'autre.
+- **Ajouter** : le bouton **+** crée un dossier ou envoie des fichiers du téléphone.
+
+Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifiée. Un transfert commencé continue quand l'appli est fermée ou verrouillée.
+
 <a name="essais"></a>
 
 ## Premiers essais
@@ -108,11 +133,13 @@ Sans identifiant personnel, l'appli utilise celui de rclone. Il est partagé ent
 Utilisez d'abord des fichiers sans importance.
 
 - [ ] L'appli demande la biométrie ou le code à l'ouverture.
-- [ ] Google Drive : connexion, puis ouverture d'un fichier depuis l'appli Fichiers.
+- [ ] Accès au téléphone : essayer un dossier choisi, puis tout le téléphone.
+- [ ] Google Drive : connexion, puis ouverture d'une photo et d'un document Google.
 - [ ] kDrive : connexion ; le bon kDrive est trouvé, ou l'adresse collée est acceptée.
 - [ ] Filen : connexion avec le code de double authentification.
 - [ ] Pour chacun : copier un petit fichier, le retrouver sur le site web, puis le supprimer.
 - [ ] Dossier chiffré : le créer, y copier un fichier, et vérifier sur le site web que son nom est illisible.
+- [ ] Copier un fichier du téléphone vers le dossier chiffré, puis de là vers un autre cloud.
 - [ ] « Verrouiller maintenant » : les fichiers ne sont plus accessibles dans l'appli Fichiers.
 - [ ] Mode avion : le message d'erreur est clair.
 
