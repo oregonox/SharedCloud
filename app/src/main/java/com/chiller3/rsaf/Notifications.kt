@@ -135,6 +135,8 @@ class Notifications(private val context: Context) {
                 style = Notification.BigTextStyle().bigText(text)
             }
             setSmallIcon(R.drawable.ic_notifications)
+            // The file path must not be shown on the lock screen.
+            setVisibility(Notification.VISIBILITY_SECRET)
 
             build()
         }

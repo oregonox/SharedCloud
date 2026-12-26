@@ -8,7 +8,6 @@
 package rcbridge
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,21 +15,22 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	filenSdk "github.com/FilenCloudDienste/filen-sdk-go/filen"
+	filenClient "github.com/FilenCloudDienste/filen-sdk-go/filen/client"
+	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/config"
+	"github.com/rclone/rclone/fs/config/configmap"
 	"github.com/rclone/rclone/fs/fshttp"
 	"golang.org/x/oauth2"
 )
 
 const (
-	pasteStart = "Paste the following into your remote machine --->"
-	pasteEnd   = "<---End paste"
-
 	// The Filen API expects this placeholder when 2FA is disabled.
 	filenNo2FA = "XXXXXX"
 
@@ -44,84 +44,120 @@ type RbStringResult struct {
 	Value string
 }
 
-func extractPaste(output string) (string, error) {
-	_, rest, ok := strings.Cut(output, pasteStart)
-	if !ok {
-		return "", errors.New("authorization did not return a token")
+// authorize does what `rclone authorize` does, except that the token is returned
+// instead of being printed. Android sends everything that is printed to logcat.
+//
+// This is config.Authorize() without the parts that are only useful for the CLI.
+// None of these parts are allowed to write to stdout.
+func authorize(ctx context.Context, args []string) (string, error) {
+	if len(args) < 1 || len(args) > 3 {
+		return "", fmt.Errorf("invalid number of arguments: %d", len(args))
 	}
-	code, _, ok := strings.Cut(rest, pasteEnd)
-	if !ok {
-		return "", errors.New("authorization returned a truncated token")
-	}
-	return strings.TrimSpace(code), nil
-}
 
-// captureStdout runs block and returns what it printed to stdout. The output
-// never reaches the original stdout, which is logcat on Android.
-func captureStdout(block func() error) (string, error) {
-	stdoutHijackLock.Lock()
-	defer stdoutHijackLock.Unlock()
+	ctx, ci := fs.AddConfig(ctx)
+	ci.AutoConfirm = true
+	ctx = fs.ConfigOAuthOnly(ctx)
 
-	reader, writer, err := os.Pipe()
+	ri, err := fs.Find(args[0])
 	if err != nil {
 		return "", err
 	}
-	defer reader.Close()
-
-	var buf bytes.Buffer
-	done := make(chan error, 1)
-	go func() {
-		_, err := io.Copy(&buf, reader)
-		done <- err
-	}()
-
-	blockErr := func() error {
-		origStdout := os.Stdout
-		os.Stdout = writer
-		defer func() {
-			os.Stdout = origStdout
-			writer.Close()
-		}()
-		return block()
-	}()
-
-	if err := <-done; blockErr == nil && err != nil {
-		return "", err
+	if ri.Config == nil {
+		return "", fmt.Errorf("can't authorize fs %q", args[0])
 	}
-	return buf.String(), blockErr
+
+	inM := configmap.Simple{
+		config.ConfigAuthorize:     "true",
+		config.ConfigAuthNoBrowser: "true",
+	}
+	switch len(args) {
+	case 2:
+		if err := inM.Decode(args[1]); err != nil {
+			// The original error may contain parts of the blob.
+			return "", errors.New("invalid authorize argument")
+		}
+	case 3:
+		inM[config.ConfigClientID] = args[1]
+		inM[config.ConfigClientSecret] = args[2]
+	}
+
+	// Name used for the temporary remote. Nothing is written to the config.
+	const name = "**temp-fs**"
+
+	m := fs.ConfigMap(ri.Prefix, ri.Options, name, inM)
+	outM := configmap.Simple{}
+	m.ClearSetters()
+	m.AddSetter(outM)
+	m.AddGetter(outM, configmap.PriorityNormal)
+
+	in := fs.ConfigIn{}
+	for {
+		out, err := fs.BackendConfig(ctx, name, m, ri, configmap.Simple{}, in)
+		if err != nil {
+			return "", err
+		}
+		if out == nil {
+			break
+		}
+		if out.Error != "" {
+			return "", errors.New(out.Error)
+		}
+
+		in.State = out.State
+		in.Result = out.Result
+		if out.Option != nil {
+			// Same as what AutoConfirm does. There is nobody to ask.
+			value, isBool := out.Option.Default.(bool)
+			if !isBool {
+				return "", fmt.Errorf("unexpected question: %s", out.Option.Name)
+			}
+			in.Result = strconv.FormatBool(value)
+		}
+		if out.State == "" {
+			break
+		}
+	}
+
+	token := outM[config.ConfigToken]
+	if token == "" {
+		return "", errors.New("authorization did not return a token")
+	}
+	if len(args) == 2 {
+		// If received a config blob, then return one.
+		return outM.Encode()
+	}
+	return token, nil
 }
 
-// RbAuthorizeCapture does what `rclone authorize` does and directly returns the
-// token. Unlike with the CLI command, the token is never printed, so it can't
-// end up in logcat. This blocks until the user completes the authorization or
-// until config/oauthstop is called.
+// RbAuthorizeCapture obtains an OAuth token. This blocks until the user
+// completes the authorization or until config/oauthstop is called.
 func RbAuthorizeCapture(argsNullSep string, errOut *RbError) *RbStringResult {
-	args := strings.Split(argsNullSep, "\x00")
-
-	output, err := captureStdout(func() error {
-		return config.Authorize(context.Background(), args, true, "")
-	})
-	if err == nil {
-		output, err = extractPaste(output)
-	}
+	token, err := authorize(context.Background(), strings.Split(argsNullSep, "\x00"))
 	if err != nil {
 		assignError(errOut, err, syscall.EIO)
 		return nil
 	}
 
-	return &RbStringResult{Value: output}
+	return &RbStringResult{Value: token}
 }
 
-// sanitizeFilenError drops the parts of the SDK's error messages that may
-// include request or response bodies.
+// The last word of the SDK's "response error: <message> <code>".
+var filenErrorCode = regexp.MustCompile(`(?s)response error: .*?([a-z0-9_]{1,64})$`)
+
+// sanitizeFilenError only keeps what is known to be harmless. The SDK's error
+// messages may include request or response bodies.
 func sanitizeFilenError(err error) error {
-	msg := err.Error()
-	for _, marker := range []string{"Cannot unmarshal", "No data in response"} {
-		if idx := strings.Index(msg, marker); idx >= 0 {
-			return errors.New(msg[:idx] + "unexpected response from server")
+	var reqErr *filenClient.RequestError
+	if errors.As(err, &reqErr) {
+		// Only network errors, which do not include any body.
+		var netErr *url.Error
+		if errors.As(reqErr.UnderlyingError, &netErr) {
+			return fmt.Errorf("filen: cannot send request: %w", netErr)
 		}
+	} else if match := filenErrorCode.FindStringSubmatch(err.Error()); match != nil {
+		return fmt.Errorf("filen: response error: %s", match[1])
 	}
-	return errors.New(msg)
+	return errors.New("filen: unexpected response from server")
 }
 
 // RbFilenLogin logs into Filen and returns the account's API key. The 2FA code

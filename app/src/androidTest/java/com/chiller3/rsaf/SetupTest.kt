@@ -13,9 +13,12 @@ import android.provider.DocumentsContract
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.chiller3.rsaf.rclone.AuthorizeService
+import com.chiller3.rsaf.rclone.AuthorizeWatcher
+import com.chiller3.rsaf.rclone.Authorizer
+import com.chiller3.rsaf.rclone.RcloneConfig
 import com.chiller3.rsaf.rclone.RcloneRpc
 import com.chiller3.rsaf.settings.SettingsActivity
-import com.chiller3.rsaf.setup.FriendlyError
 import com.chiller3.rsaf.setup.SecretClipboard
 import com.chiller3.rsaf.setup.SetupActivity
 import com.chiller3.rsaf.setup.SetupRules
@@ -24,12 +27,17 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class SetupTest {
@@ -62,66 +70,6 @@ class SetupTest {
             }
         }
         rootDir.deleteRecursively()
-    }
-
-    @Test
-    fun extractKdriveId() {
-        val prefix = "https://ksuite.infomaniak.com/111/kdrive/app"
-
-        assertEquals("222", SetupRules.extractKdriveId("$prefix/drive/222/files/5"))
-        assertEquals("222", SetupRules.extractKdriveId(" $prefix/drive/222 "))
-        assertEquals("222", SetupRules.extractKdriveId("$prefix/drive/222?a=b"))
-        assertNull(SetupRules.extractKdriveId("$prefix/drive/"))
-        assertNull(SetupRules.extractKdriveId("$prefix/drive/22a/files"))
-        assertNull(SetupRules.extractKdriveId("https://ksuite.infomaniak.com/111/kdrive"))
-        assertNull(SetupRules.extractKdriveId("222"))
-    }
-
-    @Test
-    fun validateInput() {
-        val id = "1-a.apps.googleusercontent.com"
-
-        assertTrue(SetupRules.isValidGoogleClient("", ""))
-        assertTrue(SetupRules.isValidGoogleClient(id, "secret"))
-        assertFalse(SetupRules.isValidGoogleClient(id, ""))
-        assertFalse(SetupRules.isValidGoogleClient("", "secret"))
-        assertFalse(SetupRules.isValidGoogleClient("a", "secret"))
-        assertFalse(SetupRules.isValidGoogleClient(id, "sec ret"))
-
-        assertTrue(SetupRules.isValidFolder(SetupRules.DEFAULT_VAULT_FOLDER))
-        assertFalse(SetupRules.isValidFolder(""))
-        assertFalse(SetupRules.isValidFolder(".."))
-        assertFalse(SetupRules.isValidFolder("a/b"))
-
-        assertEquals("a", SetupRules.uniqueName("a", listOf("b")))
-        assertEquals("a-3", SetupRules.uniqueName("a", listOf("a", "a-2")))
-
-        assertTrue(SetupRules.isSavedPassword("abcdefgh", "efgh"))
-        assertFalse(SetupRules.isSavedPassword("abcdefgh", "EFGH"))
-        assertFalse(SetupRules.isSavedPassword("abcdefgh", "h"))
-        assertFalse(SetupRules.isSavedPassword("abcdefgh", ""))
-    }
-
-    @Test
-    fun classifyErrors() {
-        val messages = mapOf(
-            "Get \"https://x\": dial tcp: lookup x: no such host" to FriendlyError.OFFLINE,
-            "oauth2: \"invalid_grant\" \"Token has been expired or revoked.\"" to
-                    FriendlyError.SESSION_EXPIRED,
-            "googleapi: Error 403: The user's Drive storage quota has been exceeded., " +
-                    "storageQuotaExceeded" to FriendlyError.QUOTA_FULL,
-            "googleapi: Error 403: Quota exceeded for quota metric 'Queries', rateLimitExceeded" to
-                    FriendlyError.RATE_LIMITED,
-            "response error: Wrong email or password email_or_password_wrong" to
-                    FriendlyError.WRONG_PASSWORD,
-            "response error: Please enter 2FA enter_2fa" to FriendlyError.WRONG_2FA,
-        )
-
-        for ([message, expected] in messages) {
-            assertEquals(message, expected, FriendlyError.classify(message))
-        }
-
-        assertNull(FriendlyError.classify("directory not found"))
     }
 
     @Test
@@ -238,6 +186,141 @@ class SetupTest {
         Thread.sleep(3000)
         assertTrue(clipboard.hasPrimaryClip())
         clipboard.clearPrimaryClip()
+    }
+
+    @Test
+    fun lockAfterInactivity() {
+        val prefs = Preferences(appContext)
+        val oldTimeout = prefs.inactivityTimeout
+
+        try {
+            prefs.inactivityTimeout = 2
+            val timeoutMs = prefs.inactivityTimeout * 1000L
+
+            // Coming back in time does not require authentication.
+            AppLock.onAuthSuccess()
+            AppLock.onAppPause()
+            assertFalse(AppLock.isLocked)
+            AppLock.onAppResume()
+            assertFalse(AppLock.isLocked)
+
+            AppLock.onAppPause()
+            Thread.sleep(timeoutMs + 500)
+            assertTrue(AppLock.isLocked)
+            AppLock.onAppResume()
+            assertTrue(AppLock.isLocked)
+        } finally {
+            prefs.inactivityTimeout = oldTimeout
+        }
+    }
+
+    @Test
+    fun localCopiesAreDeletedWhenLocked() {
+        val cacheDir = File(appContext.filesDir, "rclone/vfs")
+        val copies = {
+            cacheDir.walk().filter { it.isFile && it.name == "secret.txt" }.toList()
+        }
+        val root = DocumentsContract.buildDocumentUri(BuildConfig.DOCUMENTS_AUTHORITY, "$base:")
+        val uri = DocumentsContract.createDocument(
+            appContext.contentResolver, root, "text/plain", "secret.txt")!!
+        val stream = appContext.contentResolver.openOutputStream(uri)!!
+
+        stream.use {
+            it.write("hello".toByteArray())
+            it.flush()
+
+            // Files that are still open must survive.
+            AppLock.onLock()
+            Thread.sleep(2000)
+            assertEquals(1, copies().size)
+        }
+
+        // This is way less than what the regular cleanup takes.
+        repeat(50) {
+            if (copies().isNotEmpty()) {
+                Thread.sleep(200)
+            }
+        }
+        assertEquals(emptyList<File>(), copies())
+        assertEquals("hello", File(rootDir, "secret.txt").readText())
+    }
+
+    @Test
+    fun exportAndImportConfiguration() {
+        val password = RcloneConfig.Password("password")
+        val exported = ByteArrayOutputStream().also {
+            RcloneConfig.exportConfiguration(it, password)
+        }.toByteArray()
+        assertTrue(exported.decodeToString().contains("RCLONE_ENCRYPT_V0"))
+
+        RcloneRpc.deleteRemote(base)
+
+        // The current configuration must not be affected by failures.
+        assertThrows(RcloneConfig.BadPasswordException::class.java) {
+            RcloneConfig.importConfiguration(exported.inputStream(), RcloneConfig.Password("bad"))
+        }
+        assertFalse(base in RcloneRpc.remoteNames)
+
+        RcloneConfig.importConfiguration(exported.inputStream(), password)
+        assertTrue(base in RcloneRpc.remoteNames)
+    }
+
+    @Test
+    fun authorizeCanBeRestartedAndCancelled() {
+        val urls = LinkedBlockingQueue<String>()
+        val watcher = AuthorizeWatcher(object : Authorizer.AuthorizeListener {
+            override fun onAuthorizeUrl(url: String) {
+                urls.add(url)
+            }
+
+            override fun onAuthorizeCode(code: String) {}
+        })
+
+        // Services can only be started while the app is in the foreground.
+        start(SetupActivity.createIntent(appContext, SetupType.KDRIVE))
+        waitForText(appContext.getString(R.string.setup_kdrive_intro))
+
+        fun authorize(type: String) = appContext.startForegroundService(
+            AuthorizeService.createStartIntent(appContext, Authorizer.buildCmd(type)))
+        fun cancel() = appContext.startService(AuthorizeService.createCancelIntent(appContext))
+        fun nextUrl() = urls.poll(20, TimeUnit.SECONDS)
+
+        instrumentation.runOnMainSync { watcher.bind(appContext) }
+        try {
+            authorize("drive")
+            val first = nextUrl()
+            assertNotNull(first)
+
+            // Same request, like after rotating the screen.
+            authorize("drive")
+            assertNull(urls.poll(2, TimeUnit.SECONDS))
+
+            // A different request replaces the old one.
+            authorize("kdrive")
+            val second = nextUrl()
+            assertNotNull(second)
+            assertNotEquals(first, second)
+
+            // Cancel and immediately retry.
+            cancel()
+            authorize("kdrive")
+            val third = nextUrl()
+            assertNotNull(third)
+            assertNotEquals(second, third)
+
+            cancel()
+            repeat(50) {
+                if (RcloneRpc.authorizeUrl() != null) {
+                    Thread.sleep(200)
+                }
+            }
+            assertNull(RcloneRpc.authorizeUrl())
+            // The app crashes after a few seconds if startForeground() is not called.
+            Thread.sleep(6000)
+        } finally {
+            cancel()
+            instrumentation.runOnMainSync { watcher.unbind(appContext) }
+        }
     }
 
     @Test

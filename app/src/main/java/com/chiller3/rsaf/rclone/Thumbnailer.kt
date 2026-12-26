@@ -162,8 +162,8 @@ object Thumbnailer {
             ExifInterface.ORIENTATION_ROTATE_270 -> Triple(270, 1, 1)
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> Triple(0, -1, 1)
             ExifInterface.ORIENTATION_FLIP_VERTICAL -> Triple(0, 1, -1)
-            ExifInterface.ORIENTATION_TRANSPOSE -> Triple(90, -1, 0)
-            ExifInterface.ORIENTATION_TRANSVERSE -> Triple(270, -1, 0)
+            ExifInterface.ORIENTATION_TRANSPOSE -> Triple(90, -1, 1)
+            ExifInterface.ORIENTATION_TRANSVERSE -> Triple(270, -1, 1)
             else -> throw IllegalStateException("Invalid orientation tag value: $orientation")
         }
 

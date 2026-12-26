@@ -55,9 +55,16 @@ object Authorizer {
      * visits the URL and completes the authorization, the token will be reported via
      * [AuthorizeListener.onAuthorizeCode].
      *
+     * [isCancelled] is regularly checked. There is no way to miss a cancellation, even if it happens
+     * while the server is still starting.
+     *
      * @throws IOException if the authorization failed or was cancelled
      */
-    fun authorizeBlocking(cmd: String, listener: AuthorizeListener) {
+    fun authorizeBlocking(
+        cmd: String,
+        listener: AuthorizeListener,
+        isCancelled: () -> Boolean = { false },
+    ) {
         synchronized(this) {
             val args = parseCmd(cmd)
             var code: String? = null
@@ -77,12 +84,17 @@ object Authorizer {
                 Log.d(TAG, "Stopped authorize server")
             }.apply { start() }
 
+            var urlReported = false
+
             try {
                 while (server.isAlive) {
-                    val url = RcloneRpc.authorizeUrl()
-                    if (url != null) {
-                        listener.onAuthorizeUrl(url)
-                        break
+                    if (isCancelled()) {
+                        cancel()
+                    } else if (!urlReported) {
+                        RcloneRpc.authorizeUrl()?.let {
+                            urlReported = true
+                            listener.onAuthorizeUrl(it)
+                        }
                     }
 
                     server.join(POLL_INTERVAL_MS)
@@ -103,7 +115,7 @@ object Authorizer {
      *
      * This function is idempotent and does not throw exceptions.
      */
-    fun cancel() {
+    private fun cancel() {
         try {
             RcloneRpc.authorizeCancel()
         } catch (e: Exception) {

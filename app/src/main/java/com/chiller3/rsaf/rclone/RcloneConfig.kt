@@ -124,17 +124,18 @@ object RcloneConfig {
         val error = RbError()
 
         if (!Rcbridge.rbConfigLoad(deleteCacheDir, error)) {
-            if (error.code.toInt() == OsConstants.EIO) {
-                // rclone does not have a distinct error type for this, so we're stuck with doing
-                // string matching
-                if (error.msg.contains(ERROR_BAD_PASSWORD)) {
-                    throw BadPasswordException(error.msg)
-                }
-            }
-
-            throw error.toException("rbConfigLoad")
+            throw error.toConfigException("rbConfigLoad")
         }
     }
+
+    private fun RbError.toConfigException(function: String): Exception =
+        // rclone does not have a distinct error type for this, so we're stuck with doing string
+        // matching
+        if (code.toInt() == OsConstants.EIO && msg.contains(ERROR_BAD_PASSWORD)) {
+            BadPasswordException(msg)
+        } else {
+            toException(function)
+        }
 
     private fun saveLocked() {
         val error = RbError()
@@ -153,19 +154,21 @@ object RcloneConfig {
             }
 
             synchronized(globalStateLock) {
-                try {
-                    setConfigLocked(tempConfig.toString(), password)
-                    loadLocked(true)
-                } catch (e: Exception) {
-                    // Restore prior configuration if import fails
-                    setDefaultConfigLocked()
-                    loadLocked(false)
-                    throw e
+                val error = RbError()
+
+                // MesDrives: This is done in one step so that nothing else can access the wrong
+                // config file in the meantime. The current config is untouched if this fails.
+                if (!Rcbridge.rbConfigImport(
+                    tempConfig.toString(),
+                    password.value,
+                    appConfigFile.toString(),
+                    hardwareWrappedPassword.value,
+                    error,
+                )) {
+                    throw error.toConfigException("rbConfigImport")
                 }
 
-                // Otherwise, commit new config
-                setDefaultConfigLocked()
-                saveLocked()
+                notifyConfigChanged()
             }
         }
     }
@@ -182,11 +185,16 @@ object RcloneConfig {
     fun exportConfiguration(output: OutputStream, password: Password) {
         withTempFile(applicationContext, "export.conf") { tempConfig ->
             synchronized(globalStateLock) {
-                try {
-                    setConfigLocked(tempConfig.toString(), password)
-                    saveLocked()
-                } finally {
-                    setDefaultConfigLocked()
+                val error = RbError()
+
+                if (!Rcbridge.rbConfigExport(
+                    tempConfig.toString(),
+                    password.value,
+                    appConfigFile.toString(),
+                    hardwareWrappedPassword.value,
+                    error,
+                )) {
+                    throw error.toConfigException("rbConfigExport")
                 }
             }
 

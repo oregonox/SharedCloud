@@ -165,6 +165,20 @@ class RcloneProvider : DocumentsProvider(), SharedPreferences.OnSharedPreference
          *
          * This should be called whenever the remotes or [Preferences.pretendLocal] change.
          */
+        // Whether queryRoots() left out the usage because the app was locked.
+        @Volatile
+        private var usageSkipped = false
+
+        /** Let the file manager query what was not available while the app was locked. */
+        fun onUnlocked(context: Context) {
+            if (usageSkipped) {
+                usageSkipped = false
+
+                val rootsUri = DocumentsContract.buildRootsUri(BuildConfig.DOCUMENTS_AUTHORITY)
+                context.contentResolver.notifyChange(rootsUri, null)
+            }
+        }
+
         fun notifyRootsChanged(context: Context) {
             Log.d(TAG, "Notifying system of new SAF roots")
             val rootsUri = DocumentsContract.buildRootsUri(BuildConfig.DOCUMENTS_AUTHORITY)
@@ -603,9 +617,14 @@ class RcloneProvider : DocumentsProvider(), SharedPreferences.OnSharedPreference
                     continue
                 }
 
-                val usage = if (config.reportUsageOrDefault
+                val wantUsage = config.reportUsageOrDefault
                         && (DocumentsContract.Root.COLUMN_CAPACITY_BYTES in projection
-                                || DocumentsContract.Root.COLUMN_AVAILABLE_BYTES in projection)) {
+                                || DocumentsContract.Root.COLUMN_AVAILABLE_BYTES in projection)
+                val usage = if (wantUsage && config.softBlockedOrDefault && AppLock.isLocked) {
+                    debugLog("Not querying filesystem usage while locked: $remote")
+                    usageSkipped = true
+                    null
+                } else if (wantUsage) {
                     debugLog("Querying filesystem usage: $remote")
                     try {
                         RcloneRpc.getUsage("$remote:")

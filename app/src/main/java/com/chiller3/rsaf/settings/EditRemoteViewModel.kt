@@ -125,8 +125,9 @@ class EditRemoteViewModel : ViewModel() {
         try {
             val type = withContext(Dispatchers.IO) {
                 yield()
-                _remoteConfigs.update { RcloneRpc.remoteConfigs }
-                RcloneRpc.remoteConfigsRaw[remote]?.get("type")
+                val raw = RcloneRpc.remoteConfigsRaw
+                _remoteConfigs.update { raw.mapValues { RcloneRpc.RemoteConfig(it.value) } }
+                raw[remote]?.get("type")
             }
 
             val config = remoteConfigs.value[remote]
@@ -164,8 +165,15 @@ class EditRemoteViewModel : ViewModel() {
         }
     }
 
-    val isVfsCacheDirty: Boolean
-        get() = VfsCache.hasOngoingUploads(currentRemote())
+    suspend fun isVfsCacheDirty(): Boolean = withContext(Dispatchers.IO) {
+        VfsCache.hasOngoingUploads(currentRemote())
+    }
+
+    /** Try again to load what could not be loaded, for example, because the session expired. */
+    fun reconnected() {
+        // Refreshes after running.
+        launchOperation {}
+    }
 
     private fun setCustomOpt(
         config: RcloneRpc.RemoteConfig,
@@ -185,7 +193,8 @@ class EditRemoteViewModel : ViewModel() {
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to set $remote config $config", e)
                 // We only set one option at a time.
-                val opt = config.toMap().keys.first()
+                // The map is empty when all VFS options are reset.
+                val opt = config.toMap().keys.firstOrNull() ?: "vfs"
                 _alerts.update {
                     it + EditRemoteAlert.SetConfigFailed(remote, opt, e.toSingleLineString())
                 }

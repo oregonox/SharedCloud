@@ -5,6 +5,7 @@
 
 package com.chiller3.rsaf.settings
 
+import android.util.Log
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -12,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.chiller3.rsaf.extension.toSingleLineString
 import com.chiller3.rsaf.rclone.RcloneRpc
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +36,10 @@ class AnswerState {
 }
 
 class InteractiveConfigurationViewModel : ViewModel() {
+    companion object {
+        private val TAG = InteractiveConfigurationViewModel::class.java.simpleName
+    }
+
     val answerState = AnswerState()
 
     private var loadedOnce = false
@@ -52,15 +58,29 @@ class InteractiveConfigurationViewModel : ViewModel() {
     private val _run = MutableStateFlow(true)
     val run = _run.asStateFlow()
 
+    // Set when an RPC call fails, as opposed to rclone not accepting an answer.
+    private val _failure = MutableStateFlow<String?>(null)
+    val failure = _failure.asStateFlow()
+
+    /** Must be called on the main thread. */
     private fun runInBackground(block: () -> Unit) {
+        // Answering the same question twice would mess up the state.
+        if (_loading.value) {
+            return
+        }
+        _loading.update { true }
+        _failure.update { null }
+
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                try {
-                    _loading.update { true }
+            try {
+                withContext(Dispatchers.IO) {
                     block()
-                } finally {
-                    _loading.update { false }
                 }
+            } catch (e: Exception) {
+                Log.w(TAG, "Interactive configuration failed", e)
+                _failure.update { e.toSingleLineString() }
+            } finally {
+                _loading.update { false }
             }
         }
     }

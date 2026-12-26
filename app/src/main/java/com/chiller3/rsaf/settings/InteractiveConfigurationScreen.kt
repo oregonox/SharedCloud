@@ -54,6 +54,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -68,6 +69,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.chiller3.rsaf.R
 import com.chiller3.rsaf.rclone.RcloneConfig
 import com.chiller3.rsaf.rclone.RcloneRpc
+import com.chiller3.rsaf.setup.friendlyMessage
 import com.chiller3.rsaf.ui.AppScreen
 import com.chiller3.rsaf.ui.PreferenceCategory
 import com.chiller3.rsaf.ui.PreferenceColumn
@@ -95,6 +97,9 @@ fun InteractiveConfigurationScreen(
     val loading by viewModel.loading.collectAsStateWithLifecycle()
     val question by viewModel.question.collectAsStateWithLifecycle()
     val hasPrevious by viewModel.hasPrevious.collectAsStateWithLifecycle()
+    val failure by viewModel.failure.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val failureMessage = failure?.let { friendlyMessage(context, it) }
 
     val title = if (new) {
         stringResource(R.string.ic_title_add_remote, remote)
@@ -108,11 +113,20 @@ fun InteractiveConfigurationScreen(
         backIsExit = true,
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
     ) { params ->
+        if (question == null && failureMessage != null) {
+            Text(
+                text = failureMessage,
+                modifier = Modifier
+                    .padding(params.contentPadding)
+                    .padding(PreferenceDefaults.HorizontalPadding),
+            )
+        }
+
         question?.let { [error, option] ->
             InteractiveConfigurationContent(
                 state = viewModel.answerState,
                 loading = loading,
-                error = error,
+                error = failureMessage ?: error,
                 option = option,
                 hasPrevious = hasPrevious,
                 onPrevQuestion = {

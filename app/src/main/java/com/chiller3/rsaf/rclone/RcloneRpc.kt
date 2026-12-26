@@ -452,7 +452,21 @@ object RcloneRpc {
             }
         }
 
-        fun submit(answer: String?) {
+        /** Stay at the current question if [block] fails. */
+        private fun restoreOnFailure(block: () -> Unit) {
+            val oldQuestions = questions.toMutableList()
+            val oldSkipped = skipped
+
+            try {
+                block()
+            } catch (e: Exception) {
+                questions = oldQuestions
+                skipped = oldSkipped
+                throw e
+            }
+        }
+
+        fun submit(answer: String?) = restoreOnFailure {
             submitRaw(answer)
 
             while (true) {
@@ -474,12 +488,14 @@ object RcloneRpc {
                 throw IllegalStateException("No previous state")
             }
 
-            submitRaw(goBackRaw())
+            restoreOnFailure {
+                submitRaw(goBackRaw())
 
-            while (questions.lastOrNull()?.option?.name in SKIP_QUESTIONS) {
-                val previousAnswer = goBackRaw()
-                skipped -= 1
-                submitRaw(previousAnswer)
+                while (questions.lastOrNull()?.option?.name in SKIP_QUESTIONS) {
+                    val previousAnswer = goBackRaw()
+                    skipped -= 1
+                    submitRaw(previousAnswer)
+                }
             }
         }
     }

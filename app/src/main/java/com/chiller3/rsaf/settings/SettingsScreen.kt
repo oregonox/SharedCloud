@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -53,6 +54,7 @@ import com.chiller3.rsaf.ui.PreferenceColumn
 import com.chiller3.rsaf.ui.SwitchPreference
 import com.chiller3.rsaf.ui.betterSegmentedShapes
 import com.chiller3.rsaf.ui.theme.AppTheme
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -85,7 +87,11 @@ fun SettingsScreen(
     val requestInteractiveConfiguration = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) {
-        val remote = it.data?.getStringExtra(InteractiveConfigurationActivity.EXTRA_REMOTE)!!
+        val remote = it.data?.getStringExtra(InteractiveConfigurationActivity.EXTRA_REMOTE)
+        if (remote == null) {
+            viewModel.remoteEdited()
+            return@rememberLauncherForActivityResult
+        }
         val cancelled = it.resultCode != Activity.RESULT_OK
 
         viewModel.interactiveConfigurationCompleted(remote, cancelled)
@@ -290,9 +296,7 @@ fun SettingsScreen(
             onAddInternalCacheRemote = {
                 viewModel.addInternalCacheRemote()
             },
-            isVfsCacheDirty = {
-                viewModel.isAnyVfsCacheDirty
-            },
+            isVfsCacheDirty = viewModel::isAnyVfsCacheDirty,
             contentPadding = params.contentPadding,
         )
     }
@@ -350,7 +354,7 @@ private fun SettingsContent(
     onUpstreamRepoOpen: () -> Unit,
     onSaveLogs: () -> Unit,
     onAddInternalCacheRemote: () -> Unit,
-    isVfsCacheDirty: () -> Boolean,
+    isVfsCacheDirty: suspend () -> Boolean,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     data class MissingPermission(
@@ -379,6 +383,7 @@ private fun SettingsContent(
         }
     }
 
+    val scope = rememberCoroutineScope()
     var showVfsWarningDialog by rememberSaveable { mutableStateOf<VfsCacheDeletionReason?>(null) }
     var showRemoteNameDialog by rememberSaveable { mutableStateOf<RemoteNameDialogAction?>(null) }
     var showInactivityTimeoutDialog by rememberSaveable { mutableStateOf(false) }
@@ -468,10 +473,12 @@ private fun SettingsContent(
         item(key = "import_configuration") {
             Preference(
                 onClick = {
-                    if (isVfsCacheDirty()) {
-                        showVfsWarningDialog = VfsCacheDeletionReason.Import
-                    } else {
-                        onConfigurationImport()
+                    scope.launch {
+                        if (isVfsCacheDirty()) {
+                            showVfsWarningDialog = VfsCacheDeletionReason.Import
+                        } else {
+                            onConfigurationImport()
+                        }
                     }
                 },
                 enabled = importExportState == null,

@@ -60,7 +60,6 @@ var (
 	vfsInstances     = make(map[string]*vfs.VFS)
 	vfsOptValidKeys  = make(map[string]bool)
 	vfsOptStringKeys = make(map[string]bool)
-	stdoutHijackLock goSync.Mutex
 )
 
 func init() {
@@ -100,7 +99,7 @@ func init() {
 
 // Load as many certificates from the PEM data as possible and return the last
 // error, if any.
-func parsePemCerts(data []byte) (certs []*x509.Certificate, err error) {
+func parsePemCerts(data []byte) (certs []*x509.Certificate, lastErr error) {
 	for len(data) > 0 {
 		var block *pem.Block
 		block, data = pem.Decode(data)
@@ -114,13 +113,14 @@ func parsePemCerts(data []byte) (certs []*x509.Certificate, err error) {
 		certBytes := block.Bytes
 		cert, err := x509.ParseCertificate(certBytes)
 		if err != nil {
+			lastErr = err
 			continue
 		}
 
 		certs = append(certs, cert)
 	}
 
-	return certs, err
+	return certs, lastErr
 }
 
 // Generate a trust store pool that we can pass to rclone via the per-request
@@ -213,8 +213,8 @@ func generateTrustStorePool() *x509.CertPool {
 			certs, err = parsePemCerts(data)
 		}
 		if err != nil {
+			// Some of the certificates may still have been loaded.
 			fs.Logf(nil, "Failed to load certs: %v: %v", path, err)
-			continue
 		}
 
 		for _, cert := range certs {
@@ -230,6 +230,7 @@ func generateTrustStorePool() *x509.CertPool {
 // Initialize global aspects of the library.
 func RbInit() {
 	librclone.Initialize()
+	installConfigStorage()
 
 	ci := fs.GetConfig(context.Background())
 
@@ -262,10 +263,12 @@ func RbReloadCerts() {
 		fs.Logf(nil, "Skipped golang's initial CA trust store load")
 	})
 
-	systemRootsMu.RLock()
-	defer systemRootsMu.RUnlock()
+	pool := generateTrustStorePool()
 
-	systemRoots = generateTrustStorePool()
+	systemRootsMu.Lock()
+	defer systemRootsMu.Unlock()
+
+	systemRoots = pool
 }
 
 // Clean up library resources.
@@ -489,23 +492,15 @@ func RbConfigClearPassword() {
 	config.ClearConfigPassword()
 }
 
-func RbConfigLoad(deleteCacheDir bool, errOut *RbError) bool {
-	// We explicitly call this instead of config.LoadedData() so that errors can
-	// be reported
-	err := config.Data().Load()
-	if err != nil {
-		assignError(errOut, err, syscall.EIO)
-		return false
-	}
-
+// Migrate legacy RSAF-specific options.
+func migrateConfig(data config.Storage) error {
 	// Migrate the legacy VFS caching option to the new custom VFS options map.
-	for _, section := range config.Data().GetSectionList() {
-		value, found := config.Data().GetValue(section, rsafLegacyVfsCaching)
+	for _, section := range data.GetSectionList() {
+		value, found := data.GetValue(section, rsafLegacyVfsCaching)
 		if found {
 			isCaching, err := strconv.ParseBool(value)
 			if err != nil {
-				assignError(errOut, err, syscall.EINVAL)
-				return false
+				return err
 			}
 
 			var vfsCacheMode vfscommon.CacheMode
@@ -515,9 +510,26 @@ func RbConfigLoad(deleteCacheDir bool, errOut *RbError) bool {
 				vfsCacheMode = vfscommon.CacheModeOff
 			}
 
-			config.Data().SetValue(section, rsafVfsPrefix+"vfs_cache_mode", vfsCacheMode.String())
-			config.Data().DeleteKey(section, rsafLegacyVfsCaching)
+			data.SetValue(section, rsafVfsPrefix+"vfs_cache_mode", vfsCacheMode.String())
+			data.DeleteKey(section, rsafLegacyVfsCaching)
 		}
+	}
+
+	return nil
+}
+
+func RbConfigLoad(deleteCacheDir bool, errOut *RbError) bool {
+	// We explicitly call this instead of config.LoadedData() so that errors can
+	// be reported
+	err := config.Data().Load()
+	if err != nil {
+		assignError(errOut, err, syscall.EIO)
+		return false
+	}
+
+	if err := migrateConfig(config.Data()); err != nil {
+		assignError(errOut, err, syscall.EINVAL)
+		return false
 	}
 
 	RbCacheClearAll(deleteCacheDir)
@@ -721,6 +733,11 @@ func RbVfsGetOpts(overrides *RbVfsOptList, errOut *RbError) *RbVfsOptList {
 	}
 
 	items, err := configstruct.Items(&opts)
+	if err != nil {
+		assignError(errOut, err, syscall.EINVAL)
+		return nil
+	}
+
 	result := []RbVfsOpt{}
 
 	for _, item := range items {
@@ -874,6 +891,9 @@ func RbPathJoin(parentDoc string, leafName string) string {
 
 // Initialize the VFS for the specified document.
 func RbDocVfsInit(doc string, errOut *RbError) bool {
+	vfsUseLock.RLock()
+	defer vfsUseLock.RUnlock()
+
 	_, _, err := getVfsForDoc(doc)
 	if err != nil {
 		assignError(errOut, err, syscall.EINVAL)
@@ -967,6 +987,9 @@ func newDirEntry(fi os.FileInfo, doc string, docIsParent bool) RbDirEntry {
 // List the contents of a directory. The entries are sorted lexicographically by
 // name.
 func RbDocListDir(doc string, errOut *RbError) *RbDirEntryList {
+	vfsUseLock.RLock()
+	defer vfsUseLock.RUnlock()
+
 	v, path, err := getVfsForDoc(doc)
 	if err != nil {
 		assignError(errOut, err, syscall.EINVAL)
@@ -991,6 +1014,9 @@ func RbDocListDir(doc string, errOut *RbError) *RbDirEntryList {
 
 // Stat a single document without following symlinks.
 func RbDocStat(doc string, errOut *RbError) *RbDirEntry {
+	vfsUseLock.RLock()
+	defer vfsUseLock.RUnlock()
+
 	v, path, err := getVfsForDoc(doc)
 	if err != nil {
 		assignError(errOut, err, syscall.EINVAL)
@@ -1009,6 +1035,9 @@ func RbDocStat(doc string, errOut *RbError) *RbDirEntry {
 
 // Create a directory with the specified permissions.
 func RbDocMkdir(doc string, perms int, errOut *RbError) bool {
+	vfsUseLock.RLock()
+	defer vfsUseLock.RUnlock()
+
 	v, path, err := getVfsForDoc(doc)
 	if err != nil {
 		assignError(errOut, err, syscall.EINVAL)
@@ -1045,6 +1074,9 @@ func RbDocMkdir(doc string, perms int, errOut *RbError) bool {
 // heavy use of custom (string) errors. Aside from EEXIST, errors cannot be
 // relied on for making decisions (eg. for TOCTOU avoidance).
 func RbDocRename(sourceDoc string, targetDoc string, errOut *RbError) bool {
+	vfsUseLock.RLock()
+	defer vfsUseLock.RUnlock()
+
 	sourceVfs, sourcePath, err := getVfsForDoc(sourceDoc)
 	if err != nil {
 		assignError(errOut, err, syscall.EINVAL)
@@ -1072,6 +1104,9 @@ func RbDocRename(sourceDoc string, targetDoc string, errOut *RbError) bool {
 
 // Delete a document (optionally recursively).
 func RbDocRemove(doc string, recurse bool, errOut *RbError) bool {
+	vfsUseLock.RLock()
+	defer vfsUseLock.RUnlock()
+
 	v, path, err := getVfsForDoc(doc)
 	if err != nil {
 		assignError(errOut, err, syscall.EINVAL)
@@ -1182,12 +1217,16 @@ func RbDocCopyOrMove(sourceDoc string, targetDoc string, copy bool, errOut *RbEr
 
 type RbFile struct {
 	file            vfs.Handle
+	vfs             *vfs.VFS
 	nonCachingWrite bool
 	flushed         bool
 }
 
 // Open a file in the VFS at the given path. This works like POSIX open().
 func RbDocOpen(doc string, flags int, mode int, errOut *RbError) *RbFile {
+	vfsUseLock.RLock()
+	defer vfsUseLock.RUnlock()
+
 	v, path, err := getVfsForDoc(doc)
 	if err != nil {
 		assignError(errOut, err, syscall.EINVAL)
@@ -1231,8 +1270,11 @@ func RbDocOpen(doc string, flags int, mode int, errOut *RbError) *RbFile {
 		return nil
 	}
 
+	trackOpenFile(v, 1)
+
 	return &RbFile{
 		file:            handle,
+		vfs:             v,
 		nonCachingWrite: nonCachingWrite,
 		flushed:         false,
 	}
@@ -1243,6 +1285,8 @@ func RbDocOpen(doc string, flags int, mode int, errOut *RbError) *RbFile {
 // Even if an error is returned, the file handle should be considered closed.
 func (rbfile *RbFile) Close(errOut *RbError) bool {
 	err := rbfile.file.Close()
+	trackOpenFile(rbfile.vfs, -1)
+
 	// WriteFileHandle's Flush() method calls the internal close() method, which
 	// can only be done once.
 	if err != nil && !(err == vfs.ECLOSED && rbfile.nonCachingWrite && rbfile.flushed) {

@@ -57,6 +57,14 @@ object Logcat {
                 tempFile.inputStream().use { inStream ->
                     inStream.copyTo(outStream)
                 }
+
+                val crashFile = File(applicationContext.filesDir, FILENAME_CRASH)
+                if (crashFile.exists()) {
+                    outStream.write("\n--------- $FILENAME_CRASH\n".toByteArray())
+                    crashFile.inputStream().use { inStream ->
+                        inStream.copyTo(outStream)
+                    }
+                }
             }
         }
     }

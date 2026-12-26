@@ -94,8 +94,11 @@ jobs:
 
           # Android refuses to install updates that were signed with another key.
           mkdir "${RUNNER_TEMP}/previous"
-          if gh release view --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
-              gh release download --repo "${GITHUB_REPOSITORY}" \
+          # Releases without an APK are skipped. If the list can't be fetched, then this fails.
+          previous=$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+              --jq '[.[] | select(any(.assets[]; .name | endswith(".apk")))][0].tag_name // empty')
+          if [[ -n "${previous}" ]]; then
+              gh release download "${previous}" --repo "${GITHUB_REPOSITORY}" \
                   --pattern '*.apk' --dir "${RUNNER_TEMP}/previous"
               for old in "${RUNNER_TEMP}"/previous/*.apk; do
                   if [[ "$(digest "${old}")" != "${current}" ]]; then

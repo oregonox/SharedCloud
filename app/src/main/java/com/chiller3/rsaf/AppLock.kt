@@ -9,6 +9,9 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import com.chiller3.rsaf.binding.rcbridge.Rcbridge
+import com.chiller3.rsaf.rclone.RcloneProvider
+import kotlin.concurrent.thread
 
 object AppLock {
     private sealed interface State {
@@ -33,9 +36,14 @@ object AppLock {
 
     private val TAG = AppLock::class.java.simpleName
 
+    private const val CLEANUP_ATTEMPTS = 60
+    private const val CLEANUP_INTERVAL_MS = 1000L
+
     private lateinit var appContext: Context
     @SuppressLint("StaticFieldLeak")
     private lateinit var prefs: Preferences
+    // This is written by the UI thread and read by RcloneProvider's binder threads.
+    @Volatile
     private var state: State = State.Locked
         set(s) {
             Log.d(TAG, "State changed: $s")
@@ -78,12 +86,35 @@ object AppLock {
     fun onAuthSuccess() {
         Log.d(TAG, "Authentication succeeded")
         state = State.Active
+
+        RcloneProvider.onUnlocked(appContext)
     }
 
     fun onLock() {
         if (prefs.requireAuth) {
             Log.d(TAG, "User requested immediate locking")
             state = State.Locked
+
+            deleteLocalCopies()
+        }
+    }
+
+    /**
+     * Delete the decrypted local copies of recently used files. Files that are still open or being
+     * uploaded are deleted once they are no longer needed.
+     */
+    private fun deleteLocalCopies() {
+        thread(name = "AppLock-cleanup") {
+            repeat(CLEANUP_ATTEMPTS) {
+                if (!isLocked || !Rcbridge.rbCacheClearIdle()) {
+                    return@thread
+                }
+
+                Thread.sleep(CLEANUP_INTERVAL_MS)
+            }
+
+            // The regular cleanup will take care of it.
+            Log.d(TAG, "Some files are still in use")
         }
     }
 }

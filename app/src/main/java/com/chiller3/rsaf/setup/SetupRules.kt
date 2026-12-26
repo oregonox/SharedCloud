@@ -23,14 +23,22 @@ object SetupRules {
     fun extractKdriveId(url: String): String? =
         KDRIVE_URL.find(url.trim())?.groupValues?.get(1)
 
+    /** The ID alone, which is optional. */
+    fun isValidGoogleClientId(clientId: String): Boolean =
+        clientId.isEmpty()
+                || (clientId.endsWith(GOOGLE_CLIENT_ID_SUFFIX) && clientId.none(::isUnsafe))
+
+    // These would break the authorize command.
+    private fun isUnsafe(c: Char) = c.isWhitespace() || c == '"'
+
     /** Both are empty for the shared client or both are set for a personal client. */
     fun isValidGoogleClient(clientId: String, clientSecret: String): Boolean =
         if (clientId.isEmpty()) {
             clientSecret.isEmpty()
         } else {
-            clientId.endsWith(GOOGLE_CLIENT_ID_SUFFIX)
+            isValidGoogleClientId(clientId)
                     && clientSecret.isNotEmpty()
-                    && "$clientId$clientSecret".none { it.isWhitespace() || it == '"' }
+                    && clientSecret.none(::isUnsafe)
         }
 
     fun isValidFolder(folder: String): Boolean =

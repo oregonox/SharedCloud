@@ -52,8 +52,14 @@ class KeepAliveService : Service() {
             if (startedWithScanOnce) {
                 Log.d(TAG, "Already started with scan enabled once")
             } else {
-                startedWithScanOnce = true
-                context.startForegroundService(createIntent(context, 0, 0, true))
+                try {
+                    context.startForegroundService(createIntent(context, 0, 0, true))
+                    startedWithScanOnce = true
+                } catch (e: IllegalStateException) {
+                    // Android can refuse this when the app is not in the foreground. The uploads
+                    // will be resumed when the user opens the app.
+                    Log.w(TAG, "Not allowed to start service", e)
+                }
             }
         }
     }

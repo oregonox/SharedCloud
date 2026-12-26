@@ -265,6 +265,7 @@ fun RadioPreference(
             .widthIn(max = PreferenceDefaults.MaxWidth)
             .selectable(
                 selected = selected,
+                enabled = enabled,
                 onClick = onClick,
                 role = Role.RadioButton,
             )

@@ -56,6 +56,8 @@
     <string name="setup_vault_new">Créer un nouveau dossier chiffré</string>
     <string name="setup_vault_existing">J\'ai déjà un dossier chiffré</string>
     <string name="setup_vault_existing_desc">Saisissez les deux mots de passe sauvegardés à la création de ce dossier.</string>
+    <string name="setup_vault_existing_empty">Ce dossier est vide : l\'appli ne peut pas vérifier les mots de passe. Relisez-les avec soin. Avec une erreur, vos prochains fichiers seraient chiffrés avec un autre mot de passe que celui que vous avez sauvegardé.</string>
+    <string name="setup_copied">Copié</string>
     <string name="setup_vault_password">Mot de passe 1</string>
     <string name="setup_vault_password2">Mot de passe 2</string>
     <string name="setup_vault_warning">Si vous perdez ces mots de passe, vos fichiers sont perdus définitivement. Personne ne pourra les récupérer : ni cette appli, ni Google, ni Infomaniak.</string>
@@ -63,7 +65,7 @@
     <string name="setup_vault_understood">J\'ai sauvegardé les deux mots de passe et je comprends que leur perte est définitive.</string>
     <string name="setup_vault_confirm_desc">Pour vérifier la sauvegarde, saisissez les %1$d derniers caractères de chaque mot de passe.</string>
     <string name="setup_vault_create">Créer le dossier</string>
-    <string name="setup_vault_error_not_found">Aucun dossier chiffré ne porte ce nom, ou il est vide.</string>
+    <string name="setup_vault_error_not_found">Aucun dossier chiffré ne porte ce nom.</string>
     <string name="setup_vault_error_not_empty">Ce dossier contient déjà des fichiers. Choisissez un autre nom, ou « J\'ai déjà un dossier chiffré ».</string>
     <string name="setup_vault_error_confirm">Les caractères ne correspondent pas. Vérifiez les mots de passe sauvegardés.</string>
     <string name="setup_vault_error_wrong">Mots de passe incorrects, ou ce dossier n\'est pas un dossier chiffré.</string>

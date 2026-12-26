@@ -7,6 +7,7 @@ package com.chiller3.rsaf.setup
 
 import android.app.Application
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.chiller3.rsaf.R
@@ -15,6 +16,7 @@ import com.chiller3.rsaf.binding.rcbridge.RbError
 import com.chiller3.rsaf.binding.rcbridge.Rcbridge
 import com.chiller3.rsaf.extension.toException
 import com.chiller3.rsaf.rclone.Authorizer
+import com.chiller3.rsaf.rclone.RcloneConfig
 import com.chiller3.rsaf.rclone.RcloneProvider
 import com.chiller3.rsaf.rclone.RcloneRpc
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +59,8 @@ sealed interface SetupStep {
 
     data class VaultFolder(val remotes: List<String>) : SetupStep
 
-    data object VaultExistingPasswords : SetupStep
+    /** The passwords can't be verified if [isEmpty] is set. */
+    data class VaultExistingPasswords(val isEmpty: Boolean) : SetupStep
 
     data class VaultNewPasswords(val passwords: VaultPasswords) : SetupStep
 
@@ -65,6 +68,9 @@ sealed interface SetupStep {
 
     data class Done(val remote: String, val canAddVault: Boolean) : SetupStep
 }
+
+/** A failure that has its own message. */
+private class SetupException(@param:StringRes val messageRes: Int) : Exception()
 
 /** Secrets are only held in memory. They must never be put in a saved instance state or logged. */
 class SetupViewModel(application: Application) : AndroidViewModel(application) {
@@ -78,8 +84,12 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
     private lateinit var type: SetupType
     private var reconnectRemote: String? = null
 
+    // These are accessed by both the main thread and the background operation.
+    @Volatile
     private var pendingOptions = emptyMap<String, String>()
+    @Volatile
     private var vaultRemote = ""
+    @Volatile
     private var vaultFolder = ""
 
     private val _step = MutableStateFlow<SetupStep?>(null)
@@ -126,6 +136,8 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) {
                     block()
                 }
+            } catch (e: SetupException) {
+                showError(e.messageRes)
             } catch (e: Exception) {
                 // None of the exceptions contain secrets.
                 Log.w(TAG, "Setup operation failed", e)
@@ -167,8 +179,7 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
         val reconnect = reconnectRemote
 
         if (reconnect != null) {
-            RcloneRpc.updateRemote(reconnect, options)
-            RcloneRpc.listNames("$reconnect:")
+            reconnectVerified(reconnect, options)
             finishSetup(reconnect)
             return
         }
@@ -179,6 +190,35 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
             RcloneRpc.listNames("$remote:")
         }
         finishSetup(remote)
+    }
+
+    /** Try the new credentials with a copy, so that the old ones are kept if they don't work. */
+    private fun reconnectVerified(remote: String, options: Map<String, String>) {
+        val copy = SetupRules.uniqueName("$remote-test", RcloneRpc.remoteNames.asList())
+
+        try {
+            RcloneConfig.copyRemote(remote, copy)
+            RcloneRpc.updateRemote(copy, options)
+            RcloneRpc.listNames("$copy:")
+
+            // The token may have been refreshed since, so don't just use the options again.
+            RcloneConfig.copyRemote(copy, remote)
+            // Vaults may keep a reference to the old credentials.
+            Rcbridge.rbCacheClearAll(false)
+        } finally {
+            deleteIfExists(copy)
+        }
+    }
+
+    /** For cleaning up. This does not throw to not hide the original error. */
+    private fun deleteIfExists(remote: String) {
+        try {
+            if (remote in RcloneRpc.remoteNames) {
+                RcloneRpc.deleteRemote(remote)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to delete $remote", e)
+        }
     }
 
     /** Create a remote and delete it again if [verify] fails. */
@@ -195,9 +235,7 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
             RcloneRpc.createRemote(remote, rcloneType, options)
             verify()
         } catch (e: Exception) {
-            if (remote in RcloneRpc.remoteNames) {
-                RcloneRpc.deleteRemote(remote)
-            }
+            deleteIfExists(remote)
             throw e
         }
     }
@@ -271,9 +309,13 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
             when (drives.size) {
                 0 -> _step.update { SetupStep.KdriveUrl }
                 1 -> {
-                    // If this fails, then allow the user to choose another drive.
-                    _step.update { SetupStep.KdriveUrl }
-                    connect(pendingOptions + ("drive_id" to drives[0].id))
+                    try {
+                        connect(pendingOptions + ("drive_id" to drives[0].id))
+                    } catch (e: Exception) {
+                        // Allow the user to choose another drive.
+                        _step.update { SetupStep.KdriveUrl }
+                        throw e
+                    }
                 }
                 else -> _step.update { SetupStep.KdriveChoice(drives) }
             }
@@ -333,17 +375,16 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
             vaultRemote = remote
             vaultFolder = folder
 
-            val isEmpty = listVaultFolder().isNullOrEmpty()
+            val names = listVaultFolder()
 
             if (existing) {
-                if (isEmpty) {
-                    showError(R.string.setup_vault_error_not_found)
-                } else {
-                    _step.update { SetupStep.VaultExistingPasswords }
+                if (names == null) {
+                    throw SetupException(R.string.setup_vault_error_not_found)
                 }
-            } else if (!isEmpty) {
+                _step.update { SetupStep.VaultExistingPasswords(names.isEmpty()) }
+            } else if (!names.isNullOrEmpty()) {
                 // Never mix files that were encrypted with different passwords.
-                showError(R.string.setup_vault_error_not_empty)
+                throw SetupException(R.string.setup_vault_error_not_empty)
             } else {
                 val passwords = VaultPasswords(generatePassword(), generatePassword())
                 _step.update { SetupStep.VaultNewPasswords(passwords) }
@@ -396,22 +437,17 @@ class SetupViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun openVault(passwords: VaultPasswords) {
+    fun openVault(passwords: VaultPasswords, isEmpty: Boolean) {
         runInBackground {
             val remote = vaultName()
-            var isWrong = false
 
             createVerified(remote, type.rcloneType, vaultOptions(passwords)) {
-                // rclone skips names that it can't decrypt and the folder is known to not be empty.
-                isWrong = RcloneRpc.listNames("$remote:").isEmpty()
+                // rclone skips names that it can't decrypt.
+                if (RcloneRpc.listNames("$remote:").isEmpty() && !isEmpty) {
+                    throw SetupException(R.string.setup_vault_error_wrong)
+                }
             }
-
-            if (isWrong) {
-                RcloneRpc.deleteRemote(remote)
-                showError(R.string.setup_vault_error_wrong)
-            } else {
-                finishSetup(remote)
-            }
+            finishSetup(remote)
         }
     }
 }

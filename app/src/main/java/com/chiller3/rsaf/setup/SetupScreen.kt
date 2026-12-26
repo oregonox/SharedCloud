@@ -9,6 +9,7 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -131,8 +132,8 @@ fun SetupScreen(
                         SetupStep.KdriveUrl -> KdriveUrlStep(viewModel, !loading)
                         SetupStep.Filen -> FilenStep(viewModel, !loading)
                         is SetupStep.VaultFolder -> VaultFolderStep(viewModel, !loading, s.remotes)
-                        SetupStep.VaultExistingPasswords ->
-                            VaultExistingPasswordsStep(viewModel, !loading)
+                        is SetupStep.VaultExistingPasswords ->
+                            VaultExistingPasswordsStep(viewModel, !loading, s.isEmpty)
                         is SetupStep.VaultNewPasswords ->
                             VaultNewPasswordsStep(viewModel, s.passwords)
                         is SetupStep.VaultConfirm ->
@@ -280,7 +281,9 @@ private fun GoogleDriveStep(viewModel: SetupViewModel, enabled: Boolean) {
             label = stringResource(R.string.setup_google_client_id),
             enabled = enabled,
             helper = stringResource(R.string.setup_google_client_id_helper),
-            isError = !valid,
+            // The secret is usually entered after the ID, so it may still be missing.
+            isError = !SetupRules.isValidGoogleClientId(clientId.trimmed)
+                    || (clientId.trimmed.isEmpty() && clientSecret.trimmed.isNotEmpty()),
         )
         PasswordField(
             state = clientSecret,
@@ -487,11 +490,21 @@ private fun VaultFolderStep(viewModel: SetupViewModel, enabled: Boolean, remotes
 }
 
 @Composable
-private fun VaultExistingPasswordsStep(viewModel: SetupViewModel, enabled: Boolean) {
+private fun VaultExistingPasswordsStep(
+    viewModel: SetupViewModel,
+    enabled: Boolean,
+    isEmpty: Boolean,
+) {
     val password = rememberSecretState()
     val password2 = rememberSecretState()
 
     Text(text = stringResource(R.string.setup_vault_existing_desc))
+    if (isEmpty) {
+        Text(
+            text = stringResource(R.string.setup_vault_existing_empty),
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
 
     PasswordField(
         state = password,
@@ -505,7 +518,9 @@ private fun VaultExistingPasswordsStep(viewModel: SetupViewModel, enabled: Boole
     )
 
     Button(
-        onClick = { viewModel.openVault(VaultPasswords(password.string, password2.string)) },
+        onClick = {
+            viewModel.openVault(VaultPasswords(password.string, password2.string), isEmpty)
+        },
         enabled = enabled && password.text.isNotEmpty(),
     ) {
         Text(text = stringResource(R.string.setup_connect))
@@ -523,7 +538,16 @@ private fun PasswordDisplay(label: String, password: String) {
             fontFamily = FontFamily.Monospace,
             style = MaterialTheme.typography.titleMedium,
         )
-        TextButton(onClick = { SecretClipboard.copy(context, password) }) {
+        TextButton(
+            onClick = {
+                SecretClipboard.copy(context, password)
+
+                // Newer versions of Android already show something.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    Toast.makeText(context, R.string.setup_copied, Toast.LENGTH_SHORT).show()
+                }
+            },
+        ) {
             Text(text = stringResource(android.R.string.copy))
         }
     }

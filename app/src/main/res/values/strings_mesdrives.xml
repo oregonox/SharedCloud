@@ -56,6 +56,8 @@
     <string name="setup_vault_new">Create a new encrypted folder</string>
     <string name="setup_vault_existing">I already have an encrypted folder</string>
     <string name="setup_vault_existing_desc">Enter the two passwords that you saved when this folder was created.</string>
+    <string name="setup_vault_existing_empty">This folder is empty, so the app can\'t verify the passwords. Please check them carefully. If there is a mistake, your next files will be encrypted with a different password than the one you saved.</string>
+    <string name="setup_copied">Copied</string>
     <string name="setup_vault_password">Password 1</string>
     <string name="setup_vault_password2">Password 2</string>
     <string name="setup_vault_warning">If you lose these passwords, your files are lost forever. Nobody can recover them: not this app, not Google, not Infomaniak.</string>
@@ -63,7 +65,7 @@
     <string name="setup_vault_understood">I have saved both passwords and understand that losing them is permanent.</string>
     <string name="setup_vault_confirm_desc">To check that they were saved, enter the last %1$d characters of each password.</string>
     <string name="setup_vault_create">Create the folder</string>
-    <string name="setup_vault_error_not_found">There is no encrypted folder with this name, or it is empty.</string>
+    <string name="setup_vault_error_not_found">There is no encrypted folder with this name.</string>
     <string name="setup_vault_error_not_empty">This folder already contains files. Choose another name, or choose “I already have an encrypted folder”.</string>
     <string name="setup_vault_error_confirm">The characters do not match. Check the passwords that you saved.</string>
     <string name="setup_vault_error_wrong">Wrong passwords, or this folder is not an encrypted folder.</string>

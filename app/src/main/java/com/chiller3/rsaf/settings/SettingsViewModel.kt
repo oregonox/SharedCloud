@@ -103,8 +103,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         refreshRemotes()
     }
 
-    val isAnyVfsCacheDirty: Boolean
-        get() = VfsCache.hasOngoingUploads(null)
+    suspend fun isAnyVfsCacheDirty(): Boolean = withContext(Dispatchers.IO) {
+        VfsCache.hasOngoingUploads(null)
+    }
 
     fun startImportExport(mode: ImportExportMode, uri: Uri) {
         if (importExportState.value != null) {

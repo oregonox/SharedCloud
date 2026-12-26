@@ -167,6 +167,8 @@ android {
     }
     androidResources {
         generateLocaleConfig = true
+        // The other upstream translations know nothing about MesDrives.
+        localeFilters += listOf("en", "fr")
     }
     signingConfigs {
         create("release") {
@@ -268,6 +270,8 @@ dependencies {
     implementation(libs.spotbugs)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
+    // Same version as the one that androidTest already uses.
+    testImplementation(libs.junit4)
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.espresso.core)
 }

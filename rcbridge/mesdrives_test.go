@@ -4,64 +4,53 @@
 package rcbridge
 
 import (
+	"bytes"
 	"context"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
+	goSync "sync"
 	"testing"
 	"time"
 
+	filenClient "github.com/FilenCloudDienste/filen-sdk-go/filen/client"
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/config"
+	"github.com/rclone/rclone/fs/config/configmap"
+	"github.com/rclone/rclone/lib/oauthutil"
 	"github.com/rclone/rclone/librclone/librclone"
 )
 
 const testToken = `{"access_token":"secret-token","token_type":"Bearer"}`
 
-func TestCaptureStdout(t *testing.T) {
-	orig := os.Stdout
-
-	out, err := captureStdout(func() error {
-		// Larger than the pipe buffer.
-		fmt.Print(strings.Repeat("a", 1<<20))
-		return nil
-	})
-	if err != nil || len(out) != 1<<20 {
-		t.Fatalf("got %d bytes, err %v", len(out), err)
-	}
-
-	expected := errors.New("failed")
-	if _, err = captureStdout(func() error { return expected }); err != expected {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if os.Stdout != orig {
-		t.Fatal("stdout was not restored")
-	}
-}
-
-func TestExtractPaste(t *testing.T) {
-	code, err := extractPaste("noise\n" + pasteStart + "\n" + testToken + "\n" + pasteEnd + "\n")
-	if err != nil || code != testToken {
-		t.Fatalf("got %q, %v", code, err)
-	}
-	for _, bad := range []string{"", pasteStart + "\nabc"} {
-		if _, err := extractPaste(bad); err == nil {
-			t.Fatalf("no error for %q", bad)
+func TestSanitizeFilenError(t *testing.T) {
+	for _, leaky := range []error{
+		errors.New(`url: Cannot unmarshal response {"apiKey":"secret"}`),
+		errors.New(`No data in response ApiResponse{data: secret}`),
+		errors.New("something new: secret"),
+		fmt.Errorf("failed to log in: %w", &filenClient.RequestError{Message: "body: secret"}),
+	} {
+		if err := sanitizeFilenError(leaky); strings.Contains(err.Error(), "secret") {
+			t.Errorf("leaked: %v", err)
 		}
 	}
-}
 
-func TestSanitizeFilenError(t *testing.T) {
-	err := sanitizeFilenError(errors.New(`url: Cannot unmarshal response {"apiKey":"secret"}`))
-	if strings.Contains(err.Error(), "secret") {
-		t.Fatalf("leaked: %v", err)
+	err := sanitizeFilenError(errors.New("loginV2: response error: Wrong email. email_or_password_wrong"))
+	if !strings.HasSuffix(err.Error(), "response error: email_or_password_wrong") {
+		t.Errorf("code was lost: %v", err)
 	}
-	err = sanitizeFilenError(errors.New("response error: msg email_or_password_wrong"))
-	if !strings.Contains(err.Error(), "email_or_password_wrong") {
-		t.Fatalf("code was lost: %v", err)
+
+	_, netErr := http.Get("http://127.0.0.1:1/")
+	err = sanitizeFilenError(fmt.Errorf("a: %w", &filenClient.RequestError{
+		Message: "Cannot send request", UnderlyingError: netErr,
+	}))
+	if !strings.Contains(err.Error(), "connection refused") {
+		t.Errorf("network error was lost: %v", err)
 	}
 }
 
@@ -93,6 +82,90 @@ func TestListKdriveDrives(t *testing.T) {
 	}
 }
 
+func waitForAuthURL(t *testing.T) string {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		out, _ := librclone.RPC("config/oauthstatus", "{}")
+		if _, rest, ok := strings.Cut(out, `"authUrl": "`); ok {
+			url, _, _ := strings.Cut(rest, `"`)
+			return url
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("authorization server did not start")
+	return ""
+}
+
+// Go through a complete authorization with a fake cloud.
+func TestAuthorizeReturnsToken(t *testing.T) {
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/login":
+			query := r.URL.Query()
+			http.Redirect(w, r, query.Get("redirect_uri")+"?code=good-code&state="+
+				query.Get("state"), http.StatusFound)
+		case "/token":
+			if r.FormValue("code") != "good-code" {
+				t.Errorf("bad code")
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"access_token":"access-ok","refresh_token":"refresh-ok",
+				"token_type":"Bearer","expires_in":3600}`))
+		}
+	}))
+	defer cloud.Close()
+
+	fs.Register(&fs.RegInfo{
+		Name: "fakecloud",
+		Config: func(context.Context, string, configmap.Mapper, fs.ConfigIn) (*fs.ConfigOut, error) {
+			return oauthutil.ConfigOut("", &oauthutil.Options{OAuth2Config: &oauthutil.Config{
+				ClientID:    "id",
+				AuthURL:     cloud.URL + "/login",
+				TokenURL:    cloud.URL + "/token",
+				RedirectURL: oauthutil.RedirectURL,
+			}})
+		},
+		Options: oauthutil.SharedOptions,
+	})
+
+	// Everything that is printed ends up in logcat.
+	origStdout := os.Stdout
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = writer
+	defer func() { os.Stdout = origStdout }()
+
+	var rbErr RbError
+	done := make(chan *RbStringResult, 1)
+	go func() { done <- RbAuthorizeCapture("fakecloud", &rbErr) }()
+
+	resp, err := http.Get(waitForAuthURL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	result := <-done
+	if result == nil {
+		t.Fatal(rbErr.Msg)
+	}
+	for _, expected := range []string{"access-ok", "refresh-ok"} {
+		if !strings.Contains(result.Value, expected) {
+			t.Errorf("%s is missing", expected)
+		}
+	}
+
+	writer.Close()
+	var printed bytes.Buffer
+	_, _ = printed.ReadFrom(reader)
+	if printed.Len() != 0 {
+		t.Errorf("something was printed: %d bytes", printed.Len())
+	}
+}
+
 // Every guided provider must reach the browser step without asking any question
 // and must be cancellable.
 func TestAuthorizeReachesBrowserStep(t *testing.T) {
@@ -107,17 +180,7 @@ func TestAuthorizeReachesBrowserStep(t *testing.T) {
 			}
 		}()
 
-		deadline := time.Now().Add(10 * time.Second)
-		for {
-			out, _ := librclone.RPC("config/oauthstatus", "{}")
-			if strings.Contains(out, "http://127.0.0.1:53682/auth") {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("%q: authorization server did not start", args)
-			}
-			time.Sleep(20 * time.Millisecond)
-		}
+		waitForAuthURL(t)
 
 		librclone.RPC("config/oauthstop", "{}")
 		if msg := <-done; !strings.Contains(msg, "cancelled") {
@@ -200,5 +263,165 @@ func TestLogVerbosityNeverReachesDebug(t *testing.T) {
 		if level := fs.GetConfig(context.Background()).LogLevel; level >= fs.LogLevelDebug {
 			t.Fatalf("verbosity %d enables debug logs", verbosity)
 		}
+	}
+}
+
+// Backends save refreshed tokens at any time, including during an import or
+// export. That must never end up in the wrong file or be lost.
+func TestImportExportWhileSaving(t *testing.T) {
+	fs.GetConfig(context.Background()).AskPassword = false
+
+	dir := t.TempDir()
+	own := configLocation{dir + "/rclone.conf", "own"}
+	if err := own.use(); err != nil {
+		t.Fatal(err)
+	}
+	defer config.ClearConfigPassword()
+	installConfigStorage()
+	if err := config.Data().Load(); err != config.ErrorConfigFileNotFound {
+		t.Fatal(err)
+	}
+	config.Data().SetValue("cloud", "type", "drive")
+	if err := config.Data().Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	readBack := func(location configLocation, key string) string {
+		t.Helper()
+		storage := &lockedStorage{inner: configStorage.inner}
+		value := ""
+		if err := withLocation(location, own, func() error {
+			if err := storage.Load(); err != nil {
+				return err
+			}
+			value, _ = storage.GetValue("cloud", key)
+			return nil
+		}); err != nil {
+			t.Fatalf("%s: %v", location.path, err)
+		}
+		return value
+	}
+
+	var rbErr RbError
+	var wg goSync.WaitGroup
+	const writes = 60
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := range writes {
+			config.Data().SetValue("cloud", "token", strconv.Itoa(i))
+			if err := config.Data().Save(); err != nil {
+				t.Error(err)
+			}
+		}
+	}()
+	for i := range 20 {
+		path := fmt.Sprintf("%s/export%d.conf", dir, i)
+		if !RbConfigExport(path, "other", own.path, own.password, &rbErr) {
+			t.Fatal(rbErr.Msg)
+		}
+		if RbConfigImport(path, "wrong", own.path, own.password, &rbErr) {
+			t.Fatal("wrong password was accepted")
+		}
+		// The app relies on this message.
+		if !strings.Contains(rbErr.Msg, "not allowed to ask for password") {
+			t.Fatal(rbErr.Msg)
+		}
+	}
+	wg.Wait()
+
+	if token := readBack(own, "token"); token != strconv.Itoa(writes-1) {
+		t.Fatalf("last token was lost: %q", token)
+	}
+	for i := range 20 {
+		if value := readBack(configLocation{fmt.Sprintf("%s/export%d.conf", dir, i), "other"}, "type"); value != "drive" {
+			t.Fatalf("bad export: %q", value)
+		}
+	}
+
+	// Import something that needs to be migrated.
+	path := dir + "/import.conf"
+	if err := os.WriteFile(path, []byte("[cloud]\ntype = kdrive\n`rsaf:vfs_caching` = false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !RbConfigImport(path, "", own.path, own.password, &rbErr) {
+		t.Fatal(rbErr.Msg)
+	}
+	if value, _ := config.Data().GetValue("cloud", "type"); value != "kdrive" {
+		t.Fatalf("not imported: %q", value)
+	}
+	if value := readBack(own, "rsaf:vfs:vfs_cache_mode"); value != "off" {
+		t.Fatalf("not migrated: %q", value)
+	}
+	if data, err := os.ReadFile(own.path); err != nil || bytes.Contains(data, []byte("kdrive")) {
+		t.Fatalf("config is not encrypted: %v", err)
+	}
+}
+
+// Locking the app deletes local copies, but must never lose pending changes.
+func TestCacheClearIdle(t *testing.T) {
+	dir := t.TempDir()
+	if err := config.SetConfigPath(dir + "/rclone.conf"); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SetCacheDir(dir + "/cache"); err != nil {
+		t.Fatal(err)
+	}
+	rpc(t, "config/create", fmt.Sprintf(`{"name":"idle","type":"alias","parameters":{"remote":%q,
+		"rsaf:vfs:vfs_cache_mode":"writes"},"opt":{"nonInteractive":true}}`, dir+"/files"))
+
+	var rbErr RbError
+	file := RbDocOpen("idle:a.txt", os.O_CREATE|os.O_WRONLY, 0o600, &rbErr)
+	if file == nil {
+		t.Fatal(rbErr.Msg)
+	}
+	if file.WriteAt([]byte("hello"), 5, 0, &rbErr) != 5 {
+		t.Fatal(rbErr.Msg)
+	}
+
+	if !RbCacheClearIdle() {
+		t.Fatal("open file was ignored")
+	}
+	if !file.Close(&rbErr) {
+		t.Fatal(rbErr.Msg)
+	}
+
+	deadline := time.Now().Add(10 * time.Second)
+	for RbCacheClearIdle() {
+		if time.Now().After(deadline) {
+			t.Fatal("cache is never idle")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	if data, err := os.ReadFile(dir + "/files/a.txt"); err != nil || string(data) != "hello" {
+		t.Fatalf("file was lost: %q, %v", data, err)
+	}
+	if entries, _ := os.ReadDir(dir + "/cache/vfs/idle"); len(entries) != 0 {
+		t.Fatalf("local copies are still there: %v", entries)
+	}
+	if len(openFiles) != 0 {
+		t.Fatal("open files are not tracked properly")
+	}
+
+	// It must still be usable afterwards.
+	if entry := RbDocStat("idle:a.txt", &rbErr); entry == nil || entry.Size != 5 {
+		t.Fatalf("remote is broken: %v", rbErr.Msg)
+	}
+	RbCacheClearIdle()
+}
+
+func TestParsePemCertsKeepsValidOnes(t *testing.T) {
+	server := httptest.NewTLSServer(nil)
+	defer server.Close()
+
+	data := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("garbage")})
+	data = append(data, pem.EncodeToMemory(&pem.Block{
+		Type: "CERTIFICATE", Bytes: server.Certificate().Raw,
+	})...)
+
+	certs, err := parsePemCerts(data)
+	if len(certs) != 1 || err == nil {
+		t.Fatalf("got %d certificates, %v", len(certs), err)
 	}
 }

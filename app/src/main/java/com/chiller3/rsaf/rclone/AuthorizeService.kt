@@ -11,12 +11,14 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Binder
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import com.chiller3.rsaf.Notifications
 
-class AuthorizeService : Service(), Authorizer.AuthorizeListener {
+class AuthorizeService : Service() {
     companion object {
         private val TAG = AuthorizeService::class.java.simpleName
 
@@ -40,7 +42,13 @@ class AuthorizeService : Service(), Authorizer.AuthorizeListener {
     }
 
     private lateinit var notifications: Notifications
-    private lateinit var authorizeThread: Thread
+    private val handler = Handler(Looper.getMainLooper())
+    private var lastStartId = 0
+    // Only accessed on the main thread. This is null once the request has completed.
+    private var request: Request? = null
+    // This is kept after the request has completed because it's needed for detecting whether the
+    // result is for the same command.
+    private var lastCmd: String? = null
     private var authorizeUrl: String? = null
         set(url) {
             synchronized(listeners) {
@@ -78,7 +86,40 @@ class AuthorizeService : Service(), Authorizer.AuthorizeListener {
             }
         }
     private val listeners = HashSet<Authorizer.AuthorizeListener>()
-    private var cancelled = false
+
+    /** A single authorization. Nothing is reported to the listeners after it is cancelled. */
+    private inner class Request(private val cmd: String) : Authorizer.AuthorizeListener {
+        @Volatile
+        var cancelled = false
+
+        fun start() {
+            Thread {
+                try {
+                    // If a cancelled request is still shutting down, then this waits for it.
+                    Authorizer.authorizeBlocking(cmd, this) { cancelled }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to run authorizer", e)
+                    onAuthorizeError(e.message ?: "")
+                } finally {
+                    handler.post { onRequestCompleted(this) }
+                }
+            }.start()
+        }
+
+        private fun report(block: () -> Unit) {
+            synchronized(listeners) {
+                if (!cancelled) {
+                    block()
+                }
+            }
+        }
+
+        override fun onAuthorizeUrl(url: String) = report { authorizeUrl = url }
+
+        override fun onAuthorizeCode(code: String) = report { authorizeCode = code }
+
+        override fun onAuthorizeError(error: String) = report { authorizeError = error }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -90,6 +131,7 @@ class AuthorizeService : Service(), Authorizer.AuthorizeListener {
         super.onDestroy()
 
         cancel()
+        request = null
 
         Log.d(TAG, "Exiting")
     }
@@ -99,59 +141,78 @@ class AuthorizeService : Service(), Authorizer.AuthorizeListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d(TAG, "Received intent: $intent")
 
+        lastStartId = startId
+
         when (intent?.action) {
-            ACTION_START -> {
-                if (::authorizeThread.isInitialized) {
-                    Log.w(TAG, "Ignoring request since service is already running")
-                } else {
-                    val cmd = intent.getStringExtra(EXTRA_CMD)!!
-
-                    authorizeThread = Thread {
-                        try {
-                            Authorizer.authorizeBlocking(cmd, this)
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Failed to run authorizer", e)
-                            onAuthorizeError(e.message ?: "")
-                        } finally {
-                            stopForeground(STOP_FOREGROUND_REMOVE)
-                            stopSelf()
-                        }
-                    }.apply { start() }
-
-                    val notification = notifications.createAuthorizeNotification()
-                    val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                    } else {
-                        0
-                    }
-
-                    ServiceCompat.startForeground(this, Notifications.ID_AUTHORIZE, notification, type)
-                }
+            ACTION_START -> start(intent.getStringExtra(EXTRA_CMD)!!)
+            ACTION_CANCEL -> {
+                cancel()
+                stopIfIdle()
             }
-            ACTION_CANCEL -> cancel()
             else -> Log.w(TAG, "Ignoring unrecognized intent: $intent")
         }
 
         return START_NOT_STICKY
     }
 
+    private fun start(cmd: String) {
+        // Android requires this for every start request, even if there is nothing to do.
+        val notification = notifications.createAuthorizeNotification()
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else {
+            0
+        }
+
+        ServiceCompat.startForeground(this, Notifications.ID_AUTHORIZE, notification, type)
+
+        // The dialog asks again when it's recreated, for example, after rotating the screen.
+        val isCurrent = cmd == lastCmd && synchronized(listeners) {
+            request?.cancelled == false || authorizeCode != null || authorizeError != null
+        }
+        if (isCurrent) {
+            Log.d(TAG, "Authorization is already in progress")
+            stopIfIdle()
+            return
+        }
+
+        cancel()
+
+        lastCmd = cmd
+        request = Request(cmd).apply { start() }
+    }
+
+    /** This does not block. The request's thread does the work. */
     private fun cancel() {
-        if (!cancelled) {
-            Authorizer.cancel()
-            cancelled = true
+        synchronized(listeners) {
+            request?.cancelled = true
+            clearResult()
+        }
+        lastCmd = null
+    }
+
+    private fun clearResult() {
+        synchronized(listeners) {
+            authorizeUrl = null
+            authorizeCode = null
+            authorizeError = null
         }
     }
 
-    override fun onAuthorizeUrl(url: String) {
-        authorizeUrl = url
+    private fun onRequestCompleted(completed: Request) {
+        // It may have been replaced by a new one already.
+        if (request === completed) {
+            request = null
+            stopIfIdle()
+        }
     }
 
-    override fun onAuthorizeCode(code: String) {
-        authorizeCode = code
-    }
-
-    override fun onAuthorizeError(error: String) {
-        authorizeError = error
+    private fun stopIfIdle() {
+        if (request == null) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            // This does nothing if there is another start request that we haven't received yet.
+            stopSelf(lastStartId)
+        }
     }
 
     inner class ServiceBinder : Binder() {
@@ -168,6 +229,9 @@ class AuthorizeService : Service(), Authorizer.AuthorizeListener {
                 authorizeError?.let(listener::onAuthorizeError)
             }
         }
+
+        /** Forget the token. This must be called once the result has been handled. */
+        fun clearResult() = this@AuthorizeService.clearResult()
 
         fun unregisterListener(listener: Authorizer.AuthorizeListener) {
             synchronized(listeners) {

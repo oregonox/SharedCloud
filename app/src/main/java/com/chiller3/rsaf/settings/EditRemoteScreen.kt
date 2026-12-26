@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -43,6 +44,7 @@ import com.chiller3.rsaf.ui.PreferenceCategory
 import com.chiller3.rsaf.ui.PreferenceColumn
 import com.chiller3.rsaf.ui.SwitchPreference
 import com.chiller3.rsaf.ui.theme.AppTheme
+import kotlinx.coroutines.launch
 
 @Composable
 fun EditRemoteScreen(
@@ -66,7 +68,8 @@ fun EditRemoteScreen(
     val requestInteractiveConfiguration = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) {
-        val remote = it.data?.getStringExtra(InteractiveConfigurationActivity.EXTRA_REMOTE)!!
+        val remote = it.data?.getStringExtra(InteractiveConfigurationActivity.EXTRA_REMOTE)
+            ?: return@rememberLauncherForActivityResult
 
         viewModel.interactiveConfigurationCompleted(remote)
     }
@@ -74,7 +77,8 @@ fun EditRemoteScreen(
     val requestReconnect = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) {
-        // Nothing to do. The setup screen already reports the result.
+        // The setup screen already reports the result.
+        viewModel.reconnected()
     }
 
     var showErrorDialog by rememberSaveable { mutableStateOf<String?>(null) }
@@ -183,9 +187,7 @@ fun EditRemoteScreen(
             onVfsOptionsChange = { options, reload ->
                 viewModel.setVfsOptions(options, reload)
             },
-            isVfsCacheDirty = {
-                viewModel.isVfsCacheDirty
-            },
+            isVfsCacheDirty = viewModel::isVfsCacheDirty,
             contentPadding = params.contentPadding,
         )
     }
@@ -227,9 +229,10 @@ private fun EditRemoteContent(
     onThumbnailsChange: (Boolean) -> Unit,
     onReportUsageChange: (Boolean) -> Unit,
     onVfsOptionsChange: (Map<String, String>, Boolean) -> Unit,
-    isVfsCacheDirty: () -> Boolean,
+    isVfsCacheDirty: suspend () -> Boolean,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
+    val scope = rememberCoroutineScope()
     var showVfsWarningDialog by rememberSaveable { mutableStateOf<VfsCacheDeletionReason?>(null) }
     var showRemoteNameDialog by rememberSaveable { mutableStateOf<RemoteNameDialogAction?>(null) }
     var showVfsOptionsDialog by rememberSaveable { mutableStateOf(false) }
@@ -281,10 +284,12 @@ private fun EditRemoteContent(
         item(key = "rename_remote") {
             Preference(
                 onClick = {
-                    if (isVfsCacheDirty()) {
-                        showVfsWarningDialog = VfsCacheDeletionReason.Rename(remote)
-                    } else {
-                        showRemoteNameDialog = RemoteNameDialogAction.Rename(remote)
+                    scope.launch {
+                        if (isVfsCacheDirty()) {
+                            showVfsWarningDialog = VfsCacheDeletionReason.Rename(remote)
+                        } else {
+                            showRemoteNameDialog = RemoteNameDialogAction.Rename(remote)
+                        }
                     }
                 },
                 shapes = BetterSegmentedShapes.middle(),
@@ -307,10 +312,12 @@ private fun EditRemoteContent(
         item(key = "delete_remote") {
             Preference(
                 onClick = {
-                    if (isVfsCacheDirty()) {
-                        showVfsWarningDialog = VfsCacheDeletionReason.Delete(remote)
-                    } else {
-                        onRemoteDelete()
+                    scope.launch {
+                        if (isVfsCacheDirty()) {
+                            showVfsWarningDialog = VfsCacheDeletionReason.Delete(remote)
+                        } else {
+                            onRemoteDelete()
+                        }
                     }
                 },
                 shapes = BetterSegmentedShapes.bottom(),

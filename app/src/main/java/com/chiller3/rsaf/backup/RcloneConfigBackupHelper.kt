@@ -115,8 +115,10 @@ class RcloneConfigBackupHelper : BackupHelper {
                 return -1
             }
 
-            return inner.read(b, offset, size).also {
-                remain -= it
+            return inner.read(b, offset, toRead).also {
+                if (it > 0) {
+                    remain -= it
+                }
             }
         }
 
