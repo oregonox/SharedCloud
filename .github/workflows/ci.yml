@@ -103,7 +103,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           # Debug build only since release builds require a signing key
-          script: ./gradlew --no-daemon -Pabi=x86_64 build minifyReleaseWithR8 connectedDebugAndroidTest -x assembleRelease
+          script: ./gradlew --no-daemon --stacktrace -Pabi=x86_64 build minifyReleaseWithR8 connectedDebugAndroidTest -x assembleRelease
 
       - name: Show reports
         if: failure()
