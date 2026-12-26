@@ -63,6 +63,33 @@ fun describeVersion(git: Git): VersionTriple {
     }
 }
 
+// This is only used for the upstream release tasks.
+fun getVersionCode(triple: VersionTriple): Int {
+    val tag = triple.first
+    val (major, minor) = if (tag != null) {
+        if (!tag.startsWith('v')) {
+            throw IllegalArgumentException("Tag does not begin with 'v': $tag")
+        }
+
+        val pieces = tag.substring(1).split('.')
+        if (pieces.size != 2) {
+            throw IllegalArgumentException("Tag is not in the form 'v<major>.<minor>': $tag")
+        }
+
+        Pair(pieces[0].toInt(), pieces[1].toInt())
+    } else {
+        Pair(0, 0)
+    }
+
+    // 4 bits for major version, 8 bits for minor version, 5 bits for git commit count, and 3 bits
+    // for the ABI.
+    assert(major in 0 until 1.shl(4))
+    assert(minor in 0 until 1.shl(8))
+    assert(triple.second in 0 until 1.shl(5))
+
+    return major.shl(8 + 5 + 3) or minor.shl(5 + 3) or triple.second.shl(3)
+}
+
 val git = Git.open(File(rootDir, ".git"))!!
 val gitVersionTriple = describeVersion(git)
 
