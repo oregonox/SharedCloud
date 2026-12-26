@@ -122,6 +122,11 @@ object CommonSync {
             members.none { it.cloud == cloud } && prefs.getCommonError(cloud) == null
         }
 
+        if (prefs.commonDirty) {
+            // The app may have been closed since.
+            _status.update { it.copy(dirty = true) }
+        }
+
         val interval = if (prefs.commonDirty) RETRY_INTERVAL_MS else CHECK_INTERVAL_MS
 
         if (isNew || now - prefs.commonLastRun !in 0..interval) {
@@ -209,35 +214,55 @@ object CommonSync {
             return false
         }
 
+        val copies = mutableListOf<Pair<CommonMember, Boolean>>()
         var success = true
 
-        for (cloud in CommonFolder.clouds(RcloneRpc.remoteConfigsRaw)) {
+        // A cloud that does not work must not prevent the other ones from being updated.
+        fun forCloud(cloud: String, block: () -> Unit) {
             if (cancelled) {
-                return false
-            } else if (cloud == main.cloud) {
-                continue
+                success = false
+                return
             }
 
             _status.update { it.copy(running = cloud, bytes = 0) }
-
-            // A cloud that does not work must not prevent the other ones from being updated.
             try {
-                val copy = members.find { it.cloud == cloud } ?: run {
-                    // This may be an old value of an account that had the same name.
-                    prefs.setCommonLastSuccess(cloud, 0)
-                    CommonFolder.addCopy(cloud)
-                }
-                val isFirst = prefs.getCommonLastSuccess(cloud) == 0L
-                update(main, copy, isFirst, isFirst || prefs.getCommonError(cloud) != null)
-
-                prefs.setCommonLastSuccess(cloud, System.currentTimeMillis())
-                prefs.setCommonError(cloud, null)
+                block()
             } catch (e: Exception) {
                 success = false
                 if (!cancelled) {
                     Log.w(TAG, "Failed to update a copy", e)
                     prefs.setCommonError(cloud, e.toFilesString(context))
                 }
+            }
+        }
+
+        // Clouds may already have files from before or from another phone. All of them have to be in
+        // the original before updating the copies.
+        for (cloud in CommonFolder.clouds(RcloneRpc.remoteConfigsRaw)) {
+            if (cloud == main.cloud) {
+                continue
+            }
+
+            forCloud(cloud) {
+                val copy = members.find { it.cloud == cloud } ?: run {
+                    // This may be an old value of an account that had the same name.
+                    prefs.setCommonLastSuccess(cloud, 0)
+                    CommonFolder.addCopy(cloud)
+                }
+                val isFirst = prefs.getCommonLastSuccess(cloud) == 0L
+                if (isFirst) {
+                    merge(copy, main)
+                }
+                copies += copy to isFirst
+            }
+        }
+
+        for ([copy, isFirst] in copies) {
+            forCloud(copy.cloud) {
+                mirror(main, copy, isFirst || prefs.getCommonError(copy.cloud) != null)
+
+                prefs.setCommonLastSuccess(copy.cloud, System.currentTimeMillis())
+                prefs.setCommonError(copy.cloud, null)
             }
         }
 
@@ -248,49 +273,50 @@ object CommonSync {
         return success
     }
 
-    private fun update(
-        main: CommonMember,
-        copy: CommonMember,
-        isFirst: Boolean,
-        checkSpace: Boolean,
-    ) {
+    private fun useTransfer(block: (RbTransfer) -> Unit) {
         val transfer = Rcbridge.rbNewTransfer()
         this.transfer = transfer
 
         try {
             // This may have been called before the transfer was assigned.
             if (cancelled) {
-                transfer.cancel()
-            }
-
-            val today = LocalDate.now()
-            val error = RbError()
-
-            // The cloud may already have files from before or from another phone.
-            if (isFirst) {
-                if (!transfer.merge(copy.filesDoc, main.filesDoc, error)) {
-                    throw error.toException("RbTransfer.merge")
-                }
-                Rcbridge.rbDocForgetDir(main.filesDoc)
-            }
-
-            if (cancelled) {
                 throw IOException("Cancelled")
             }
 
-            if (!transfer.mirror(
-                    main.filesDoc, copy.filesDoc, "${copy.trashDoc}/$today", checkSpace, error)) {
-                throw error.toException("RbTransfer.mirror")
-            }
-
-            // The files themselves are fine, so this is not important.
-            if (!transfer.purgeTrash(
-                    copy.trashDoc, today.minusDays(TRASH_DAYS).toString(), error)) {
-                Log.w(TAG, "Failed to empty the trash", error.toException("RbTransfer.purgeTrash"))
-            }
+            block(transfer)
         } finally {
             transfer.cancel()
             this.transfer = null
+        }
+    }
+
+    /** Copy files that only exist in the copy to the original. */
+    private fun merge(copy: CommonMember, main: CommonMember) = useTransfer { transfer ->
+        val error = RbError()
+
+        if (!transfer.merge(copy.filesDoc, main.filesDoc, error)) {
+            throw error.toException("RbTransfer.merge")
+        }
+        Rcbridge.rbDocForgetDir(main.filesDoc)
+    }
+
+    private fun mirror(
+        main: CommonMember,
+        copy: CommonMember,
+        checkSpace: Boolean,
+    ) = useTransfer { transfer ->
+        val today = LocalDate.now()
+        val error = RbError()
+
+        if (!transfer.mirror(
+                main.filesDoc, copy.filesDoc, "${copy.trashDoc}/$today", checkSpace, error)) {
+            throw error.toException("RbTransfer.mirror")
+        }
+
+        // The files themselves are fine, so this is not important.
+        if (!transfer.purgeTrash(
+                copy.trashDoc, today.minusDays(TRASH_DAYS).toString(), error)) {
+            Log.w(TAG, "Failed to empty the trash", error.toException("RbTransfer.purgeTrash"))
         }
     }
 }

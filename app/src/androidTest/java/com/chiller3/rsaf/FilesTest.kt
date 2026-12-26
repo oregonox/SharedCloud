@@ -53,6 +53,7 @@ class FilesTest {
         private const val CLOUD = "Mon kDrive"
         private const val VAULT = "Archives secrètes"
         private const val SECOND_CLOUD = "Mon Google Drive"
+        private const val THIRD_CLOUD = "Zone de secours"
     }
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -251,8 +252,10 @@ class FilesTest {
         } finally {
             CommonSync.cancel()
             CommonFolder.remove()
-            if (SECOND_CLOUD in RcloneRpc.remoteNames) {
-                RcloneRpc.deleteRemote(SECOND_CLOUD)
+            for (cloud in listOf(SECOND_CLOUD, THIRD_CLOUD)) {
+                if (cloud in RcloneRpc.remoteNames) {
+                    RcloneRpc.deleteRemote(cloud)
+                }
             }
             prefs.resetCommon()
             CommonFolder.ignoredTypes = ignoredTypes
@@ -310,6 +313,18 @@ class FilesTest {
         RcloneRpc.createRemote(CLOUD, "alias", mapOf("remote" to cloudDir.toString()))
         syncCommon()
         assertEquals(listOf("Autre", "Dossier"), names(CommonFolder.files(main(), "")))
+
+        // What only exists in the last cloud must arrive in all other ones at once.
+        val thirdDir = File(cloudDir, "third")
+        File(cloudDir, CommonFolder.FOLDER).copyRecursively(File(thirdDir, CommonFolder.FOLDER))
+        CloudStore.delete(child(CommonFolder.files(main(), ""), "Autre"))
+        syncCommon()
+        RcloneRpc.createRemote(THIRD_CLOUD, "alias", mapOf("remote" to thirdDir.toString()))
+        syncCommon()
+        assertEquals(3, members().size)
+        for (member in members()) {
+            assertEquals(listOf("Autre", "Dossier"), names(CommonFolder.files(member, "")))
+        }
     }
 
     @Test
