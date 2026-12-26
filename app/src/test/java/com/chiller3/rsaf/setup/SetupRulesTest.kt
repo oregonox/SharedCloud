@@ -60,6 +60,9 @@ class SetupRulesTest {
     fun classifyErrors() {
         val messages = mapOf(
             "Get \"https://x\": dial tcp: lookup x: no such host" to FriendlyError.OFFLINE,
+            "filen: cannot send request: Post \"https://x\": tls: failed to verify certificate: " +
+                    "x509: certificate signed by unknown authority" to
+                    FriendlyError.UNTRUSTED_CERTIFICATE,
             "oauth2: \"invalid_grant\" \"Token has been expired or revoked.\"" to
                     FriendlyError.SESSION_EXPIRED,
             "googleapi: Error 403: The user's Drive storage quota has been exceeded., " +

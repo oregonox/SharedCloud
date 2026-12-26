@@ -75,6 +75,11 @@ enum class FriendlyError(@param:StringRes val message: Int, private vararg val m
         "unauthorized",
         "error 401",
     ),
+    // This must come before OFFLINE because the request can't be sent in this case either.
+    UNTRUSTED_CERTIFICATE(
+        R.string.error_untrusted_certificate,
+        "certificate signed by unknown authority",
+    ),
     OFFLINE(
         R.string.error_offline,
         "no such host",

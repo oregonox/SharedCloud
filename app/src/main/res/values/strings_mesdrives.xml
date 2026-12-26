@@ -78,6 +78,7 @@
     <!-- Clear errors -->
     <string name="error_locked">MesDrives is locked. Open the app and unlock it to access your files.</string>
     <string name="error_offline">No connection. Check your internet access and try again.</string>
+    <string name="error_untrusted_certificate">The connection is not secure: something on this device or network is intercepting it, like an antivirus, a filter, or a company network. MesDrives only trusts the certificates that come with Android.</string>
     <string name="error_session_expired">The session has expired. In MesDrives, select this storage and then “Sign in again”.</string>
     <string name="error_quota_full">The storage is full. Free up some space and try again.</string>
     <string name="error_rate_limited">Too many requests. Wait a few minutes and try again.</string>

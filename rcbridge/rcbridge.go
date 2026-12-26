@@ -132,6 +132,10 @@ func parsePemCerts(data []byte) (certs []*x509.Certificate, lastErr error) {
 // Additionally, our implementation will not trust any system CA certificates
 // that the user explicitly disabled from Android's settings.
 //
+// MesDrives: Unlike upstream, certificates that were added by the user or by a
+// device administrator (cacerts-added) are not trusted. Whoever controls one of
+// them could intercept the connections, including the tokens.
+//
 // https://github.com/golang/go/issues/71258
 func generateTrustStorePool() *x509.CertPool {
 	systemDir := os.Getenv("ANDROID_ROOT")
@@ -149,7 +153,6 @@ func generateTrustStorePool() *x509.CertPool {
 
 	addDirs := []string{
 		osDir,
-		fmt.Sprintf("%s/misc/user/%d/cacerts-added", dataDir, androidUid),
 	}
 	removeDirs := []string{
 		fmt.Sprintf("%s/misc/user/%d/cacerts-removed", dataDir, androidUid),
@@ -257,7 +260,7 @@ var systemRootsMu goSync.RWMutex
 //go:linkname systemRoots crypto/x509.systemRoots
 var systemRoots *x509.CertPool
 
-// Reload certificates from the system and user trust stores.
+// Reload certificates from the system trust store.
 func RbReloadCerts() {
 	once.Do(func() {
 		fs.Logf(nil, "Skipped golang's initial CA trust store load")

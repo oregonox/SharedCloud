@@ -15,6 +15,7 @@ Ce qui change par rapport à RSAF :
 * dossiers chiffrés créés avec le type `crypt` de rclone et ses options par défaut, donc lisibles avec rclone sur PC ;
 * verrouillage activé par défaut, et fichiers inaccessibles quand l'appli est verrouillée ;
 * jetons et mots de passe jamais écrits dans les journaux ;
+* certificats ajoutés à la main sur le téléphone refusés, contre l'interception des connexions ;
 * sauvegarde Android désactivée, et accès à tous les fichiers du téléphone retiré ;
 * ni pub, ni télémétrie, ni serveur intermédiaire.
 

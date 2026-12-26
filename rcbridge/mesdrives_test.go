@@ -6,9 +6,12 @@ package rcbridge
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -423,5 +426,57 @@ func TestParsePemCertsKeepsValidOnes(t *testing.T) {
 	certs, err := parsePemCerts(data)
 	if len(certs) != 1 || err == nil {
 		t.Fatalf("got %d certificates, %v", len(certs), err)
+	}
+}
+
+// Only the certificates that come with Android are trusted, minus the ones that
+// the user has disabled.
+func TestAddedCertificatesAreNotTrusted(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ANDROID_ROOT", dir+"/system")
+	t.Setenv("ANDROID_DATA", dir+"/data")
+	systemDir := dir + "/system/etc/security/cacerts"
+	userDir := fmt.Sprintf("%s/data/misc/user/%d", dir, os.Getuid()/100_000)
+
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	server.Config.ErrorLog = log.New(io.Discard, "", 0)
+	server.StartTLS()
+	defer server.Close()
+
+	write := func(dir string) {
+		t.Helper()
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dir+"/12345678.0", server.Certificate().Raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	connect := func() error {
+		client := http.Client{Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{RootCAs: generateTrustStorePool()},
+		}}
+		defer client.CloseIdleConnections()
+		resp, err := client.Get(server.URL)
+		if err == nil {
+			resp.Body.Close()
+		}
+		return err
+	}
+
+	write(userDir + "/cacerts-added")
+	// The app relies on this message.
+	if err := connect(); err == nil || !strings.Contains(err.Error(), "certificate signed by unknown authority") {
+		t.Fatalf("added certificate is trusted: %v", err)
+	}
+
+	write(systemDir)
+	if err := connect(); err != nil {
+		t.Fatalf("system certificate is not trusted: %v", err)
+	}
+
+	write(userDir + "/cacerts-removed")
+	if err := connect(); err == nil {
+		t.Fatal("disabled certificate is trusted")
 	}
 }

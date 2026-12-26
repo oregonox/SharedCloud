@@ -78,6 +78,7 @@
     <!-- Clear errors -->
     <string name="error_locked">MesDrives est verrouillée. Ouvrez l\'appli et déverrouillez-la pour accéder à vos fichiers.</string>
     <string name="error_offline">Pas de connexion. Vérifiez votre accès à Internet, puis réessayez.</string>
+    <string name="error_untrusted_certificate">Connexion non sûre : quelque chose l\'intercepte sur ce téléphone ou ce réseau, par exemple un antivirus, un filtre ou un réseau d\'entreprise. MesDrives ne fait confiance qu\'aux certificats fournis avec Android.</string>
     <string name="error_session_expired">La session a expiré. Dans MesDrives, touchez cet espace, puis « Se reconnecter ».</string>
     <string name="error_quota_full">L\'espace de stockage est plein. Libérez de la place, puis réessayez.</string>
     <string name="error_rate_limited">Trop de demandes. Attendez quelques minutes, puis réessayez.</string>
