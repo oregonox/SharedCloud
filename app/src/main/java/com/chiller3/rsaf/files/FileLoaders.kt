@@ -30,8 +30,14 @@ import java.nio.charset.Charset
 
 object ImageLoader {
     private const val MAX_DIMENSION = 2560
+    private const val MAX_THUMBNAIL_DIMENSION = 512
 
-    private fun decode(context: Context, item: FileItem, maxDimension: Int): Bitmap {
+    private fun decode(
+        context: Context,
+        item: FileItem,
+        maxDimension: Int,
+        readable: Boolean = false,
+    ): Bitmap {
         val source = if (FileStore.of(context, item.uri) is PhoneStore) {
             ImageDecoder.createSource(item.uri.toFile())
         } else {
@@ -41,6 +47,9 @@ object ImageLoader {
         return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             val largest = maxOf(info.size.width, info.size.height)
             decoder.setTargetSampleSize(maxOf(1, largest / maxDimension))
+            if (readable) {
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
         }
     }
 
@@ -63,25 +72,37 @@ object ImageLoader {
     suspend fun loadThumbnail(context: Context, item: FileItem, size: Int): ImageBitmap? =
         withContext(thumbnailDispatcher) {
             try {
-                val bitmap = if (FileStore.of(context, item.uri) !is PhoneStore) {
-                    DocumentsContract.getDocumentThumbnail(
-                        context.contentResolver, item.uri, Point(size, size), null)
-                } else if (item.isImage) {
-                    decode(context, item, size)
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    ThumbnailUtils.createVideoThumbnail(
-                        item.uri.toFile(), Size(size, size), null)
-                } else {
-                    null
-                }
-
-                bitmap?.asImageBitmap()?.also { thumbnails.put(item, it) }
+                thumbnail(context, item, size)?.asImageBitmap()?.also { thumbnails.put(item, it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.d(TAG, "No thumbnail available", e)
                 null
             }
+        }
+
+    private fun thumbnail(
+        context: Context,
+        item: FileItem,
+        size: Int,
+        readable: Boolean = false,
+    ): Bitmap? = if (FileStore.of(context, item.uri) !is PhoneStore) {
+        DocumentsContract.getDocumentThumbnail(
+            context.contentResolver, item.uri, Point(size, size), null)
+    } else if (item.isImage) {
+        decode(context, item, size, readable)
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        ThumbnailUtils.createVideoThumbnail(item.uri.toFile(), Size(size, size), null)
+    } else {
+        null
+    }
+
+    /** Load a picture that can be converted. This blocks. Returns null if there is none. */
+    fun loadPicture(context: Context, item: FileItem, size: Int): Bitmap? =
+        if (size > MAX_THUMBNAIL_DIMENSION) {
+            decode(context, item, size, true)
+        } else {
+            thumbnail(context, item, size, true)
         }
 }
 

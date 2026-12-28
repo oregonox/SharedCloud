@@ -23,6 +23,7 @@ class Preferences(private val context: Context) {
         private const val PREF_INACTIVITY_TIMEOUT = "inactivity_timeout"
         private const val PREF_ALLOW_BACKUP = "allow_backup"
         const val PREF_VERBOSE_RCLONE_LOGS = "verbose_rclone_logs"
+        private const val PREF_CLASSIC_FILES = "classic_files"
         private const val PREF_FILES_SORT = "files_sort"
         private const val PREF_FILES_SORT_DESCENDING = "files_sort_descending"
         private const val PREF_FILES_SORT_DIRS_FIRST = "files_sort_dirs_first"
@@ -32,6 +33,7 @@ class Preferences(private val context: Context) {
         private const val PREF_COMMON_WIFI_ONLY = "common_wifi_only"
         private const val PREF_COMMON_DIRTY = "common_dirty"
         private const val PREF_COMMON_LAST_RUN = "common_last_run"
+        private const val PREF_COMMON_TIMES_SHARED = "common_times_shared"
         private const val PREF_COMMON_SUCCESS_PREFIX = "common_success:"
         private const val PREF_COMMON_ERROR_PREFIX = "common_error:"
         private const val PREF_NEXT_NOTIFICATION_ID = "next_notification_id"
@@ -91,6 +93,11 @@ class Preferences(private val context: Context) {
         get() = prefs.getBoolean(PREF_VERBOSE_RCLONE_LOGS, false)
         set(enabled) = prefs.edit { putBoolean(PREF_VERBOSE_RCLONE_LOGS, enabled) }
 
+    /** Whether to use the old file explorer that only exists on Android. */
+    var classicFiles: Boolean
+        get() = prefs.getBoolean(PREF_CLASSIC_FILES, false)
+        set(enabled) = prefs.edit { putBoolean(PREF_CLASSIC_FILES, enabled) }
+
     /** How files are sorted in the file explorer. */
     var filesOrder: FileOrder
         get() {
@@ -147,6 +154,23 @@ class Preferences(private val context: Context) {
     fun setCommonLastSuccess(cloud: String, time: Long) =
         prefs.edit { putLong(PREF_COMMON_SUCCESS_PREFIX + cloud, time) }
 
+    /** The same for all clouds. */
+    var commonTimes: Map<String, Long>
+        get() = prefs.all.filterKeys { it.startsWith(PREF_COMMON_SUCCESS_PREFIX) }
+            .mapKeys { it.key.removePrefix(PREF_COMMON_SUCCESS_PREFIX) }
+            .mapValues { it.value as Long }
+        set(times) = prefs.edit {
+            prefs.all.keys.filter { it.startsWith(PREF_COMMON_SUCCESS_PREFIX) }.forEach(::remove)
+            for ([cloud, time] in times) {
+                putLong(PREF_COMMON_SUCCESS_PREFIX + cloud, time)
+            }
+        }
+
+    /** Whether the shared code stores these times instead. */
+    var commonTimesShared: Boolean
+        get() = prefs.getBoolean(PREF_COMMON_TIMES_SHARED, false)
+        set(enabled) = prefs.edit { putBoolean(PREF_COMMON_TIMES_SHARED, enabled) }
+
     fun getCommonError(cloud: String): String? =
         prefs.getString(PREF_COMMON_ERROR_PREFIX + cloud, null)
 
@@ -157,6 +181,8 @@ class Preferences(private val context: Context) {
     fun resetCommon() = prefs.edit {
         remove(PREF_COMMON_DIRTY)
         remove(PREF_COMMON_LAST_RUN)
+        // The shared code has to forget them too, so it must not use its own ones.
+        remove(PREF_COMMON_TIMES_SHARED)
         for (key in prefs.all.keys) {
             if (key.startsWith(PREF_COMMON_SUCCESS_PREFIX)
                     || key.startsWith(PREF_COMMON_ERROR_PREFIX)) {

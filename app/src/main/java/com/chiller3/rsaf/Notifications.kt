@@ -10,6 +10,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import com.chiller3.rsaf.common.CommonSyncService
 import com.chiller3.rsaf.files.FilesActivity
@@ -34,6 +35,7 @@ class Notifications(private val context: Context) {
         const val ID_AUTHORIZE = -2
         const val ID_TRANSFER = -3
         const val ID_COMMON = -4
+        const val ID_SHARED = -5
     }
 
     private val prefs = Preferences(context)
@@ -125,7 +127,10 @@ class Notifications(private val context: Context) {
             build()
         }
 
-    fun createTransferNotification(progress: TransferProgress?): Notification =
+    fun createTransferNotification(
+        progress: TransferProgress?,
+        cancelIntent: Intent = TransferService.cancelIntent(context),
+    ): Notification =
         Notification.Builder(context, CHANNEL_ID_KEEP_ALIVE).run {
             setContentTitle(context.getString(R.string.files_transfer_title))
             setSmallIcon(R.drawable.ic_notifications)
@@ -148,7 +153,7 @@ class Notifications(private val context: Context) {
                 PendingIntent.getService(
                     context,
                     0,
-                    TransferService.cancelIntent(context),
+                    cancelIntent,
                     PendingIntent.FLAG_IMMUTABLE,
                 ),
             ).build())

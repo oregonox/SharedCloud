@@ -1,0 +1,561 @@
+/*
+ * SPDX-FileCopyrightText: 2026 MesDrives contributors
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+package com.chiller3.rsaf
+
+import android.accessibilityservice.AccessibilityService
+import android.app.Activity
+import android.app.Instrumentation
+import android.app.LocaleManager
+import android.app.UiAutomation
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.os.LocaleList
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.provider.DocumentsContract
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
+import android.webkit.WebView
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import com.chiller3.rsaf.common.CommonFolder
+import com.chiller3.rsaf.common.CommonSync
+import com.chiller3.rsaf.files.CloudStore
+import com.chiller3.rsaf.files.DocumentStore
+import com.chiller3.rsaf.files.FileItem
+import com.chiller3.rsaf.files.FilesActivity
+import com.chiller3.rsaf.files.PhoneAccess
+import com.chiller3.rsaf.rclone.RcloneRpc
+import com.chiller3.rsaf.shared.SharedCore
+import com.chiller3.rsaf.shared.SharedDocuments
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.Locale
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/** The interface that is also used on Windows. The code behind it has its own tests. */
+@RunWith(AndroidJUnit4::class)
+class SharedTest {
+    companion object {
+        private const val CLOUD = "Mon kDrive"
+        private const val VAULT = "Archives secrètes"
+        private const val PHONE = "Téléphone"
+    }
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private lateinit var appContext: Context
+    private lateinit var cloudDir: File
+    private lateinit var phoneDir: File
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(
+            instrumentation.uiAutomation.executeShellCommand(command),
+        ).use { it.readBytes().decodeToString() }
+
+    @Before
+    fun setUp() {
+        appContext = instrumentation.targetContext
+        AppLock.onAuthSuccess()
+
+        shell("appops set --uid ${appContext.packageName} MANAGE_EXTERNAL_STORAGE allow")
+        waitUntil("access") { PhoneAccess.hasAll(appContext) }
+
+        cloudDir = File(appContext.cacheDir, "shared-test")
+        cloudDir.deleteRecursively()
+        assertTrue(cloudDir.mkdirs())
+        phoneDir = File(PhoneAccess.phoneRoot, "Download/shared-test")
+        phoneDir.deleteRecursively()
+        assertTrue(phoneDir.mkdirs())
+
+        RcloneRpc.createRemote(CLOUD, "alias", mapOf("remote" to cloudDir.toString()))
+        RcloneRpc.createRemote(VAULT, "crypt", mapOf(
+            "remote" to "$CLOUD:Coffre",
+            "password" to "password",
+            "password2" to "password2",
+        ))
+        RcloneRpc.mkdir("$VAULT:")
+
+        appContext.getSystemService(LocaleManager::class.java)
+            .applicationLocales = LocaleList.forLanguageTags("fr")
+    }
+
+    @After
+    fun tearDown() {
+        appContext.getSystemService(LocaleManager::class.java)
+            .applicationLocales = LocaleList.getEmptyLocaleList()
+
+        CommonSync.cancel()
+        CommonFolder.remove()
+        Preferences(appContext).apply {
+            classicFiles = false
+            resetCommon()
+        }
+        RcloneRpc.deleteRemote(VAULT)
+        RcloneRpc.deleteRemote(CLOUD)
+        cloudDir.deleteRecursively()
+        phoneDir.deleteRecursively()
+    }
+
+    // Everything below uses the app like a user does.
+
+    private fun waitUntil(what: String, condition: () -> Boolean) {
+        repeat(100) {
+            if (condition()) {
+                return
+            }
+            Thread.sleep(200)
+        }
+        throw AssertionError("Timed out: $what")
+    }
+
+    private fun <T> onMain(block: () -> T): T {
+        val result = CompletableFuture<T>()
+        instrumentation.runOnMainSync {
+            try {
+                result.complete(block())
+            } catch (e: Throwable) {
+                result.completeExceptionally(e)
+            }
+        }
+        return result.get()
+    }
+
+    private fun findWebView(view: View): WebView? = when (view) {
+        is WebView -> view
+        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull {
+            findWebView(view.getChildAt(it))
+        }
+        else -> null
+    }
+
+    private fun activity(): Activity? = ActivityLifecycleMonitorRegistry.getInstance()
+        .getActivitiesInStage(Stage.RESUMED).firstOrNull { it is FilesActivity }
+
+    private fun webView() = onMain { activity()?.let { findWebView(it.window.decorView) } }
+
+    /** The result is JSON or null if there is no page right now. */
+    private fun js(script: String): String? {
+        val webView = webView() ?: return null
+        val result = CompletableFuture<String?>()
+        instrumentation.runOnMainSync { webView.evaluateJavascript(script, result::complete) }
+        return result.get(20, TimeUnit.SECONDS)?.takeIf { it != "null" }
+    }
+
+    /**
+     * Find what the user would see on the screen, preferring what is on top.
+     *
+     * This returns the center or null if there is none.
+     */
+    private fun locate(text: String, inside: String = "body"): Pair<Float, Float>? = js("""
+        (() => {
+            const text = ${JSONObject.quote(text)};
+            const top = document.querySelector(".menu")
+                ?? [...document.querySelectorAll("dialog[open]")].pop()
+                ?? document.querySelector("$inside");
+            const found = [...top.querySelectorAll("*")].filter(e => {
+                const r = e.getBoundingClientRect();
+                return r.width && r.height
+                    && (e.getAttribute("aria-label") === text || e.textContent.trim() === text);
+            }).pop();
+            if (!found) {
+                return null;
+            }
+            found.scrollIntoView({ block: "nearest", inline: "nearest" });
+            const r = found.getBoundingClientRect();
+            return [(r.left + r.width / 2) * devicePixelRatio,
+                (r.top + r.height / 2) * devicePixelRatio];
+        })()
+    """)?.let {
+        val position = JSONArray(it)
+        position.getDouble(0).toFloat() to position.getDouble(1).toFloat()
+    }
+
+    private fun pageText() = js("document.body.innerText")
+
+    private fun waitFor(text: String, inside: String = "body"): Pair<Float, Float> {
+        repeat(100) {
+            locate(text, inside)?.let { return it }
+            Thread.sleep(200)
+        }
+        screenshot("erreur")
+        throw AssertionError("'$text' not found in ${pageText()}")
+    }
+
+    private fun waitUntilGone(text: String) = waitUntil("'$text' is still visible") {
+        locate(text) == null
+    }
+
+    private fun touch(text: String, duration: Long, inside: String = "body") {
+        waitFor(text, inside)
+        // Wait for the end of animations.
+        Thread.sleep(400)
+        val [x, y] = waitFor(text, inside)
+        val webView = webView()!!
+        val location = IntArray(2)
+        onMain { webView.getLocationOnScreen(location) }
+
+        val start = SystemClock.uptimeMillis()
+        fun send(action: Int, time: Long) = MotionEvent.obtain(
+            start, time, action, location[0] + x, location[1] + y, 0,
+        ).let {
+            it.source = InputDevice.SOURCE_TOUCHSCREEN
+            assertTrue(instrumentation.uiAutomation.injectInputEvent(it, true))
+            it.recycle()
+        }
+
+        send(MotionEvent.ACTION_DOWN, start)
+        Thread.sleep(duration)
+        send(MotionEvent.ACTION_UP, SystemClock.uptimeMillis())
+        Thread.sleep(300)
+    }
+
+    private fun tap(text: String) = touch(text, 40)
+
+    /** The names of the clouds are also shown next to their files. */
+    private fun tapPlace(name: String) = touch(name, 40, "#sidebar")
+
+    private fun hold(text: String) = touch(text, 900)
+
+    private fun back() {
+        instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        Thread.sleep(500)
+    }
+
+    private fun nativeTexts(): List<String> {
+        val nodes = mutableListOf<AccessibilityNodeInfo>()
+        instrumentation.uiAutomation.rootInActiveWindow?.let(nodes::add)
+        var index = 0
+        while (index < nodes.size) {
+            val node = nodes[index++]
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let(nodes::add)
+            }
+        }
+        return nodes.mapNotNull { it.text?.toString() }
+    }
+
+    /** CI saves these, so the result can be looked at. */
+    private fun screenshot(name: String) {
+        val dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+            ?: return
+        // Let the loading of thumbnails and animations finish.
+        Thread.sleep(1500)
+
+        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
+        File(dir).mkdirs()
+        File(dir, "commun-$name.png").outputStream().use {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
+
+    private fun createImage(file: File) {
+        val bitmap = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.rgb(20, 90, 160))
+        canvas.drawCircle(600f, 400f, 250f, Paint().apply { color = Color.YELLOW })
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+    }
+
+    private fun start(intent: Intent = Intent(appContext, FilesActivity::class.java)) =
+        appContext.startActivity(intent.addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+
+    /** Answers instead of other apps. */
+    private class OtherApps : Instrumentation.ActivityMonitor() {
+        val started = LinkedBlockingQueue<Intent>()
+        @Volatile
+        var picked: Intent? = null
+
+        override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+            when (intent.action) {
+                Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_CREATE_DOCUMENT ->
+                    Instrumentation.ActivityResult(Activity.RESULT_OK, picked)
+                Intent.ACTION_VIEW, Intent.ACTION_CHOOSER -> {
+                    started.add(intent)
+                    Instrumentation.ActivityResult(Activity.RESULT_OK, null)
+                }
+                else -> null
+            }
+
+        fun next(): Intent = started.poll(20, TimeUnit.SECONDS)
+            ?: throw AssertionError("No other app was started")
+    }
+
+    private fun useOtherApps(block: (OtherApps) -> Unit) {
+        val apps = OtherApps()
+        instrumentation.addMonitor(apps)
+        try {
+            block(apps)
+        } finally {
+            instrumentation.removeMonitor(apps)
+        }
+    }
+
+    @Test
+    fun useFiles() = useOtherApps { apps ->
+        createImage(File(cloudDir, "Vacances.jpg"))
+        File(cloudDir, "Notes.txt").writeText("Première ligne\nDeuxième ligne")
+        File(cloudDir, "Contrat.pdf").writeText("contrat")
+        File(cloudDir, "Achats").mkdirs()
+        File(phoneDir, "photo.txt").writeText("téléphone")
+
+        start()
+        // The files of the phone, the cloud, and the encrypted folder are visible right away.
+        waitFor("Android")
+        waitFor("Achats")
+        waitFor(VAULT)
+        screenshot("1-accueil")
+
+        tapPlace(CLOUD)
+        waitUntilGone("Android")
+        waitFor("Achats")
+        screenshot("2-cloud")
+        // The picture was loaded by Android's code.
+        waitUntil("thumbnail") {
+            js("[...document.querySelectorAll('.row img')].some(i => i.naturalWidth > 0)") == "true"
+        }
+
+        tap("Notes.txt")
+        waitUntil("text") { pageText()?.contains("Deuxième ligne") == true }
+        screenshot("3-texte")
+        back()
+        tap("Vacances.jpg")
+        waitUntil("photo") {
+            js("[...document.querySelectorAll('.stage img')].some(i => i.naturalWidth > 0)") == "true"
+        }
+        screenshot("4-photo")
+        back()
+        waitFor("Achats")
+
+        // Other files are opened with other apps.
+        tap("Contrat.pdf")
+        val view = apps.next()
+        assertEquals(Intent.ACTION_VIEW, view.action)
+        assertEquals("application/pdf", view.type)
+        assertEquals(CloudStore.uri("$CLOUD:Contrat.pdf"), view.data)
+
+        // Copy two files into the encrypted folder.
+        hold("Vacances.jpg")
+        tap("Notes.txt")
+        screenshot("5-selection")
+        tap("Copier")
+        tapPlace(VAULT)
+        waitUntilGone("Achats")
+        screenshot("6-coller")
+        tap("Coller ici")
+        waitFor("Vacances.jpg")
+        waitFor("Notes.txt")
+        assertEquals(setOf("Notes.txt", "Vacances.jpg"), RcloneRpc.listNames("$VAULT:").toSet())
+        assertFalse(cloudDir.walk().filter { it.parentFile != cloudDir }.any { "Notes" in it.name })
+        screenshot("7-coffre")
+
+        // Delete one of them again.
+        hold("Notes.txt")
+        tap("Supprimer")
+        screenshot("8-supprimer")
+        tap("Supprimer")
+        waitUntil("deletion") { RcloneRpc.listNames("$VAULT:") == listOf("Vacances.jpg") }
+
+        // Add a file that was chosen in Android's file picker.
+        apps.picked = Intent().setData(CloudStore.uri("$CLOUD:Contrat.pdf"))
+        tap("Ajouter")
+        tap("Ajouter des fichiers")
+        waitFor("Contrat.pdf")
+        waitUntil("added file") { "Contrat.pdf" in RcloneRpc.listNames("$VAULT:") }
+
+        // The files on the phone, and back again.
+        tapPlace(PHONE)
+        tap("Download")
+        tap("shared-test")
+        waitFor("photo.txt")
+        screenshot("9-telephone")
+        back()
+        waitFor("shared-test")
+        back()
+        waitFor("Download")
+
+        // Turning the phone must not start again from the beginning.
+        instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_90)
+        try {
+            waitFor("Download")
+            screenshot("10-paysage")
+        } finally {
+            instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_0)
+            instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
+        }
+        waitFor("Download")
+    }
+
+    @Test
+    fun useSettings() {
+        start()
+        tap("Paramètres")
+        waitFor("Sécurité et réglages")
+        screenshot("11-parametres")
+
+        // Secrets must not be in screenshots.
+        fun isSecure() = onMain {
+            activity()!!.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+        }
+        assertFalse(isSecure())
+        SharedCore.get(appContext).hideFromScreenshots(true)
+        waitUntil("secure") { isSecure() }
+        SharedCore.get(appContext).hideFromScreenshots(false)
+        waitUntil("not secure") { !isSecure() }
+
+        js("call('device.settings')")
+        val header = appContext.createConfigurationContext(
+            Configuration(appContext.resources.configuration).apply { setLocale(Locale.FRENCH) },
+        ).getString(R.string.pref_header_permissions)
+        waitUntil("settings") { header in nativeTexts() }
+        screenshot("12-reglages")
+
+        // Use the other interface and go back.
+        val prefs = Preferences(appContext)
+        prefs.classicFiles = true
+        back()
+        waitUntil("old interface") { activity() != null && webView() == null }
+        prefs.classicFiles = false
+        start()
+        waitFor("Paramètres")
+    }
+
+    @Test
+    fun useCommonFolder() {
+        RcloneRpc.createRemote(
+            CommonFolder.remoteName(CLOUD),
+            CommonFolder.type(CLOUD),
+            CommonFolder.options(CLOUD, true, "password", "password2"),
+        )
+        val files = "${CommonFolder.remoteName(CLOUD)}:${CommonFolder.FILES}"
+        RcloneRpc.mkdir(files)
+        createImage(File(phoneDir, "Vacances.jpg"))
+
+        // It's the start page.
+        start()
+        waitUntil("common folder") {
+            js("document.querySelector('.place[aria-current]').textContent.trim()") == "\"Commun\""
+        }
+        val core = SharedCore.get(appContext)
+        core.app.call("transfer", JSONObject()
+            .put("sources", JSONArray(listOf(File(phoneDir, "Vacances.jpg").toString())))
+            .put("target", files)
+            .put("conflict", "both")
+            .toString())
+        waitFor("Vacances.jpg")
+        assertEquals(listOf("Vacances.jpg"), RcloneRpc.listNames(files))
+        assertFalse(cloudDir.walk().any { "Vacances" in it.name })
+        // Changing something also starts the service that updates the copies.
+        waitUntil("up to date") {
+            !Preferences(appContext).commonDirty && core.commonTimes[CLOUD] != null
+        }
+        screenshot("13-commun")
+
+        // Both interfaces must know when the copies were updated.
+        val times = core.commonTimes
+        val prefs = Preferences(appContext)
+        prefs.classicFiles = true
+        CommonSync.claim(appContext)
+        assertEquals(times, prefs.commonTimes)
+        prefs.setCommonLastSuccess(CLOUD, 5)
+        prefs.classicFiles = false
+        CommonSync.claim(appContext)
+        assertEquals(mapOf(CLOUD to 5L), core.commonTimes)
+
+        // Another part of the app opens a cloud.
+        appContext.startActivity(FilesActivity.createIntent(appContext, CLOUD)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        waitUntil("cloud") {
+            js("document.querySelector('.place[aria-current]').textContent.trim()") == "\"$CLOUD\""
+        }
+    }
+
+    @Test
+    fun filesWithoutPath() {
+        // The app does not need any permissions for its own files.
+        val treeUri = DocumentsContract.buildTreeDocumentUri(
+            BuildConfig.DOCUMENTS_AUTHORITY, "$CLOUD:")
+        val folder = FileItem(DocumentStore.rootUri(treeUri), "Mes dossiers", true)
+        var allowed = listOf(folder)
+        val documents = SharedDocuments(appContext) { allowed }
+        val root = documents.folderId(folder)
+        assertTrue(root.startsWith("//") && root.endsWith("/Mes dossiers"))
+
+        fun names(id: String): List<String> = JSONArray(documents.list(id)).let { items ->
+            (0 until items.length()).map { items.getJSONObject(it).getString("name") }.sorted()
+        }
+        fun write(id: String, text: String) =
+            ParcelFileDescriptor.AutoCloseOutputStream(
+                ParcelFileDescriptor.adoptFd(documents.create(id).toInt()),
+            ).use { it.write(text.toByteArray()) }
+        fun read(id: String) =
+            ParcelFileDescriptor.AutoCloseInputStream(
+                ParcelFileDescriptor.adoptFd(documents.openRead(id).toInt()),
+            ).use { it.readBytes().decodeToString() }
+
+        File(cloudDir, "Projets/2026").mkdirs()
+        File(cloudDir, "Projets/2026/idées.txt").writeText("idées")
+        val dir = "$root/Projets/2026"
+        // Without listing the parents first.
+        assertEquals("idées", read("$dir/idées.txt"))
+        val stat = JSONObject(documents.stat("$dir/idées.txt"))
+        assertEquals("$dir/idées.txt", stat.getString("id"))
+        assertEquals(6L, stat.getLong("size"))
+        assertFalse(stat.getBoolean("dir"))
+        assertTrue(JSONObject(documents.stat(dir)).getBoolean("dir"))
+
+        documents.createDir("$dir/Été")
+        write("$dir/Été/a.txt", "contenu")
+        waitUntil("written") { read("$dir/Été/a.txt") == "contenu" }
+        assertEquals(listOf("idées.txt", "Été"), names(dir))
+
+        // An existing file must never be replaced or get a copy with another name.
+        assertThrows(Exception::class.java) { documents.create("$dir/idées.txt") }
+        assertThrows(Exception::class.java) { documents.createDir("$dir/Été") }
+        assertEquals(listOf("idées.txt", "Été"), names(dir))
+        assertEquals("idées", read("$dir/idées.txt"))
+
+        documents.rename("$dir/Été", "Hiver")
+        assertEquals("contenu", read("$dir/Hiver/a.txt"))
+        assertThrows(Exception::class.java) { documents.stat("$dir/Été/a.txt") }
+        assertThrows(Exception::class.java) { documents.rename("$dir/Hiver", "idées.txt") }
+        documents.delete("$dir/Hiver")
+        assertEquals(listOf("idées.txt"), names(dir))
+
+        // Files that were chosen separately.
+        val picked = documents.addPicked(CloudStore.uri("$CLOUD:Projets/2026/idées.txt"))
+        assertEquals("idées", read(picked))
+        assertEquals("idées.txt", JSONObject(documents.stat(picked)).getString("name"))
+        documents.releasePicked()
+        assertThrows(Exception::class.java) { documents.stat(picked) }
+
+        // The user can change their mind.
+        allowed = emptyList()
+        assertThrows(Exception::class.java) { SharedDocuments(appContext) { allowed }.list(root) }
+    }
+}

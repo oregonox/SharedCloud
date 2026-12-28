@@ -74,6 +74,7 @@ fun SettingsScreen(
     val requireAuth = remember(reloadPrefs) { prefs.requireAuth }
     val inactivityTimeout = remember(reloadPrefs) { prefs.inactivityTimeout }
     val isDebugMode = remember(reloadPrefs) { prefs.isDebugMode }
+    val classicFiles = remember(reloadPrefs) { prefs.classicFiles }
 
     var reloadPerms by remember { mutableIntStateOf(0) }
     val inhibitBatteryOpt = remember(reloadPerms) { Permissions.isInhibitingBatteryOpt(context) }
@@ -230,6 +231,7 @@ fun SettingsScreen(
             requireAuth = requireAuth,
             inactivityTimeout = inactivityTimeout,
             isDebugMode = isDebugMode,
+            classicFiles = classicFiles,
             rcloneVersion = Rcbridge.rbVersion(),
             onInhibitBatteryOptGrant = {
                 requestPermissionActivity.launch(Permissions.getInhibitBatteryOptIntent(context))
@@ -276,6 +278,10 @@ fun SettingsScreen(
                 reloadPrefs++
             },
             onLockNow = onLockNow,
+            onClassicFilesChange = { enabled ->
+                prefs.classicFiles = enabled
+                reloadPrefs++
+            },
             onDebugModeChange = { enabled ->
                 prefs.isDebugMode = enabled
                 reloadPrefs++
@@ -344,6 +350,7 @@ private fun SettingsContent(
     requireAuth: Boolean,
     inactivityTimeout: Int,
     isDebugMode: Boolean,
+    classicFiles: Boolean,
     rcloneVersion: String,
     onInhibitBatteryOptGrant: () -> Unit,
     onNotificationsGrant: () -> Unit,
@@ -358,6 +365,7 @@ private fun SettingsContent(
     onRequireAuthChange: (Boolean) -> Unit,
     onInactivityTimeoutChange: (Int) -> Unit,
     onLockNow: () -> Unit,
+    onClassicFilesChange: (Boolean) -> Unit,
     onDebugModeChange: (Boolean) -> Unit,
     onSourceRepoOpen: () -> Unit,
     onUpstreamRepoOpen: () -> Unit,
@@ -430,14 +438,18 @@ private fun SettingsContent(
                     (R.string.setup_vault_name to R.string.setup_vault_desc),
         )
 
-        item(key = "setup") {
+        // The shared interface has its own settings for these.
+        if (classicFiles) item(key = "setup") {
             PreferenceCategory(
                 title = { Text(text = stringResource(R.string.pref_header_setup)) },
                 modifier = Modifier.animateItem(),
             )
         }
 
-        itemsIndexed(setupItems, key = { _, item -> "setup_${item.first}" }) { index, item ->
+        if (classicFiles) itemsIndexed(
+            setupItems,
+            key = { _, item -> "setup_${item.first}" },
+        ) { index, item ->
             Preference(
                 onClick = { onSetup(item.first) },
                 enabled = importExportState == null,
@@ -474,14 +486,14 @@ private fun SettingsContent(
             )
         }
 
-        item(key = "common_header") {
+        if (classicFiles) item(key = "common_header") {
             PreferenceCategory(
                 title = { Text(text = stringResource(R.string.common_title)) },
                 modifier = Modifier.animateItem(),
             )
         }
 
-        item(key = "common") {
+        if (classicFiles) item(key = "common") {
             Preference(
                 onClick = {
                     if (hasCommon) {
@@ -506,14 +518,14 @@ private fun SettingsContent(
             )
         }
 
-        item(key = "phone_access_header") {
+        if (classicFiles) item(key = "phone_access_header") {
             PreferenceCategory(
                 title = { Text(text = stringResource(R.string.files_header_phone)) },
                 modifier = Modifier.animateItem(),
             )
         }
 
-        item(key = "phone_access") {
+        if (classicFiles) item(key = "phone_access") {
             Preference(
                 onClick = { showPhoneAccessDialog = true },
                 shapes = BetterSegmentedShapes.single(),
@@ -523,14 +535,14 @@ private fun SettingsContent(
             )
         }
 
-        item(key = "configuration") {
+        if (classicFiles) item(key = "configuration") {
             PreferenceCategory(
                 title = { Text(text = stringResource(R.string.pref_header_configuration)) },
                 modifier = Modifier.animateItem(),
             )
         }
 
-        item(key = "import_configuration") {
+        if (classicFiles) item(key = "import_configuration") {
             Preference(
                 onClick = {
                     scope.launch {
@@ -549,7 +561,7 @@ private fun SettingsContent(
             )
         }
 
-        item(key = "export_configuration") {
+        if (classicFiles) item(key = "export_configuration") {
             Preference(
                 onClick = onConfigurationExport,
                 enabled = importExportState == null,
@@ -567,11 +579,22 @@ private fun SettingsContent(
             )
         }
 
+        item(key = "classic_files") {
+            SwitchPreference(
+                checked = classicFiles,
+                onCheckedChange = onClassicFilesChange,
+                shapes = BetterSegmentedShapes.top(),
+                title = { Text(text = stringResource(R.string.pref_classic_files_name)) },
+                summary = { Text(text = stringResource(R.string.pref_classic_files_desc)) },
+                modifier = Modifier.animateItem(),
+            )
+        }
+
         item(key = "add_file_extension") {
             SwitchPreference(
                 checked = addFileExtension,
                 onCheckedChange = onAddFileExtensionChange,
-                shapes = BetterSegmentedShapes.top(),
+                shapes = BetterSegmentedShapes.middle(),
                 title = { Text(text = stringResource(R.string.pref_add_file_extension_name)) },
                 summary = { Text(text = stringResource(R.string.pref_add_file_extension_desc)) },
                 modifier = Modifier.animateItem(),
@@ -832,6 +855,7 @@ private fun PreviewSettingsScreen() {
                 requireAuth = true,
                 inactivityTimeout = 60,
                 isDebugMode = true,
+                classicFiles = true,
                 rcloneVersion = "1.74.2-rsaf.0",
                 onInhibitBatteryOptGrant = {},
                 onNotificationsGrant = {},
@@ -846,6 +870,7 @@ private fun PreviewSettingsScreen() {
                 onRequireAuthChange = {},
                 onInactivityTimeoutChange = {},
                 onLockNow = {},
+                onClassicFilesChange = {},
                 onDebugModeChange = {},
                 onSourceRepoOpen = {},
                 onUpstreamRepoOpen = {},

@@ -525,7 +525,7 @@ func TestAttached(t *testing.T) {
 	times := a.CommonTimes()
 	expect(t, a.mustCall("delete", params{"ids": []string{status.Files + "/a.txt"}}), []string{})
 	a.state.change(func(s *stateData) { s.Common.Success = map[string]int64{} })
-	a.noError(a.AddCommonTimes(times))
+	a.noError(a.SetCommonTimes(times))
 	expect(t, a.SyncCommon(""), true)
 	expect(t, tree(t, safe), "")
 

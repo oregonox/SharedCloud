@@ -100,6 +100,10 @@ object RcloneConfig {
             }
         }
 
+    /** The shared code can also import and export the config, which needs the password. */
+    val passwordForSharedCode: String
+        get() = hardwareWrappedPassword.value
+
     private fun setConfigLocked(path: String, password: Password) {
         val error = RbError()
 

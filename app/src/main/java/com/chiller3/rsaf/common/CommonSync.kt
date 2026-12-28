@@ -18,6 +18,7 @@ import com.chiller3.rsaf.files.FileItem
 import com.chiller3.rsaf.files.toFilesString
 import com.chiller3.rsaf.rclone.RcloneRpc
 import com.chiller3.rsaf.rclone.VfsCache
+import com.chiller3.rsaf.shared.SharedCore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -59,6 +60,7 @@ object CommonSync {
     private const val CHECK_INTERVAL_MS = 60 * 60 * 1000L
     /** For problems that may need the user's help. */
     private const val RETRY_INTERVAL_MS = 5 * 60 * 1000L
+    private const val CLAIM_INTERVAL_MS = 50L
 
     private val _status = MutableStateFlow(CommonStatus())
     val status = _status.asStateFlow()
@@ -137,6 +139,7 @@ object CommonSync {
     fun cancel() {
         cancelled = true
         transfer?.cancel()
+        SharedCore.current?.app?.stopCommon()
     }
 
     val bytes: Long
@@ -155,6 +158,11 @@ object CommonSync {
         cancelled = false
 
         try {
+            claimLocked(context, prefs)
+            if (!prefs.classicFiles) {
+                return runShared(context, prefs)
+            }
+
             while (true) {
                 requested.set(false)
 
@@ -179,6 +187,62 @@ object CommonSync {
         } finally {
             running.set(false)
         }
+    }
+
+    /**
+     * Only one of the two interfaces is used, and it needs to know when the copies were updated by
+     * the other one. Otherwise, files that were deleted would come back from an old copy. This must
+     * not be called from the main thread.
+     */
+    fun claim(context: Context) {
+        val prefs = Preferences(context)
+
+        while (prefs.classicFiles == prefs.commonTimesShared) {
+            if (running.compareAndSet(false, true)) {
+                try {
+                    claimLocked(context, prefs)
+                } finally {
+                    running.set(false)
+                }
+            } else {
+                // This was started before the user has chosen the other interface.
+                cancel()
+                Thread.sleep(CLAIM_INTERVAL_MS)
+            }
+        }
+    }
+
+    private fun claimLocked(context: Context, prefs: Preferences) {
+        val shared = !prefs.classicFiles
+        if (shared == prefs.commonTimesShared) {
+            return
+        }
+
+        val core = SharedCore.get(context)
+        if (shared) {
+            core.commonTimes = prefs.commonTimes
+        } else {
+            prefs.commonTimes = core.commonTimes
+            prefs.commonLastRun = 0
+        }
+        prefs.commonTimesShared = shared
+    }
+
+    /** Let the code that is also used on Windows do the work. */
+    private fun runShared(context: Context, prefs: Preferences): Boolean {
+        requested.set(false)
+
+        val missing = when (findObstacle(context, prefs)) {
+            CommonWaiting.NETWORK -> "network"
+            CommonWaiting.WIFI -> "wifi"
+            null -> ""
+        }
+        // The service starts this again if something is changed in the meantime.
+        val success = SharedCore.get(context).app.syncCommon(missing)
+        // This may be used again later.
+        prefs.commonDirty = !success || requested.get()
+        _status.value = CommonStatus(dirty = prefs.commonDirty)
+        return !prefs.commonDirty
     }
 
     private fun findObstacle(context: Context, prefs: Preferences): CommonWaiting? {

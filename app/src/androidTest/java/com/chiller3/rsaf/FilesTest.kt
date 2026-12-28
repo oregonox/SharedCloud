@@ -86,6 +86,8 @@ class FilesTest {
         frenchContext = appContext.createConfigurationContext(
             Configuration(appContext.resources.configuration).apply { setLocale(Locale.FRENCH) })
         AppLock.onAuthSuccess()
+        // This is about the interface that only exists on Android, unlike SharedTest.
+        Preferences(appContext).classicFiles = true
 
         // This is what the user does on the page that Android opens.
         shell("appops set --uid ${appContext.packageName} MANAGE_EXTERNAL_STORAGE allow")
@@ -115,6 +117,7 @@ class FilesTest {
     @After
     fun tearDown() {
         AppLock.onAuthSuccess()
+        Preferences(appContext).classicFiles = false
 
         RcloneRpc.deleteRemote(VAULT)
         if (CLOUD in RcloneRpc.remoteNames) {

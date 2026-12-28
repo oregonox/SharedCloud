@@ -262,4 +262,13 @@
         <item quantity="many">À jour dans %1$d clouds</item>
         <item quantity="other">À jour dans %1$d clouds</item>
     </plurals>
+
+    <!-- The interface that is also used on Windows -->
+    <string name="pref_classic_files_name">Ancien affichage</string>
+    <string name="pref_classic_files_desc">Utiliser l\'explorateur précédent, à la place de celui que MesDrives a aussi sur Windows.</string>
+    <string name="files_error_not_found">Ce fichier ou ce dossier n\'existe plus.</string>
+    <string name="files_error_duplicate">Ce dossier contient deux éléments du même nom. Renommez l\'un des deux avec une autre appli.</string>
+    <string name="shared_error_hidden">Ouvrez MesDrives, puis réessayez.</string>
+    <string name="shared_error_busy">Un autre choix est encore ouvert.</string>
+    <string name="shared_error_start">MesDrives n\'a pas pu démarrer. Fermez l\'appli, puis rouvrez-la.</string>
 </resources>

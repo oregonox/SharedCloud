@@ -45,6 +45,8 @@ type App struct {
 	// Whether files of clouds have to be downloaded for opening them. Android
 	// lets other apps access them directly.
 	downloads bool
+	// Whether the host can create pictures.
+	pictures bool
 	// Set if the configuration can't be read.
 	broken string
 
@@ -85,6 +87,7 @@ func NewApp(dir string, host Host, docs Documents) (*App, error) {
 		return nil, err
 	}
 	a.downloads = d.Platform != platformAndroid
+	a.pictures = d.Pictures
 	documents = docs
 	configChanged = host.ConfigChanged
 	a.setup = &setup{app: a}
@@ -721,9 +724,7 @@ func (a *App) image(ctx context.Context, id string) (*Resource, error) {
 }
 
 func (a *App) picture(id string, size int) (*Resource, error) {
-	if d, _, err := a.device(); err != nil {
-		return nil, err
-	} else if !d.Pictures || a.broken != "" {
+	if !a.pictures || a.broken != "" {
 		return nil, errNotFound
 	}
 	data, err := a.host.Picture(id, size)

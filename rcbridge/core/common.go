@@ -376,18 +376,17 @@ func (a *App) CommonTimes() string {
 	return string(data)
 }
 
-// AddCommonTimes is for hosts that also have another way for updating the
+// SetCommonTimes is for hosts that also have another way for updating the
 // copies. Otherwise, files that were deleted would be restored from a copy that
-// seems to be new.
-func (a *App) AddCommonTimes(data string) error {
-	var times map[string]int64
+// seems to be new. A copy that is missing here is merged again.
+func (a *App) SetCommonTimes(data string) error {
+	times := map[string]int64{}
 	if err := json.Unmarshal([]byte(data), &times); err != nil {
 		return err
 	}
 	a.state.change(func(s *stateData) {
-		for cloud, value := range times {
-			s.Common.Success[cloud] = max(value, s.Common.Success[cloud])
-		}
+		s.Common.Success = times
+		s.Common.LastRun = 0
 	})
 	return nil
 }

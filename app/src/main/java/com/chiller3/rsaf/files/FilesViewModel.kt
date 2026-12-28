@@ -291,6 +291,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
             val home = try {
                 withContext(Dispatchers.IO) {
                     val app = getApplication<Application>()
+                    CommonSync.claim(app)
                     val common = CommonFolder.cleanUp(prefs::getCommonLastSuccess)
                     val raw = RcloneRpc.remoteConfigsRaw
                     val configs = RcloneRpc.remoteConfigs

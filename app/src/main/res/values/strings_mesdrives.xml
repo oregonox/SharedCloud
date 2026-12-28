@@ -253,4 +253,13 @@
         <item quantity="one">Up to date in %1$d cloud</item>
         <item quantity="other">Up to date in %1$d clouds</item>
     </plurals>
+
+    <!-- The interface that is also used on Windows -->
+    <string name="pref_classic_files_name">Old display</string>
+    <string name="pref_classic_files_desc">Use the previous file explorer instead of the one that MesDrives also has on Windows.</string>
+    <string name="files_error_not_found">This file or folder does not exist anymore.</string>
+    <string name="files_error_duplicate">This folder contains two items with the same name. Rename one of them with another app.</string>
+    <string name="shared_error_hidden">Open MesDrives and try again.</string>
+    <string name="shared_error_busy">Another choice is still open.</string>
+    <string name="shared_error_start">MesDrives could not be started. Close the app and open it again.</string>
 </resources>

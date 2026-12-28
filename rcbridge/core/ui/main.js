@@ -428,11 +428,16 @@ listen({
 });
 // Files may have been changed by other apps in the meantime.
 async function appResumed() {
-    if (inDialog() || menu || searching || view.page === "settings") {
-        return;
-    }
     await attempt(refreshHome);
-    load();
+    if (!inDialog() && !menu && !searching) {
+        load();
+    }
+}
+
+// Another part of the app wants to show something.
+async function appShow(target) {
+    await attempt(refreshHome);
+    go(target);
 }
 
 window.runtime?.OnFileDrop?.((x, y, paths) => filesDropped(paths), false);

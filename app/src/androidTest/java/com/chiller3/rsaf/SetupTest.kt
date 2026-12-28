@@ -52,6 +52,8 @@ class SetupTest {
     fun setUp() {
         appContext = instrumentation.targetContext
         AppLock.onAuthSuccess()
+        // This is about the interface that only exists on Android, unlike SharedTest.
+        Preferences(appContext).classicFiles = true
 
         base = "testing." + RandomUtils.generatePassword(16, RandomUtils.ASCII_ALPHANUMERIC)
         vault = "$base-vault"
@@ -64,6 +66,7 @@ class SetupTest {
     @After
     fun tearDown() {
         AppLock.onAuthSuccess()
+        Preferences(appContext).classicFiles = false
 
         for (remote in arrayOf(vault, base)) {
             if (remote in RcloneRpc.remoteNames) {

@@ -48,7 +48,7 @@ abstract class BaseActivity : ComponentActivity() {
     private lateinit var activityManager: ActivityManager
     private var isCoveredBySafeActivity = false
 
-    /** Whether screenshots are always blocked because the activity shows secrets. */
+    /** Whether screenshots are blocked because the activity shows secrets. */
     protected open val alwaysSecure = false
 
     override fun onCreate(savedInstanceState: Bundle?) {

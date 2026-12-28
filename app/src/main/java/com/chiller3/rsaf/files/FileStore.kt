@@ -251,6 +251,26 @@ class DocumentStore(private val resolver: ContentResolver) : LocalStore {
     override fun openWrite(item: FileItem): ParcelFileDescriptor =
         resolver.openFileDescriptor(item.uri, "wt") ?: throw FileNotFoundException()
 
+    /** Get the current details of a file or null if it does not exist anymore. */
+    fun reload(item: FileItem): FileItem? = try {
+        resolver.query(item.uri, PROJECTION, null, null, null)?.use {
+            if (it.moveToFirst()) {
+                item.copy(
+                    name = it.getString(1) ?: item.name,
+                    size = if (item.isDir || it.isNull(3)) -1 else it.getLong(3),
+                    modified = if (it.isNull(4)) 0 else it.getLong(4),
+                )
+            } else {
+                null
+            }
+        }
+    } catch (_: FileNotFoundException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        // This is how Android reports files that don't exist.
+        null
+    }
+
     /** Get the details of a file that the user has chosen in Android's file picker. */
     fun openable(uri: Uri): FileItem {
         val projection = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)

@@ -11,10 +11,12 @@ import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.compose.runtime.Composable
 import com.chiller3.rsaf.BaseActivity
+import com.chiller3.rsaf.Preferences
 import com.chiller3.rsaf.rclone.KeepAliveService
 import com.chiller3.rsaf.settings.SettingsActivity
 import com.chiller3.rsaf.setup.SetupActivity
 import com.chiller3.rsaf.setup.SetupType
+import com.chiller3.rsaf.shared.SharedPage
 import com.chiller3.rsaf.ui.theme.AppTheme
 
 /** The file explorer, which is what the user sees when opening the app. */
@@ -37,9 +39,21 @@ class FilesActivity : BaseActivity() {
 
     private val viewModel: FilesViewModel by viewModels()
 
+    /** The interface that is also used on Windows. The view model is only used without it. */
+    private var page: SharedPage? = null
+    private var hidesFromScreenshots = false
+
+    override val alwaysSecure: Boolean
+        get() = hidesFromScreenshots
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (!Preferences(this).classicFiles) {
+            page = SharedPage(this, ::hideFromScreenshots)
+        }
+
         super.onCreate(savedInstanceState)
 
+        page?.onCreate()
         KeepAliveService.startWithScanOnce(this)
 
         if (savedInstanceState == null) {
@@ -53,7 +67,35 @@ class FilesActivity : BaseActivity() {
         openRemote(intent)
     }
 
+    override fun onResume() {
+        super.onResume()
+
+        if ((page == null) != Preferences(this).classicFiles) {
+            // The user has chosen the other interface in the settings.
+            recreate()
+            return
+        }
+        page?.onResume()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+
+        page?.onDestroy()
+    }
+
+    private fun hideFromScreenshots(hide: Boolean) {
+        hidesFromScreenshots = hide
+        // This updates the window.
+        onWindowFocusChanged(hasWindowFocus())
+    }
+
     private fun openRemote(intent: Intent) {
+        page?.let {
+            it.open(intent.getStringExtra(EXTRA_REMOTE), intent.getBooleanExtra(EXTRA_COMMON, false))
+            return
+        }
+
         if (intent.getBooleanExtra(EXTRA_COMMON, false)) {
             viewModel.openCommon()
         } else {
@@ -63,6 +105,11 @@ class FilesActivity : BaseActivity() {
 
     @Composable
     override fun ActivityContent() {
+        page?.let {
+            it.Content()
+            return
+        }
+
         AppTheme {
             FilesScreen(
                 viewModel = viewModel,
