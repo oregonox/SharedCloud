@@ -530,7 +530,7 @@ val rcbridgeRaw = tasks.register("rcbridgeRaw") {
         File(rcbridgeSrcDir, "go.sum"),
         // All sources, so that new files can't be forgotten.
         fileTree(rcbridgeSrcDir) {
-            include("*.go", "envhack/*.go")
+            include("*.go", "envhack/*.go", "core/*.go", "core/ui/*")
             exclude("*_test.go")
         },
         golang.map { it.outputs.files },
@@ -584,6 +584,7 @@ val rcbridgeRaw = tasks.register("rcbridgeRaw") {
                 "-trimpath",
                 "-ldflags=${ldflags.joinToString(" ")}",
                 ".",
+                "./core",
             )
             environment(
                 // gomobile only supports finding gobind in $PATH. binDir is listed before goBinDir

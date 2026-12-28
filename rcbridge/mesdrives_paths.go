@@ -1,14 +1,13 @@
 // SPDX-FileCopyrightText: 2026 MesDrives contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-//go:build !android
-
-// Additions for the Windows app, which works with paths instead of file
-// descriptors.
+// Additions for the core package, which works with paths and open files instead
+// of file descriptors.
 package rcbridge
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"syscall"
@@ -25,12 +24,25 @@ func (t *RbTransfer) UploadFile(path string, doc string) error {
 	}
 	defer in.Close()
 
+	return t.UploadFrom(in, doc, 0)
+}
+
+// UploadFrom uploads an open file. If the modification time is 0, then the one
+// of the file is used. The size of pipes is unknown.
+func (t *RbTransfer) UploadFrom(in *os.File, doc string, modTimeMs int64) error {
 	info, err := in.Stat()
 	if err != nil {
 		return err
 	}
 
-	return t.upload(in, doc, info.Size(), info.ModTime().UnixMilli())
+	size := info.Size()
+	if !info.Mode().IsRegular() {
+		size = -1
+	}
+	if modTimeMs == 0 {
+		modTimeMs = info.ModTime().UnixMilli()
+	}
+	return t.upload(in, doc, size, modTimeMs)
 }
 
 // DownloadFile downloads to a new local file, which must not exist yet.
@@ -40,15 +52,28 @@ func (t *RbTransfer) DownloadFile(doc string, path string) error {
 		return err
 	}
 
-	err = t.download(doc, out)
+	return t.DownloadTo(doc, out)
+}
+
+// DownloadTo downloads to an open file, which is always closed.
+func (t *RbTransfer) DownloadTo(doc string, out *os.File) error {
+	err := t.download(doc, out)
 	if err == nil {
-		// Some errors, like a full disk, may only be reported here.
-		err = out.Sync()
+		err = SyncFile(out)
 	}
 	if closeErr := out.Close(); err == nil {
 		err = closeErr
 	}
 	return err
+}
+
+// SyncFile waits until everything is stored. Some errors, like a full disk, may
+// only be reported here. This does nothing for pipes.
+func SyncFile(file *os.File) error {
+	if err := file.Sync(); err != nil && !errors.Is(err, syscall.EINVAL) {
+		return err
+	}
+	return nil
 }
 
 // RbFileInfo is the current state of a file in a cloud, without any caching.
@@ -108,19 +133,19 @@ func (e *RbError) AsError() error {
 	if e.Msg == "" && e.Code == 0 {
 		return nil
 	}
-	return &DesktopError{Msg: e.Msg, Errno: syscall.Errno(e.Code)}
+	return &CallError{Msg: e.Msg, Errno: syscall.Errno(e.Code)}
 }
 
-// DesktopError keeps the message and what kind of error it is.
-type DesktopError struct {
+// CallError keeps the message and what kind of error it is.
+type CallError struct {
 	Msg   string
 	Errno syscall.Errno
 }
 
-func (e *DesktopError) Error() string {
+func (e *CallError) Error() string {
 	return e.Msg
 }
 
-func (e *DesktopError) Unwrap() error {
+func (e *CallError) Unwrap() error {
 	return e.Errno
 }

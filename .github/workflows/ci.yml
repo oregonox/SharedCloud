@@ -46,7 +46,7 @@ jobs:
         env:
           # Bionic exposes environ by default, but glibc does not.
           CGO_CFLAGS: -D_GNU_SOURCE
-        run: go test -ldflags=-checklinkname=0 .
+        run: go test -ldflags=-checklinkname=0 . ./core
 
       - name: Get NDK version
         id: get_version

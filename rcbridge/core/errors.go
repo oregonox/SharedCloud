@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 MesDrives contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-package main
+package core
 
 import (
 	"errors"
@@ -17,8 +17,8 @@ type clearError string
 func (e clearError) Error() string { return string(e) }
 
 const (
-	errNoAccess     = clearError("Windows ne donne pas accès à ce fichier ou à ce dossier.")
-	errInUse        = clearError("Ce fichier est ouvert dans un autre programme. Fermez-le, puis réessayez.")
+	errNoAccess     = clearError("MesDrives n'a pas accès à ce fichier ou à ce dossier.")
+	errInUse        = clearError("Ce fichier est ouvert dans une autre appli. Fermez-le, puis réessayez.")
 	errTypeConflict = clearError("Un dossier et un fichier ont le même nom.")
 	errSameFile     = clearError("C'est le même fichier.")
 	errIntoItself   = clearError("Un dossier ne peut pas être copié dans lui-même.")
@@ -30,7 +30,11 @@ const (
 	errLink         = clearError("C'est un lien vers un autre dossier : il n'est pas copié.")
 	errChanged      = clearError("Ce fichier a changé pendant la copie. L'original est conservé.")
 	errQuotaFull    = clearError("L'espace de stockage est plein. Libérez de la place, puis réessayez.")
+	errNotDirectly  = clearError("Cet élément ne peut pas être déplacé directement.")
 	errCancelled    = clearError("Opération annulée.")
+	errPlace        = clearError("Cet emplacement ne peut pas être déplacé, renommé ou supprimé.")
+	errDuplicate    = clearError("Ce dossier contient deux éléments du même nom. Renommez l'un des deux avec une autre appli.")
+	errUploading    = clearError("Une autre appli envoie encore des fichiers dans ce cloud. Réessayez dans un instant.")
 	errBusy         = clearError("Une autre opération est en cours. Attendez qu'elle soit terminée.")
 )
 
@@ -60,9 +64,9 @@ var friendlyErrors = []struct {
 	{"La session a expiré. Ouvrez les paramètres, puis « Se reconnecter » à côté de ce cloud.", []string{
 		"invalid_grant", "token expired", "couldn't fetch token", "empty token found",
 		"api_key_not_found", "invalid_api_key", "invalid credentials", "unauthorized", "error 401"}},
-	{"Connexion non sûre : quelque chose l'intercepte sur ce PC ou ce réseau, par exemple un filtre ou un réseau d'entreprise.", []string{
+	{"Connexion non sûre : quelque chose l'intercepte sur cet appareil ou ce réseau, par exemple un filtre ou un réseau d'entreprise.", []string{
 		"certificate signed by unknown authority", "certificate is not trusted"}},
-	{"Le port 53682 de ce PC est déjà utilisé. Fermez les autres programmes qui utilisent rclone, puis réessayez.", []string{
+	{"Le port 53682 est déjà utilisé. Fermez les autres applis qui utilisent rclone, puis réessayez.", []string{
 		"failed to start auth webserver"}},
 	{"Pas de connexion. Vérifiez votre accès à Internet, puis réessayez.", []string{
 		"no such host", "network is unreachable", "no route to host", "dial tcp",
@@ -105,6 +109,9 @@ func friendly(err error) string {
 	message, _, _ = strings.Cut(message, "\n")
 	return message
 }
+
+// Friendly returns a clear message in French, if possible.
+func Friendly(err error) string { return friendly(err) }
 
 func isNotFound(err error) bool {
 	return err != nil && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, rfs.ErrorObjectNotFound) ||

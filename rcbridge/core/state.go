@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 MesDrives contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-package main
+package core
 
 import (
 	"encoding/json"
@@ -11,7 +11,9 @@ import (
 )
 
 type commonState struct {
-	Dirty   bool              `json:"dirty"`
+	Dirty bool `json:"dirty"`
+	// When all copies were last checked.
+	LastRun int64             `json:"lastRun"`
 	Success map[string]int64  `json:"success"`
 	Errors  map[string]string `json:"errors"`
 }

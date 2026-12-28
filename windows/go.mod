@@ -9,10 +9,8 @@ replace rcbridge => ../rcbridge
 replace github.com/t3rm1n4l/go-mega v0.0.0-20260717075258-c6acd6a5bd04 => github.com/chenxiaolong/go-mega v0.0.0-20260731225321-0ece8089a5c0
 
 require (
-	github.com/rclone/rclone v1.76.1
 	github.com/wailsapp/wails/v2 v2.17.5
 	golang.org/x/sys v0.51.0
-	golang.org/x/text v0.45.0
 	rcbridge v0.0.0
 )
 
@@ -179,6 +177,7 @@ require (
 	github.com/putdotio/go-putio/putio v0.0.0-20200123120452-16d982cac2b8 // indirect
 	github.com/rclone/Proton-API-Bridge v1.0.5 // indirect
 	github.com/rclone/go-proton-api v1.0.4 // indirect
+	github.com/rclone/rclone v1.76.1 // indirect
 	github.com/relvacode/iso8601 v1.7.0 // indirect
 	github.com/rfjakob/eme v1.2.0 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
@@ -225,6 +224,7 @@ require (
 	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/term v0.49.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	google.golang.org/api v0.304.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261005182115-fad411399dd8 // indirect

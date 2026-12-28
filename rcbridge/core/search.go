@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 MesDrives contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-package main
+package core
 
 import (
 	"sync"

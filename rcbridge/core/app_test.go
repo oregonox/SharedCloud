@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 MesDrives contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-package main
+package core
 
 import (
 	"bytes"
@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"rcbridge/core/fakehost"
 )
 
 var none = []transferFailure{}
@@ -185,7 +187,7 @@ func TestCommon(t *testing.T) {
 	step := a.mustCall("setup.common", params{"cloud": "Un"}).(map[string]any)
 	password, password2 := step["password"].(string), step["password2"].(string)
 	a.mustCall("setup.create", params{"password": password[len(password)-4:], "password2": password2[len(password2)-4:]})
-	a.start()
+	a.Start()
 
 	synced := func() bool {
 		status, err := a.common.status()
@@ -254,7 +256,7 @@ func TestCommon(t *testing.T) {
 	}
 	expect(t, a.mustCall("setup.common", params{"cloud": "Un"}).(map[string]any)["existing"], true)
 	a.mustCall("setup.open", params{"password": password, "password2": password2})
-	a.stop()
+	a.Stop()
 }
 
 func TestOpenedFiles(t *testing.T) {
@@ -280,7 +282,7 @@ func TestOpenedFiles(t *testing.T) {
 	a.write(one+"/a.txt", "cloud")
 	a.write(path, "pc!")
 	a.wait("conflict", func() bool { return tree(t, one) == "a (modifié sur ce PC).txt=pc! a.txt=cloud b.txt=b p.exe=p" })
-	expect(t, (<-a.events)[1].(params)["conflict"], true)
+	expect(t, (<-a.events)[1].(map[string]any)["conflict"], true)
 
 	// Renamed while it is open.
 	path, _, err = a.opened.get("Un:b.txt")
@@ -306,8 +308,8 @@ func TestOpenedFiles(t *testing.T) {
 func TestConfig(t *testing.T) {
 	a := newTestApp(t, map[string]string{"Un": fakeCloud})
 	export := a.pc + "/mesdrives.conf"
-	a.pickSave = func(string, string) (string, error) { return export, nil }
-	a.pickFiles = func(string) ([]string, error) { return []string{export}, nil }
+	a.host.Target = func() string { return export }
+	a.host.Next = func() []string { return []string{export} }
 
 	if _, message := a.call("export", params{"password": "court"}); message == "" {
 		t.Fatal("weak password")
@@ -325,7 +327,7 @@ func TestConfig(t *testing.T) {
 	expect(t, configs["Un"]["type"], fakeCloud)
 
 	// The next start uses the same file.
-	again, err := newApp(a.dir)
+	again, err := NewApp(a.dir, a.host, nil)
 	a.noError(err)
 	expect(t, again.broken, "")
 	configs, _ = remoteConfigs()
@@ -334,7 +336,7 @@ func TestConfig(t *testing.T) {
 	// Another Windows account can't read it and nothing gets lost.
 	a.noError(os.WriteFile(a.keyPath(), []byte("autre"), 0o600))
 	before, _ := os.ReadFile(a.configPath())
-	again, err = newApp(a.dir)
+	again, err = NewApp(a.dir, a.host, nil)
 	a.noError(err)
 	if again.broken == "" {
 		t.Fatal("unreadable configuration was accepted")
@@ -347,7 +349,7 @@ func TestConfig(t *testing.T) {
 	a.noError(again.reset())
 	backups, _ := filepath.Glob(a.dir + "/*.ancien-*")
 	expect(t, len(backups), 2)
-	again.stop()
+	again.Stop()
 }
 
 func TestSearch(t *testing.T) {
@@ -378,5 +380,170 @@ func TestImages(t *testing.T) {
 	expect(t, response.Header().Get("Content-Type"), "image/png")
 	// Nothing except images, otherwise a file could run in the window.
 	expect(t, get("/image?id="+a.pc+"/a.html").Code, 404)
-	expect(t, get("/image?id=Un:absent.png").Code, 500)
+	expect(t, get("/image?id=Un:absent.png").Code, 404)
+	expect(t, get("/thumbnail?id=Un:a.png").Code, 404)
+
+	// The interface itself.
+	expect(t, get("/").Header().Get("Content-Type"), "text/html; charset=utf-8")
+	expect(t, get("/main.js").Code, 200)
+	expect(t, get("/../app.go").Code, 404)
+	expect(t, get("/absent.js").Code, 404)
+}
+
+// Folders without a path, like the ones that are chosen on a phone.
+func TestDocuments(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("only for Android")
+	}
+	a := newTestAppFor(t, platformAndroid, map[string]string{"Un": fakeCloud})
+	one := filepath.Join(a.clouds, "Un")
+	real := a.pc + "/reel"
+	a.write(real+"/doc/a.txt", "a")
+	folder := a.host.Docs.Add(real)
+
+	// Every combination of places.
+	a.write(one+"/b.txt", "b")
+	a.write(a.pc+"/c.txt", "c")
+	expect(t, a.transfer(folder, true, keepBoth, "Un:b.txt").Failures, none)
+	expect(t, a.transfer(folder, true, keepBoth, a.pc+"/c.txt").Failures, none)
+	expect(t, tree(t, real), "b.txt=b c.txt=c doc/a.txt=a")
+	expect(t, a.transfer("Un:", true, keepBoth, folder+"/doc").Failures, none)
+	expect(t, tree(t, one), "doc/a.txt=a")
+	expect(t, a.transfer(a.pc, false, keepBoth, folder+"/b.txt").Failures, none)
+	expect(t, a.transfer(folder+"/doc", false, keepBoth, folder+"/b.txt").Failures[0].Message, string(errNotFound))
+	expect(t, a.mustCall("mkdir", params{"id": folder, "name": "doc"}).(map[string]any)["id"], folder+"/doc")
+	expect(t, a.transfer(folder+"/doc", true, keepBoth, folder+"/b.txt").Failures, none)
+	expect(t, tree(t, real), "c.txt=c doc/b.txt=b")
+
+	// Replacing keeps the old file until the new one is complete.
+	a.write(one+"/c.txt", "neuf")
+	real2 := func() string { return tree(t, real) }
+	expect(t, a.transfer(folder, false, replace, "Un:c.txt").Failures, none)
+	expect(t, real2(), "c.txt=neuf doc/b.txt=b")
+	a.write(one+"/c.txt", "encore")
+	a.host.Docs.Failures = []string{"rename to c.txt"}
+	expect(t, len(a.transfer(folder, false, replace, "Un:c.txt").Failures), 1)
+	expect(t, real2(), "c.txt=neuf doc/b.txt=b")
+	expect(t, a.transfer(folder, false, skip, "Un:c.txt").Skipped, 1)
+
+	// The same file can be reachable in two ways.
+	expect(t, a.transfer(folder, true, replace, real+"/c.txt").Failures[0].Message, string(errSameFile))
+	expect(t, real2(), "c.txt=neuf doc/b.txt=b")
+
+	a.mustCall("rename", params{"id": folder + "/c.txt", "name": "d.txt"})
+	if _, message := a.call("rename", params{"id": folder + "/d.txt", "name": "DOC"}); message != string(errExists) {
+		t.Fatal(message)
+	}
+	expect(t, a.mustCall("text", params{"id": folder + "/d.txt"}), params{"text": "neuf"})
+	expect(t, a.mustCall("delete", params{"ids": []string{folder + "/d.txt"}}), []string{})
+	expect(t, real2(), "doc/b.txt=b")
+
+	// Files that were picked.
+	a.host.Next = func() []string { return []string{a.pc + "/b.txt"} }
+	picked := a.mustCall("pick", params{}).([]any)[0].(string)
+	expect(t, a.transfer("Un:", false, keepBoth, picked).Failures, none)
+	expect(t, tree(t, one), "b.txt=b c.txt=encore doc/a.txt=a")
+}
+
+// Nothing can delete, rename, or move a place, not even as a part of a folder.
+func TestPlacesAreProtected(t *testing.T) {
+	a := newTestApp(t, map[string]string{"Un": fakeCloud})
+	a.write(a.pc+"/Documents/a.txt", "a")
+	a.write(a.pc+"/Autre/a.txt", "a")
+
+	// Only ask, because nothing outside of the test folder may be used here.
+	for _, id := range []string{"/", "C:/", filepath.ToSlash(filepath.Dir(a.pc)), a.pc, "Un:"} {
+		if a.checkNotPlace(id) == nil {
+			t.Fatal("not protected: " + id)
+		}
+	}
+	for _, id := range []string{a.pc + "/documents", a.pc + "/Documents"} {
+		if failures := a.mustCall("delete", params{"ids": []string{id}}).([]any); len(failures) != 1 {
+			t.Fatal("deleted " + id)
+		}
+		if _, message := a.call("rename", params{"id": id, "name": "x"}); message == "" {
+			t.Fatal("renamed " + id)
+		}
+		if _, message := a.call("transfer", params{"sources": []string{id}, "target": "Un:", "move": true, "conflict": "both"}); message == "" {
+			t.Fatal("moved " + id)
+		}
+	}
+	expect(t, tree(t, a.pc), "Autre/a.txt=a Documents/a.txt=a")
+	expect(t, a.mustCall("delete", params{"ids": []string{a.pc + "/Autre"}}), []string{})
+	expect(t, tree(t, a.pc), "Documents/a.txt=a")
+}
+
+// Android has already loaded the configuration and decides when to work.
+func TestAttached(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("only for Android")
+	}
+	prepared := newTestApp(t, map[string]string{"Un": fakeCloud, "Safe": fakeSafe})
+	key, err := os.ReadFile(prepared.keyPath())
+	prepared.noError(err)
+
+	a := prepared
+	a.host = fakehost.New(a.pc, platformAndroid)
+	a.host.Password = string(key[4:])
+	a.App, err = NewApp(filepath.Join(filepath.Dir(prepared.dir), "autre"), a.host, a.host.Docs)
+	a.noError(err)
+	a.Start()
+	expect(t, a.broken, "")
+	expect(t, a.configPath(), prepared.configPath())
+
+	// Nothing to do without the folder.
+	a.CheckCommon()
+	expect(t, len(a.host.Wanted), 0)
+	step := a.mustCall("setup.common", params{"cloud": "Un"}).(map[string]any)
+	password, password2 := step["password"].(string), step["password2"].(string)
+	a.mustCall("setup.create", params{"password": password[len(password)-4:], "password2": password2[len(password2)-4:]})
+	expect(t, len(a.host.Wanted), 1)
+	<-a.host.Wanted
+
+	expect(t, a.SyncCommon("wifi"), false)
+	status, _ := a.common.status()
+	expect(t, []any{status.Waiting, status.Dirty}, []any{"wifi", true})
+	a.host.Uploading["Commun-Un"] = true
+	expect(t, a.SyncCommon(""), false)
+	delete(a.host.Uploading, "Commun-Un")
+	expect(t, a.SyncCommon(""), true)
+	status, _ = a.common.status()
+	expect(t, []any{status.Waiting, status.Dirty}, []any{"", false})
+	a.CheckCommon()
+	expect(t, len(a.host.Wanted), 0)
+
+	// Transfers are announced, so that Android doesn't stop them.
+	a.write(a.pc+"/a.txt", "a")
+	a.mustCall("transfer", params{"sources": []string{a.pc + "/a.txt"}, "target": status.Files, "conflict": "both"})
+	a.wait("transfer", func() bool { return a.host.IsWorking("transfer") == 0 })
+	<-a.host.Wanted
+	expect(t, a.SyncCommon(""), true)
+	safe := filepath.Join(a.clouds, "Safe", commonFolder, commonFiles)
+	expect(t, tree(t, safe), "a.txt=a")
+
+	// A deleted file must not come back because the times are unknown.
+	times := a.CommonTimes()
+	expect(t, a.mustCall("delete", params{"ids": []string{status.Files + "/a.txt"}}), []string{})
+	a.state.change(func(s *stateData) { s.Common.Success = map[string]int64{} })
+	a.noError(a.AddCommonTimes(times))
+	expect(t, a.SyncCommon(""), true)
+	expect(t, tree(t, safe), "")
+
+	// Other apps open the files directly. Uploads must have ended.
+	a.mustCall("open", params{"id": status.Files + "/x.txt"})
+	expect(t, <-a.host.Started, status.Files+"/x.txt")
+	a.host.Uploading["Un"] = true
+	if _, message := a.call("connection.delete", params{"name": "Un"}); message != string(errUploading) {
+		t.Fatal(message)
+	}
+
+	// The configuration can be exported and imported there too.
+	export := a.pc + "/mesdrives.conf"
+	a.host.Target = func() string { return export }
+	a.host.Next = func() []string { return []string{export} }
+	expect(t, a.mustCall("export", params{"password": "un mot de passe"}), true)
+	expect(t, a.mustCall("import.pick", params{}), "mesdrives.conf")
+	a.mustCall("import", params{"password": "un mot de passe"})
+	left, _ := filepath.Glob(a.dir + "/*port-*")
+	expect(t, len(left), 0)
 }

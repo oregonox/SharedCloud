@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 MesDrives contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-package main
+package core
 
 import (
 	"context"
@@ -66,7 +66,7 @@ func newOpened(app *App) *opened {
 // Continue with the files that could not be saved or deleted the last time.
 func (o *opened) load() {
 	if data, err := os.ReadFile(o.list); err == nil {
-		if data, err = unprotect(data); err == nil {
+		if data, err = o.app.host.Unprotect(data); err == nil {
 			json.Unmarshal(data, &o.files)
 		}
 	}
@@ -81,7 +81,7 @@ func (o *opened) store() {
 	if err != nil {
 		return
 	}
-	if data, err = protect(data); err == nil {
+	if data, err = o.app.host.Protect(data); err == nil {
 		writeFile(o.list, data)
 	}
 }

@@ -5,7 +5,6 @@ package main
 
 import (
 	"errors"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,37 +40,11 @@ var (
 )
 
 const (
-	errorNotSameDevice     = syscall.Errno(17)
-	errorSharingViolation  = syscall.Errno(32)
-	errorLockViolation     = syscall.Errno(33)
-	errorHandleDiskFull    = syscall.Errno(39)
-	errorDiskFull          = syscall.Errno(112)
-	errorNoAssociation     = syscall.Errno(1155)
-	seErrNoAssoc           = syscall.Errno(31)
-	errorUserCancelled     = syscall.Errno(1223)
-	errorFilenameTooLong   = syscall.Errno(206)
-	errorDirectoryNotEmpty = syscall.Errno(145)
+	errorSharingViolation = syscall.Errno(32)
+	errorNoAssociation    = syscall.Errno(1155)
+	seErrNoAssoc          = syscall.Errno(31)
+	errorUserCancelled    = syscall.Errno(1223)
 )
-
-func platformError(err error) clearError {
-	var errno syscall.Errno
-	if !errors.As(err, &errno) {
-		return ""
-	}
-	switch errno {
-	case errorSharingViolation, errorLockViolation:
-		return errInUse
-	case errorDiskFull, errorHandleDiskFull:
-		return errQuotaFull
-	case errorFilenameTooLong:
-		return "Ce nom est trop long pour Windows."
-	}
-	return ""
-}
-
-func isOtherVolume(err error) bool {
-	return errors.Is(err, errorNotSameDevice)
-}
 
 // Encryption with the Windows account of the user. Other accounts, other PCs,
 // and somebody who removes the disk can't decrypt this.
@@ -110,21 +83,6 @@ func unprotect(data []byte) ([]byte, error) {
 
 // Files.
 
-func fileDetails(info fs.FileInfo) (hidden bool, created int64) {
-	data, ok := info.Sys().(*syscall.Win32FileAttributeData)
-	if !ok {
-		return false, 0
-	}
-	hidden = data.FileAttributes&(windows.FILE_ATTRIBUTE_HIDDEN|windows.FILE_ATTRIBUTE_SYSTEM) != 0
-	return hidden, data.CreationTime.Nanoseconds() / int64(time.Millisecond)
-}
-
-func setModified(path string, modified int64) {
-	// This is not important enough for failing.
-	t := time.UnixMilli(modified)
-	os.Chtimes(path, t, t)
-}
-
 type shFileOpStruct struct {
 	hwnd     uintptr
 	function uint32
@@ -160,7 +118,7 @@ func moveToTrash(path string) error {
 		return err
 	}
 	if len(from) > windows.MAX_PATH {
-		return clearError("Le chemin de ce fichier est trop long pour la Corbeille. Supprimez-le depuis l'Explorateur Windows.")
+		return errors.New("Le chemin de ce fichier est trop long pour la Corbeille. Supprimez-le depuis l'Explorateur Windows.")
 	}
 	// This is a list that ends with an empty string.
 	from = append(from, 0)
@@ -174,11 +132,19 @@ func moveToTrash(path string) error {
 		return nil
 	}
 	if result == uintptr(errorSharingViolation) {
-		return errInUse
+		return windows.ERROR_SHARING_VIOLATION
 	} else if op.aborted != 0 {
-		return clearError("Suppression annulée.")
+		return errors.New("Suppression annulée.")
 	}
-	return clearError("Windows n'a pas pu supprimer ce fichier. Il est peut-être ouvert ou protégé.")
+	return errors.New("Windows n'a pas pu supprimer ce fichier. Il est peut-être ouvert ou protégé.")
+}
+
+// This is explained at core.Host.Device.
+type place struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	Type string `json:"type,omitempty"`
 }
 
 func localPlaces() []place {
@@ -315,7 +281,7 @@ func startProgram(cmd *exec.Cmd) error {
 func openURL(url string) error {
 	// Everything else would be a file or a program.
 	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://127.0.0.1:") {
-		return errName
+		return errors.New("this is not a website")
 	}
 	return shellExecute("open", url)
 }

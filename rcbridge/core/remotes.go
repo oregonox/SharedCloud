@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 MesDrives contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-package main
+package core
 
 import (
 	"encoding/json"
@@ -23,6 +23,9 @@ const (
 	commonMain         = "main"
 	commonCopy         = "copy"
 )
+
+// Called after every change.
+var configChanged = func() {}
 
 type params map[string]any
 
@@ -71,12 +74,14 @@ func createRemote(remote string, kind string, options remoteConfig) error {
 	for key, value := range options {
 		parameters[key] = value
 	}
-	return rpc("config/create", params{
+	err = rpc("config/create", params{
 		"name":       remote,
 		"type":       kind,
 		"parameters": parameters,
 		"opt":        params{"nonInteractive": true, "obscure": true},
 	}, nil)
+	configChanged()
+	return err
 }
 
 func updateRemote(remote string, options remoteConfig) error {
@@ -89,12 +94,14 @@ func updateRemote(remote string, options remoteConfig) error {
 
 	// Encrypted folders may keep a reference to the old instance.
 	rcbridge.RbCacheClearAll(false)
+	configChanged()
 	return err
 }
 
 func deleteRemote(remote string) error {
 	err := rpc("config/delete", params{"name": remote}, nil)
 	rcbridge.RbCacheClearRemote(remote+":", true)
+	configChanged()
 	return err
 }
 
@@ -105,6 +112,7 @@ func copyRemote(from string, to string) error {
 	if !rcbridge.RbConfigSave(&rbErr) {
 		return rbErr.AsError()
 	}
+	configChanged()
 	return nil
 }
 

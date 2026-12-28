@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 MesDrives contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-package main
+package core
 
 import (
 	"fmt"
@@ -85,7 +85,7 @@ func isValidLocalName(name string) bool {
 		!strings.HasSuffix(name, ".") && !reservedName.MatchString(name)
 }
 
-// Replace what is allowed in clouds, but not on the PC.
+// Replace what is allowed in clouds, but not on the device.
 func toLocalName(name string) string {
 	name = strings.Map(func(r rune) rune {
 		if strings.ContainsRune(invalidLocalChars, r) || unicode.IsControl(r) {

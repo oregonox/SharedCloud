@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 MesDrives contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-package main
+package core
 
 import (
 	"crypto/rand"
@@ -194,7 +194,10 @@ func (s *setup) authorize(args ...string) (string, error) {
 	s.authMutex.Lock()
 	s.authorizing, s.authCancelled = true, false
 	s.authMutex.Unlock()
+	// The browser covers the app, but the answer has to arrive.
+	s.app.host.Working("connect", true)
 	defer func() {
+		s.app.host.Working("connect", false)
 		s.authMutex.Lock()
 		s.authorizing = false
 		s.authMutex.Unlock()
@@ -241,7 +244,7 @@ func (s *setup) authorize(args ...string) (string, error) {
 			}
 			opened = true
 			s.app.emit("auth", params{"url": status.AuthURL})
-			if err := openURL(status.AuthURL); err != nil {
+			if err := s.app.host.OpenURL(status.AuthURL); err != nil {
 				s.app.emit("auth", params{"url": status.AuthURL, "failed": true})
 			}
 		}

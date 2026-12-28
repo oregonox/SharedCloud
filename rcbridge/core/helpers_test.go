@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 MesDrives contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-package main
+package core
 
 import (
 	"context"
@@ -17,6 +17,8 @@ import (
 	"github.com/rclone/rclone/backend/local"
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/config/configmap"
+
+	"rcbridge/core/fakehost"
 )
 
 // Folders on this computer that look like clouds. The second type pretends to
@@ -46,30 +48,41 @@ func init() {
 
 type testApp struct {
 	*App
+	host   *fakehost.Host
 	t      *testing.T
 	pc     string
 	clouds string
 	events chan [2]any
 }
 
+func newTestApp(t *testing.T, clouds map[string]string) *testApp {
+	return newTestAppFor(t, "windows", clouds)
+}
+
 // Only one of them can exist at the same time because of rclone. Everything is
 // in a temporary folder.
-func newTestApp(t *testing.T, clouds map[string]string) *testApp {
+func newTestAppFor(t *testing.T, platform string, clouds map[string]string) *testApp {
 	dir := filepath.ToSlash(t.TempDir())
 	test := &testApp{t: t, pc: dir + "/pc", clouds: dir + "/clouds", events: make(chan [2]any, 1000)}
-	t.Setenv("MESDRIVES_TEST_PC", test.pc)
 	test.noError(os.MkdirAll(test.pc, 0o700))
+	test.host = fakehost.New(test.pc, platform)
+	test.host.Emit = func(event string, data string) {
+		if event != "progress" && event != "search" {
+			var value any
+			json.Unmarshal([]byte(data), &value)
+			test.events <- [2]any{event, value}
+		}
+	}
 
+	var docs Documents
+	if test.host.Docs != nil {
+		docs = test.host.Docs
+	}
 	var err error
-	test.App, err = newApp(filepath.Join(dir, "data"))
+	test.App, err = NewApp(filepath.Join(dir, "data"), test.host, docs)
 	test.noError(err)
 	if test.broken != "" {
 		t.Fatal(test.broken)
-	}
-	test.emit = func(event string, data any) {
-		if event != "progress" && event != "search" {
-			test.events <- [2]any{event, data}
-		}
 	}
 	for name, kind := range clouds {
 		test.connect(name, kind)

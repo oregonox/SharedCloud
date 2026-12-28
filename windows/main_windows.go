@@ -5,8 +5,8 @@ package main
 
 import (
 	"context"
-	"embed"
-	"io/fs"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,15 +17,16 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 	desktop "github.com/wailsapp/wails/v2/pkg/runtime"
+
+	"rcbridge/core"
 )
 
-//go:embed ui
-var uiFiles embed.FS
+const version = "1.1"
 
 // Bridge is what the interface can access. It must not have any other exported
 // functions.
 type Bridge struct {
-	app *App
+	app *core.App
 	// Closed once the app is available.
 	ready chan struct{}
 }
@@ -49,7 +50,7 @@ func (noLogger) Fatal(string)   {}
 
 func main() {
 	if err := run(); err != nil {
-		showMessage("MesDrives n'a pas pu démarrer : " + friendly(err))
+		showMessage("MesDrives n'a pas pu démarrer : " + core.Friendly(err))
 		os.Exit(1)
 	}
 }
@@ -58,30 +59,26 @@ func run() error {
 	// Unlike AppData\Roaming, this is never copied to other PCs.
 	base := os.Getenv("LOCALAPPDATA")
 	if base == "" {
-		return errNotFound
+		return errors.New("LOCALAPPDATA n'existe pas")
 	}
 	dir := filepath.Join(base, "MesDrives")
-	assets, err := fs.Sub(uiFiles, "ui")
-	if err != nil {
-		return err
-	}
 
 	bridge := &Bridge{ready: make(chan struct{})}
-	images := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	files := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		<-bridge.ready
 		bridge.app.ServeHTTP(w, r)
 	})
 	var window context.Context
 	var startErr error
 
-	err = wails.Run(&options.App{
+	err := wails.Run(&options.App{
 		Title:     "MesDrives",
 		Width:     1180,
 		Height:    760,
 		MinWidth:  720,
 		MinHeight: 480,
 
-		AssetServer:        &assetserver.Options{Assets: assets, Handler: images},
+		AssetServer:        &assetserver.Options{Handler: files},
 		Bind:               []any{bridge},
 		Logger:             noLogger{},
 		LogLevelProduction: logger.ERROR,
@@ -89,22 +86,21 @@ func run() error {
 		// This isn't called if the app is already running.
 		OnStartup: func(ctx context.Context) {
 			window = ctx
-			app, err := newApp(dir)
+			app, err := core.NewApp(dir, &host{window: ctx}, nil)
 			if err != nil {
 				startErr = err
 				desktop.Quit(ctx)
 				return
 			}
-			connectWindow(app, ctx)
 			bridge.app = app
-			app.start()
+			app.Start()
 			close(bridge.ready)
 		},
 		OnBeforeClose: func(ctx context.Context) bool {
 			if bridge.app == nil {
 				return false
 			}
-			message := bridge.app.busy()
+			message := bridge.app.Busy()
 			if message == "" {
 				return false
 			}
@@ -117,7 +113,7 @@ func run() error {
 		},
 		OnShutdown: func(context.Context) {
 			if bridge.app != nil {
-				bridge.app.stop()
+				bridge.app.Stop()
 			}
 		},
 
@@ -145,15 +141,86 @@ func run() error {
 	return err
 }
 
-func connectWindow(app *App, window context.Context) {
-	app.emit = func(event string, data any) { desktop.EventsEmit(window, event, data) }
-	app.hideFrom = setScreenProtection
-	app.pickFiles = func(title string) ([]string, error) {
-		return desktop.OpenMultipleFilesDialog(window, desktop.OpenDialogOptions{Title: title})
+// Implements core.Host.
+type host struct {
+	window context.Context
+}
+
+func (h *host) Device() (string, error) {
+	data, err := json.Marshal(map[string]any{
+		"platform": "windows",
+		"version":  version,
+		"places":   localPlaces(),
+	})
+	return string(data), err
+}
+
+func (h *host) Event(name string, data string) {
+	desktop.EventsEmit(h.window, name, json.RawMessage(data))
+}
+
+// Everything that Android needs to know doesn't matter here.
+
+func (h *host) ConfigPassword() (string, error) { return "", nil }
+func (h *host) ConfigChanged()                  {}
+func (h *host) Working(string, bool)            {}
+func (h *host) SyncWanted()                     {}
+func (h *host) IsUploading(string) bool         { return false }
+func (h *host) Picture(string, int) ([]byte, error) {
+	return nil, errors.ErrUnsupported
+}
+
+func (h *host) Protect(data []byte) ([]byte, error)   { return protect(data) }
+func (h *host) Unprotect(data []byte) ([]byte, error) { return unprotect(data) }
+func (h *host) Delete(path string) error              { return moveToTrash(path) }
+func (h *host) OpenURL(url string) error              { return openURL(url) }
+func (h *host) CopySecret(text string) error          { return copySecret(text) }
+func (h *host) HideFromScreenshots(hide bool)         { setScreenProtection(hide) }
+
+func (h *host) Open(_ string, path string, choose bool) error {
+	return openFile(filepath.FromSlash(path), choose)
+}
+
+func (h *host) Pick(title string, multiple bool) (string, error) {
+	var paths []string
+	var err error
+	options := desktop.OpenDialogOptions{Title: title}
+	if multiple {
+		paths, err = desktop.OpenMultipleFilesDialog(h.window, options)
+	} else {
+		var path string
+		if path, err = desktop.OpenFileDialog(h.window, options); path != "" {
+			paths = []string{path}
+		}
 	}
-	app.pickSave = func(title string, name string) (string, error) {
-		return desktop.SaveFileDialog(window, desktop.SaveDialogOptions{Title: title, DefaultFilename: name})
+	if err != nil {
+		return "", err
 	}
+	data, err := json.Marshal(core.ToIDs(paths))
+	return string(data), err
+}
+
+func (h *host) Save(path string, title string, name string) (bool, error) {
+	target, err := desktop.SaveFileDialog(h.window, desktop.SaveDialogOptions{Title: title, DefaultFilename: name})
+	if err != nil || target == "" {
+		return false, err
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, err
+	}
+	return true, os.WriteFile(target, data, 0o600)
+}
+
+func (h *host) Call(method string, input string) (string, error) {
+	var p struct{ Path string }
+	if err := json.Unmarshal([]byte(input), &p); err != nil {
+		return "", err
+	}
+	if method == "show" {
+		return "", showFile(p.Path)
+	}
+	return "", errors.ErrUnsupported
 }
 
 var messages = windows.Messages{

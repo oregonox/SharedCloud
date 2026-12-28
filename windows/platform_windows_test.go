@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 )
 
 func TestWindows(t *testing.T) {
@@ -29,7 +28,7 @@ func TestWindows(t *testing.T) {
 	drives, folders := 0, 0
 	for _, place := range places {
 		t.Log(place)
-		if !isLocal(place.ID) {
+		if !filepath.IsAbs(filepath.FromSlash(place.ID)) {
 			t.Error("wrong path: " + place.ID)
 		}
 		if place.Kind == "drive" {
@@ -50,8 +49,8 @@ func TestWindows(t *testing.T) {
 	}
 	if info, err := os.Stat(path); err != nil {
 		t.Fatal(err)
-	} else if _, created := fileDetails(info); time.Since(time.UnixMilli(created)).Abs() > time.Hour {
-		t.Error("wrong creation date", created)
+	} else if info.Size() != 0 {
+		t.Error("wrong size")
 	}
 	if err := moveToTrash(path); err != nil {
 		t.Fatal(err)

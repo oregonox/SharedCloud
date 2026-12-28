@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 MesDrives contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-package main
+package core
 
 import (
 	"errors"
@@ -81,6 +81,8 @@ type transfer struct {
 	rb      *rcbridge.RbTransfer
 	// Called when something in a cloud was moved without copying it.
 	onRenamed func(old string, new string)
+	// Whether other apps are still saving to a cloud.
+	isUploading func(remote string) bool
 
 	cancelled atomic.Bool
 	mutex     sync.Mutex
@@ -151,6 +153,10 @@ func (t *transfer) run() transferResult {
 		return t.finish()
 	}
 	existing := newTargetNames(t.request.Target, items)
+	if err := t.checkReady(); err != nil {
+		t.fail("", err)
+		return t.finish()
+	}
 
 	var nodes []node
 	for _, id := range t.request.Sources {
@@ -180,6 +186,21 @@ func (t *transfer) run() transferResult {
 	}
 
 	return t.finish()
+}
+
+// Files that were changed by another app may still be uploading. They would be
+// transferred in their old version, which would then be the only one left when
+// moving.
+func (t *transfer) checkReady() error {
+	if t.isUploading == nil {
+		return nil
+	}
+	for _, id := range t.request.Sources {
+		if !isLocal(id) && t.isUploading(remoteOf(id)) {
+			return errUploading
+		}
+	}
+	return nil
 }
 
 func (t *transfer) finish() transferResult {
@@ -271,8 +292,8 @@ func (t *transfer) moveDirectly(source Item, existing *targetNames) (bool, error
 	t.update(func() { t.progress.Name = source.Name })
 
 	if isLocal(source.ID) {
-		err := os.Rename(filepath.FromSlash(source.ID), filepath.FromSlash(targetID))
-		if isOtherVolume(err) {
+		err := moveLocal(source.ID, targetID)
+		if err == errNotDirectly || isOtherVolume(err) {
 			return false, nil
 		} else if err != nil {
 			return false, err
@@ -375,9 +396,9 @@ func (t *transfer) transferDir(n node, parent string, existing *targetNames) (bo
 // The contents have already been transferred and folders are empty.
 func (t *transfer) removeSource(item Item) error {
 	if isLocal(item.ID) {
-		return os.Remove(filepath.FromSlash(item.ID))
+		return removeLocal(item.ID)
 	}
-	return remove(item.ID)
+	return removeFromCloud(item.ID)
 }
 
 func (t *transfer) transferFile(item Item, parent string, existing *targetNames) (bool, error) {
@@ -410,7 +431,7 @@ func (t *transfer) transferFile(item Item, parent string, existing *targetNames)
 	case isLocal(target):
 		err = t.save(item, parent, target, conflicting != nil)
 	case isLocal(item.ID):
-		err = t.rb.UploadFile(filepath.FromSlash(item.ID), target)
+		err = t.upload(item, target)
 	default:
 		var rbErr rcbridge.RbError
 		if !t.rb.Copy(item.ID, target, &rbErr) {
@@ -445,31 +466,39 @@ func (t *transfer) transferFile(item Item, parent string, existing *targetNames)
 	return true, nil
 }
 
-// Save to the PC. This uses a temporary name, so there is never an incomplete
-// file with the final name, and an existing file is only replaced once the new
-// one is complete.
+func (t *transfer) upload(item Item, target string) error {
+	in, err := openLocal(item.ID)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	return t.rb.UploadFrom(in, target, item.Modified)
+}
+
+// Save to the device. This uses a temporary name, so there is never an
+// incomplete file with the final name, and an existing file is only replaced
+// once the new one is complete.
 func (t *transfer) save(item Item, parent string, target string, replaces bool) (err error) {
-	temp := filepath.FromSlash(childID(parent, tempPrefix+randomID()+tempSuffix))
-	path := filepath.FromSlash(target)
+	temp := childID(parent, tempName())
+	if replaces && isLocal(item.ID) && isSameLocalFile(item.ID, target) {
+		return errSameFile
+	}
+
+	created := false
 	defer func() {
-		if err != nil {
-			os.Remove(temp)
+		if err != nil && created {
+			removeLocal(temp)
 		}
 	}()
-
+	out, err := createLocal(temp)
+	if err != nil {
+		return err
+	}
+	created = true
 	if isLocal(item.ID) {
-		source := filepath.FromSlash(item.ID)
-		if replaces {
-			a, errA := os.Stat(source)
-			b, errB := os.Stat(path)
-			// The same folder can be reachable in several ways.
-			if errA == nil && errB == nil && os.SameFile(a, b) {
-				return errSameFile
-			}
-		}
-		err = t.copyLocal(source, temp)
+		err = t.copyLocal(item.ID, out)
 	} else {
-		err = t.rb.DownloadFile(item.ID, temp)
+		err = t.rb.DownloadTo(item.ID, out)
 	}
 	if err != nil {
 		return err
@@ -478,8 +507,12 @@ func (t *transfer) save(item Item, parent string, target string, replaces bool) 
 		return errCancelled
 	}
 
+	if isDocument(target) {
+		return t.finishDocument(temp, target, replaces)
+	}
+	path := filepath.FromSlash(target)
 	if item.Modified > 0 {
-		setModified(temp, item.Modified)
+		setModified(filepath.FromSlash(temp), item.Modified)
 	}
 	if !replaces {
 		if _, err := os.Lstat(path); err == nil {
@@ -487,33 +520,60 @@ func (t *transfer) save(item Item, parent string, target string, replaces bool) 
 		}
 	}
 	// Existing files are replaced in a single step.
-	return os.Rename(temp, path)
+	return os.Rename(filepath.FromSlash(temp), path)
 }
 
-func (t *transfer) copyLocal(source string, target string) error {
-	in, err := os.Open(source)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	info, err := in.Stat()
-	if err != nil {
-		return err
+// Give a complete file its name. The old one is still there if anything goes
+// wrong.
+func (t *transfer) finishDocument(temp string, target string, replaces bool) error {
+	if !replaces {
+		return moveLocal(temp, target)
 	}
 
-	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
-	if err != nil {
+	backup := childID(parentID(target), tempName())
+	if err := moveLocal(target, backup); err != nil {
 		return err
 	}
-	written, err := io.Copy(&countingWriter{t, out}, in)
+	if err := moveLocal(temp, target); err != nil {
+		if restoreErr := moveLocal(backup, target); restoreErr != nil {
+			return fmt.Errorf("%w (%s)", err, nameOf(backup))
+		}
+		return err
+	}
+	return removeLocal(backup)
+}
+
+func tempName() string {
+	return tempPrefix + randomID() + tempSuffix
+}
+
+// The target is always closed.
+func (t *transfer) copyLocal(source string, out *os.File) error {
+	written, size, err := func() (int64, int64, error) {
+		in, err := openLocal(source)
+		if err != nil {
+			return 0, 0, err
+		}
+		defer in.Close()
+		info, err := in.Stat()
+		if err != nil {
+			return 0, 0, err
+		}
+		size := int64(-1)
+		if info.Mode().IsRegular() {
+			size = info.Size()
+		}
+		written, err := io.Copy(&countingWriter{t, out}, in)
+		return written, size, err
+	}()
 	if err == nil {
-		err = out.Sync()
+		err = rcbridge.SyncFile(out)
 	}
 	if closeErr := out.Close(); err == nil {
 		err = closeErr
 	}
-	if err == nil && written != info.Size() {
-		return fmt.Errorf("expected %d bytes, but received %d", info.Size(), written)
+	if err == nil && size >= 0 && written != size {
+		return fmt.Errorf("expected %d bytes, but received %d", size, written)
 	}
 	return err
 }
@@ -546,7 +606,7 @@ func newTargetNames(dir string, items []Item) *targetNames {
 	return names
 }
 
-// Clouds distinguish between uppercase and lowercase, but Windows does not.
+// Clouds distinguish between uppercase and lowercase, but the device does not.
 func (n *targetNames) key(name string) string {
 	if n.local {
 		return strings.ToLower(name)

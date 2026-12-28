@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: 2026 MesDrives contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-package main
+package core
 
 import (
+	"encoding/json"
 	"sort"
 	"strings"
 	"sync"
@@ -13,9 +14,8 @@ import (
 	"rcbridge"
 )
 
-// A folder whose contents are kept in all connected clouds. This works exactly
-// like in the Android app (CommonFolder.kt and CommonSync.kt), so both of them
-// can use the same folder.
+// A folder whose contents are kept in all connected clouds. The
+// apps for Android and Windows can use the same folder.
 //
 // Every cloud has a remote for it: crypt remotes with the same passwords or, for
 // clouds that already encrypt everything themselves, an alias.
@@ -105,7 +105,7 @@ func commonClouds(configs map[string]remoteConfig) []string {
 	return clouds
 }
 
-// Whether a cloud contains files of a common folder, for example from the phone.
+// Whether a cloud contains files of a common folder, for example from another device.
 func hasCommonFiles(cloud string, encrypted bool) (bool, error) {
 	names, err := listNames(cloud + ":" + commonFolder)
 	if isNotFound(err) {
@@ -152,7 +152,7 @@ func createMember(configs map[string]remoteConfig, cloud string, main bool, pass
 	options[optCommon] = commonMain
 	if !main {
 		options[optCommon] = commonCopy
-		// Changes in the copies would be lost, so the phone doesn't show them.
+		// Changes in the copies would be lost, so other apps don't see them.
 		options[optHardBlocked] = "true"
 	}
 	return member, createRemote(member.remote, kind, options)
@@ -222,6 +222,8 @@ type commonStatus struct {
 	Files  string `json:"files,omitempty"`
 	// The original is in a cloud that isn't connected anymore.
 	Lost string `json:"lost,omitempty"`
+	// "network" or "wifi" if that's missing.
+	Waiting string `json:"waiting,omitempty"`
 	// The cloud that is currently being updated.
 	Running string        `json:"running,omitempty"`
 	Bytes   int64         `json:"bytes"`
@@ -241,6 +243,7 @@ type common struct {
 
 	mutex     sync.Mutex
 	running   string
+	waiting   string
 	transfer  *rcbridge.RbTransfer
 	closed    bool
 	cancelled atomic.Bool
@@ -287,11 +290,106 @@ func (c *common) isClosed() bool {
 // Update the copies as soon as possible or the next time the app is opened.
 func (c *common) request() {
 	c.app.state.change(func(s *stateData) { s.Common.Dirty = true })
-	select {
-	case c.wake <- struct{}{}:
-	default:
+	if c.app.attached {
+		if configs, err := remoteConfigs(); err == nil && mainMember(commonMembers(configs)) != nil {
+			c.app.host.SyncWanted()
+		}
+	} else {
+		select {
+		case c.wake <- struct{}{}:
+		default:
+		}
 	}
 	c.publish()
+}
+
+// SyncCommon updates the copies of the common folder and returns whether
+// everything is up to date now. This blocks for as long as it takes. If the
+// host knows that it can't work, it passes the reason: "network" or "wifi".
+func (a *App) SyncCommon(missing string) bool {
+	c := a.common
+	if !c.work.TryLock() {
+		// The host tries again later.
+		return false
+	}
+	defer c.work.Unlock()
+
+	c.mutex.Lock()
+	c.waiting = missing
+	c.mutex.Unlock()
+	if missing != "" {
+		c.publish()
+		return false
+	}
+	return c.runLocked() && !a.state.get().Common.Dirty
+}
+
+// StopCommon interrupts SyncCommon.
+func (a *App) StopCommon() {
+	a.common.stop()
+}
+
+// CheckCommon has to be called from time to time if the host has loaded the
+// configuration by itself, like when the user opens the app.
+func (a *App) CheckCommon() {
+	configs, err := remoteConfigs()
+	if err != nil {
+		return
+	}
+	members := commonMembers(configs)
+	if mainMember(members) == nil {
+		return
+	}
+
+	state := a.state.get().Common
+	known := map[string]bool{}
+	for _, member := range members {
+		known[member.cloud] = true
+	}
+	for _, cloud := range commonClouds(configs) {
+		if !known[cloud] && state.Errors[cloud] == "" {
+			a.common.request()
+			return
+		}
+	}
+
+	// Other devices can change files too.
+	interval := commonCheckMinutes * time.Minute
+	if state.Dirty {
+		interval = commonRetryMinutes * time.Minute
+	}
+	if age := time.Since(time.UnixMilli(state.LastRun)); age < 0 || age > interval {
+		a.common.request()
+	}
+}
+
+// CommonProgress returns the cloud that is currently being updated, if any.
+func (a *App) CommonProgress() string {
+	a.common.mutex.Lock()
+	defer a.common.mutex.Unlock()
+	return a.common.running
+}
+
+// CommonTimes returns when the copies were complete as JSON.
+func (a *App) CommonTimes() string {
+	data, _ := json.Marshal(a.state.get().Common.Success)
+	return string(data)
+}
+
+// AddCommonTimes is for hosts that also have another way for updating the
+// copies. Otherwise, files that were deleted would be restored from a copy that
+// seems to be new.
+func (a *App) AddCommonTimes(data string) error {
+	var times map[string]int64
+	if err := json.Unmarshal([]byte(data), &times); err != nil {
+		return err
+	}
+	a.state.change(func(s *stateData) {
+		for cloud, value := range times {
+			s.Common.Success[cloud] = max(value, s.Common.Success[cloud])
+		}
+	})
+	return nil
 }
 
 // Update the copies if something in the folder was changed.
@@ -396,6 +494,7 @@ func (c *common) status() (*commonStatus, error) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 	status.Running = c.running
+	status.Waiting = c.waiting
 	if c.transfer != nil {
 		status.Bytes = c.transfer.Bytes()
 	}
@@ -428,10 +527,16 @@ func (c *common) resetCloud(cloud string) {
 func (c *common) run() bool {
 	c.work.Lock()
 	defer c.work.Unlock()
+	return c.runLocked()
+}
 
+func (c *common) runLocked() bool {
 	c.cancelled.Store(false)
 	// Changes that are made from now on set this again.
-	c.app.state.change(func(s *stateData) { s.Common.Dirty = false })
+	c.app.state.change(func(s *stateData) {
+		s.Common.Dirty = false
+		s.Common.LastRun = time.Now().UnixMilli()
+	})
 
 	done := c.updateAll()
 	if !done {
@@ -455,10 +560,14 @@ func (c *common) updateAll() bool {
 		return true
 	}
 	if _, ok := configs[main.cloud]; !ok {
-		// Unlike on the phone, a copy never becomes the original by itself. The
-		// phone would still use the old one, and both would overwrite the
-		// changes of the other one.
+		// A copy never becomes the original by itself. Other devices would still
+		// use the old one, and all of them would overwrite the changes of the
+		// others.
 		return true
+	}
+	if c.app.host.IsUploading(main.remote) {
+		// The copies would get an old version.
+		return false
 	}
 
 	c.setRunning(main.cloud)
@@ -485,7 +594,7 @@ func (c *common) updateAll() bool {
 		}
 	}
 
-	// Clouds may already have files from before or from the phone. All of them
+	// Clouds may already have files from before or from another device. All of them
 	// have to be in the original before updating the copies.
 	type copyInfo struct {
 		member commonMember

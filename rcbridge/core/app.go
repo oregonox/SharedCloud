@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 MesDrives contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-package main
+package core
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -22,16 +24,27 @@ import (
 )
 
 const (
-	version = "1.0"
+	configName = "rclone.conf"
 
-	maxTextSize  = 1 << 20
-	maxImageSize = 50 << 20
+	maxTextSize   = 1 << 20
+	maxImageSize  = 50 << 20
+	maxConfigSize = 10 << 20
+	thumbnailSize = 192
+	pictureSize   = 2560
 )
 
 // App is everything except the window. The interface only uses Call and the
 // events, so there is no server that other programs could connect to.
 type App struct {
-	dir string
+	host Host
+	dir  string
+	// Whether the host has loaded the configuration by itself. It also decides
+	// when the common folder is updated because Android limits what can be done
+	// in the background.
+	attached bool
+	// Whether files of clouds have to be downloaded for opening them. Android
+	// lets other apps access them directly.
+	downloads bool
 	// Set if the configuration can't be read.
 	broken string
 
@@ -42,37 +55,45 @@ type App struct {
 
 	handlers map[string]func(json.RawMessage) (any, error)
 
-	// These depend on the window.
-	emit      func(event string, data any)
-	pickFiles func(title string) ([]string, error)
-	pickSave  func(title string, name string) (string, error)
-	hideFrom  func(protect bool)
-
-	mutex      sync.Mutex
-	search     *search
-	importPath string
-	transfers  []*transfer
-	wake       chan struct{}
+	mutex     sync.Mutex
+	search    *search
+	importID  string
+	transfers []*transfer
+	wake      chan struct{}
 }
 
-func newApp(dir string) (*App, error) {
+// NewApp prepares everything. There can only be one App because the configuration
+// of rclone is global. The documents are nil if all folders have a path.
+func NewApp(dir string, host Host, docs Documents) (*App, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	password, err := host.ConfigPassword()
+	if err != nil {
 		return nil, err
 	}
 
 	a := &App{
-		dir:       dir,
-		state:     loadState(filepath.Join(dir, "etat.json")),
-		emit:      func(string, any) {},
-		pickFiles: func(string) ([]string, error) { return nil, errCancelled },
-		pickSave:  func(string, string) (string, error) { return "", errCancelled },
-		hideFrom:  func(bool) {},
-		wake:      make(chan struct{}, 1),
+		host:     host,
+		dir:      dir,
+		attached: password != "",
+		state:    loadState(filepath.Join(dir, "etat.json")),
+		wake:     make(chan struct{}, 1),
 	}
+	d, _, err := a.device()
+	if err != nil {
+		return nil, err
+	}
+	a.downloads = d.Platform != platformAndroid
+	documents = docs
+	configChanged = host.ConfigChanged
 	a.setup = &setup{app: a}
 	a.common = newCommon(a)
 	a.opened = newOpened(a)
 	a.addHandlers()
+	if a.attached {
+		return a, nil
+	}
 
 	if err := config.SetCacheDir(filepath.Join(dir, "cache")); err != nil {
 		return nil, err
@@ -86,16 +107,18 @@ func newApp(dir string) (*App, error) {
 }
 
 // Start everything that runs in the background.
-func (a *App) start() {
+func (a *App) Start() {
 	go a.runTransfers()
-	if a.broken == "" {
+	if !a.attached && a.broken == "" {
 		a.opened.load()
 		go a.opened.loop()
 		go a.common.loop()
 	}
 }
 
-func (a *App) stop() {
+// Stop ends everything that Start has started. This is only needed if the whole
+// program ends.
+func (a *App) Stop() {
 	a.mutex.Lock()
 	for _, transfer := range a.transfers {
 		transfer.cancel()
@@ -106,7 +129,7 @@ func (a *App) stop() {
 	a.mutex.Unlock()
 
 	a.setup.cancel()
-	if a.broken == "" {
+	if !a.attached && a.broken == "" {
 		a.common.close()
 		done := make(chan struct{})
 		go func() {
@@ -122,8 +145,8 @@ func (a *App) stop() {
 	}
 }
 
-// What would be interrupted by closing the app.
-func (a *App) busy() string {
+// Busy returns what would be interrupted by closing the app.
+func (a *App) Busy() string {
 	a.mutex.Lock()
 	transfers := len(a.transfers)
 	a.mutex.Unlock()
@@ -141,14 +164,24 @@ func (a *App) busy() string {
 
 // The configuration.
 
-func (a *App) configPath() string { return filepath.Join(a.dir, "rclone.conf") }
-func (a *App) keyPath() string    { return filepath.Join(a.dir, "cle.bin") }
+func (a *App) configPath() string {
+	if a.attached {
+		return config.GetConfigPath()
+	}
+	return filepath.Join(a.dir, configName)
+}
+
+func (a *App) keyPath() string { return filepath.Join(a.dir, "cle.bin") }
 
 // Get the password of the configuration. Windows encrypts it for this account.
 func (a *App) configPassword() (string, error) {
+	if a.attached {
+		return a.host.ConfigPassword()
+	}
+
 	data, err := os.ReadFile(a.keyPath())
 	if err == nil {
-		password, err := unprotect(data)
+		password, err := a.host.Unprotect(data)
 		return string(password), err
 	} else if !os.IsNotExist(err) {
 		return "", err
@@ -158,7 +191,7 @@ func (a *App) configPassword() (string, error) {
 		return "", errNotFound
 	}
 	password := randomText(passwordAlphabet, 64)
-	if data, err = protect([]byte(password)); err != nil {
+	if data, err = a.host.Protect([]byte(password)); err != nil {
 		return "", err
 	}
 	return password, writeFile(a.keyPath(), data)
@@ -211,10 +244,20 @@ func (a *App) reset() error {
 
 func (a *App) importConfig(password string) error {
 	a.mutex.Lock()
-	path := a.importPath
+	id := a.importID
 	a.mutex.Unlock()
-	if path == "" {
+	if id == "" {
 		return errCancelled
+	}
+	// The file may not have a path.
+	data, err := readLocal(id, maxConfigSize)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(a.dir, "import-"+randomID()+".conf")
+	defer os.Remove(path)
+	if err := writeFile(path, data); err != nil {
+		return err
 	}
 	own, err := a.configPassword()
 	if err != nil {
@@ -228,8 +271,9 @@ func (a *App) importConfig(password string) error {
 			if strings.Contains(err.Error(), "not allowed to ask for password") {
 				return clearError("Mot de passe incorrect.")
 			}
-			return clearError("Ce fichier n'a pas pu être importé. Choisissez celui que l'appli du téléphone a exporté.")
+			return clearError("Ce fichier n'a pas pu être importé. Choisissez celui que MesDrives a exporté.")
 		}
+		configChanged()
 		a.state.change(func(s *stateData) { s.Common = newCommonState() })
 		return nil
 	})
@@ -247,16 +291,14 @@ func (a *App) exportConfig(password string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	path, err := a.pickSave("Enregistrer la configuration", "mesdrives.conf")
-	if err != nil || path == "" {
-		return false, err
-	}
+	path := filepath.Join(a.dir, "export-"+randomID()+".conf")
+	defer os.Remove(path)
 
 	var rbErr rcbridge.RbError
 	if !rcbridge.RbConfigExport(path, password, a.configPath(), own, &rbErr) {
 		return false, rbErr.AsError()
 	}
-	return true, nil
+	return a.host.Save(path, "Enregistrer la configuration", "mesdrives.conf")
 }
 
 // The start page.
@@ -270,26 +312,32 @@ type place struct {
 	Type string `json:"type,omitempty"`
 	// What an encrypted folder encrypts.
 	Wrapped string `json:"wrapped,omitempty"`
+	// Whether the start page shows what is in it.
+	Open bool `json:"open,omitempty"`
 }
 
 type home struct {
-	Version string         `json:"version"`
-	Broken  string         `json:"broken,omitempty"`
-	Prefs   map[string]any `json:"prefs"`
-	Common  *commonStatus  `json:"common"`
-	Places  []place        `json:"places"`
+	Broken string          `json:"broken,omitempty"`
+	Device json.RawMessage `json:"device"`
+	Prefs  map[string]any  `json:"prefs"`
+	Common *commonStatus   `json:"common"`
+	Places []place         `json:"places"`
 	// Folders whose contents are shown decrypted elsewhere.
 	Hidden []string `json:"hidden"`
 }
 
 func (a *App) home() (*home, error) {
+	d, data, err := a.device()
+	if err != nil {
+		return nil, err
+	}
 	h := &home{
-		Version: version,
-		Broken:  a.broken,
-		Prefs:   a.state.get().Prefs,
-		Common:  &commonStatus{Clouds: []commonCloud{}},
-		Places:  localPlaces(),
-		Hidden:  []string{},
+		Broken: a.broken,
+		Device: data,
+		Prefs:  a.state.get().Prefs,
+		Common: &commonStatus{Clouds: []commonCloud{}},
+		Places: append([]place{}, d.Places...),
+		Hidden: []string{},
 	}
 	if a.broken != "" {
 		return h, nil
@@ -316,7 +364,8 @@ func (a *App) home() (*home, error) {
 		if config["type"] == typeVault {
 			kind = "vault"
 		}
-		clouds = append(clouds, place{remote + ":", remote, kind, config["type"], config["remote"]})
+		clouds = append(clouds, place{
+			ID: remote + ":", Name: remote, Kind: kind, Type: config["type"], Wrapped: config["remote"]})
 	}
 	sort.Slice(clouds, func(i, j int) bool {
 		return strings.ToLower(clouds[i].Name) < strings.ToLower(clouds[j].Name)
@@ -371,6 +420,8 @@ func (a *App) renameConnection(from string, to string) error {
 		}
 		if _, ok := configs[from]; !ok {
 			return errNotFound
+		} else if a.host.IsUploading(from) {
+			return errUploading
 		}
 		for remote := range configs {
 			// Windows would use the same folder for the cache.
@@ -403,6 +454,8 @@ func (a *App) deleteConnection(remote string) error {
 			return errNotFound
 		} else if isCommonMember(configs[remote]) {
 			return errBusy
+		} else if a.host.IsUploading(remote) {
+			return errUploading
 		}
 		// Copies of the common folder are useless without their cloud. The
 		// original is kept because it is the only one with the passwords.
@@ -433,9 +486,16 @@ func (a *App) startTransfer(request transferRequest) error {
 	default:
 		return errCancelled
 	}
+	if request.Move {
+		if err := a.checkNotPlace(request.Sources...); err != nil {
+			return err
+		}
+	}
 	transfer := newTransfer(request)
 	transfer.onRenamed = a.opened.renamed
+	transfer.isUploading = a.host.IsUploading
 
+	a.host.Working("transfer", true)
 	a.mutex.Lock()
 	a.transfers = append(a.transfers, transfer)
 	a.mutex.Unlock()
@@ -495,11 +555,13 @@ func (a *App) runTransfers() {
 				"move": transfer.request.Move, "result": result, "changed": changed, "queued": queued,
 			})
 			a.common.changed(changed...)
+			a.host.Working("transfer", false)
 		}
 	}
 }
 
-func (a *App) cancelTransfers() {
+// CancelTransfers cancels the current transfer and the ones that are waiting.
+func (a *App) CancelTransfers() {
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 	for _, transfer := range a.transfers {
@@ -507,11 +569,38 @@ func (a *App) cancelTransfers() {
 	}
 }
 
+// Deleting or moving a whole place would be a disaster, also as a part of
+// something else.
+func (a *App) checkNotPlace(ids ...string) error {
+	d, _, err := a.device()
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if isRoot(id) {
+			return errName
+		}
+		for _, p := range d.Places {
+			if sameID(p.ID, id) || isInside(p.ID, id) {
+				return errPlace
+			}
+		}
+	}
+	return nil
+}
+
 // Opening files.
 
 func (a *App) open(id string, confirmed bool, chooseApp bool) (any, error) {
 	if isRoot(id) {
 		return nil, errName
+	}
+	if !a.downloads {
+		path := ""
+		if isLocal(id) && !isDocument(id) {
+			path = id
+		}
+		return nil, a.host.Open(id, path, chooseApp)
 	}
 	// Nobody should start a program by accident.
 	if isProgram(nameOf(id)) && !confirmed {
@@ -527,20 +616,26 @@ func (a *App) open(id string, confirmed bool, chooseApp bool) (any, error) {
 	} else if _, err := os.Stat(path); err != nil {
 		return nil, err
 	}
-	return params{"readOnly": !editable}, openFile(path, chooseApp)
+	return params{"readOnly": !editable}, a.host.Open(id, path, chooseApp)
+}
+
+// Download saves a file of a cloud to a new local file.
+func (a *App) Download(id string, path string) error {
+	transfer := rcbridge.RbNewTransfer()
+	defer transfer.Cancel()
+
+	if err := transfer.DownloadFile(id, path); err != nil {
+		os.Remove(path)
+		return errors.New(friendly(err))
+	}
+	return nil
 }
 
 func (a *App) text(id string) (any, error) {
 	var data []byte
 	var err error
 	if isLocal(id) {
-		var info os.FileInfo
-		if info, err = os.Stat(filepath.FromSlash(id)); err == nil {
-			if info.Size() > maxTextSize {
-				return nil, errTooLarge
-			}
-			data, err = os.ReadFile(filepath.FromSlash(id))
-		}
+		data, err = readLocal(id, maxTextSize)
 	} else {
 		data, err = rcbridge.RbDocRead(context.Background(), id, maxTextSize)
 	}
@@ -563,39 +658,94 @@ func decodeText(data []byte) string {
 	return decodeWindows1252(data)
 }
 
-// ServeHTTP is called for images by the window.
-func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	id := r.URL.Query().Get("id")
+// The files of the interface and pictures. Everything else could run in the
+// window.
+
+var uiTypes = map[string]string{
+	"css": "text/css; charset=utf-8", "html": "text/html; charset=utf-8",
+	"js": "text/javascript; charset=utf-8",
+}
+
+// Resource is something that the window has requested.
+type Resource struct {
+	Type string
+	Data []byte
+}
+
+// Load returns what the window needs for showing the interface. The ID is only
+// used for pictures.
+func (a *App) Load(path string, id string) (*Resource, error) {
+	return a.load(context.Background(), path, id)
+}
+
+func (a *App) load(ctx context.Context, path string, id string) (*Resource, error) {
+	switch path {
+	case "/image":
+		return a.image(ctx, id)
+	case "/thumbnail":
+		return a.picture(id, thumbnailSize)
+	case "/":
+		path = "/index.html"
+	}
+
+	name := strings.TrimPrefix(path, "/")
+	kind := uiTypes[extension(name)]
+	if kind == "" {
+		return nil, errNotFound
+	}
+	data, err := fs.ReadFile(openUI(), name)
+	return &Resource{kind, data}, err
+}
+
+func (a *App) image(ctx context.Context, id string) (*Resource, error) {
 	kind := imageTypes[extension(nameOf(id))]
-	if r.Method != http.MethodGet || r.URL.Path != "/image" || kind == "" || a.broken != "" {
-		http.NotFound(w, r)
-		return
+	if a.broken != "" {
+		return nil, errNotFound
+	} else if kind == "" {
+		// The host may be able to convert it.
+		return a.picture(id, pictureSize)
 	}
 
 	var data []byte
 	var err error
 	if isLocal(id) {
-		var info os.FileInfo
-		if info, err = os.Stat(filepath.FromSlash(id)); err == nil {
-			if info.Size() > maxImageSize {
-				err = errTooLarge
-			} else {
-				data, err = os.ReadFile(filepath.FromSlash(id))
-			}
-		}
+		data, err = readLocal(id, maxImageSize)
 	} else {
-		data, err = rcbridge.RbDocRead(r.Context(), id, maxImageSize)
+		data, err = rcbridge.RbDocRead(ctx, id, maxImageSize)
 	}
+	return &Resource{kind, data}, err
+}
+
+func (a *App) picture(id string, size int) (*Resource, error) {
+	if d, _, err := a.device(); err != nil {
+		return nil, err
+	} else if !d.Pictures || a.broken != "" {
+		return nil, errNotFound
+	}
+	data, err := a.host.Picture(id, size)
+	if err == nil && len(data) == 0 {
+		err = errNotFound
+	}
+	return &Resource{"image/jpeg", data}, err
+}
+
+// ServeHTTP does the same as Load for windows that use HTTP internally.
+func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.NotFound(w, r)
+		return
+	}
+	resource, err := a.load(r.Context(), r.URL.Path, r.URL.Query().Get("id"))
 	if err != nil {
-		http.Error(w, "failed", http.StatusInternalServerError)
+		http.NotFound(w, r)
 		return
 	}
 
-	w.Header().Set("Content-Type", kind)
+	w.Header().Set("Content-Type", resource.Type)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Length", fmt.Sprint(len(data)))
-	w.Write(data)
+	w.Header().Set("Content-Length", fmt.Sprint(len(resource.Data)))
+	w.Write(resource.Data)
 }
 
 // The functions that the interface can use.
@@ -621,6 +771,15 @@ func (a *App) Call(method string, input string) (output string) {
 	}()
 
 	handler, ok := a.handlers[method]
+	if name, isHost := strings.CutPrefix(method, "device."); isHost {
+		handler, ok = func(input json.RawMessage) (any, error) {
+			output, err := a.host.Call(name, string(input))
+			if err != nil || output == "" {
+				return nil, err
+			}
+			return json.RawMessage(output), nil
+		}, true
+	}
 	if !ok {
 		return reply(callResult{Error: "Fonction inconnue."})
 	}
@@ -681,8 +840,8 @@ func (a *App) addHandlers() {
 			return item, err
 		}),
 		"rename": with(func(p nameArgs) (any, error) {
-			if isRoot(p.ID) {
-				return nil, errName
+			if err := a.checkNotPlace(p.ID); err != nil {
+				return nil, err
 			}
 			if err := checkNewName(parentID(p.ID), p.Name, p.ID); err != nil {
 				return nil, err
@@ -697,7 +856,11 @@ func (a *App) addHandlers() {
 		"delete": with(func(p idsArgs) (any, error) {
 			failures := []transferFailure{}
 			for _, id := range p.IDs {
-				if err := remove(id); err != nil {
+				err := a.checkNotPlace(id)
+				if err == nil {
+					err = a.remove(id)
+				}
+				if err != nil {
 					failures = append(failures, transferFailure{nameOf(id), friendly(err)})
 				} else {
 					a.opened.deleted(id)
@@ -718,22 +881,23 @@ func (a *App) addHandlers() {
 			if !isLocal(p.ID) {
 				return nil, errNotFound
 			}
-			return nil, showFile(filepath.FromSlash(p.ID))
+			input, _ := json.Marshal(params{"path": filepath.FromSlash(p.ID)})
+			_, err := a.host.Call("show", string(input))
+			return nil, err
 		}),
 		"text": with(func(p idArgs) (any, error) { return a.text(p.ID) }),
 
 		"conflicts": with(func(p transferRequest) (any, error) { return countConflicts(p) }),
 		"transfer":  with(func(p transferRequest) (any, error) { return nil, a.startTransfer(p) }),
 		"cancel": with(func(none) (any, error) {
-			a.cancelTransfers()
+			a.CancelTransfers()
 			return nil, nil
 		}),
 		"pick": with(func(none) (any, error) {
-			paths, err := a.pickFiles("Ajouter des fichiers")
-			return toIDs(paths), err
+			return a.pick("Ajouter des fichiers", true)
 		}),
 		// Files that were dragged from the Windows Explorer.
-		"dropped": with(func(p struct{ Paths []string }) (any, error) { return toIDs(p.Paths), nil }),
+		"dropped": with(func(p struct{ Paths []string }) (any, error) { return ToIDs(p.Paths), nil }),
 
 		"search.start": with(func(p struct{ Places []string }) (any, error) {
 			return nil, a.startSearch(p.Places)
@@ -790,9 +954,9 @@ func (a *App) addHandlers() {
 		"setup.open": with(func(p passwordArgs) (any, error) {
 			return a.setup.open(p.Password, p.Password2)
 		}),
-		"secret.copy": with(func(p struct{ Text string }) (any, error) { return nil, copySecret(p.Text) }),
+		"secret.copy": with(func(p struct{ Text string }) (any, error) { return nil, a.host.CopySecret(p.Text) }),
 		"secret.shown": with(func(p struct{ Shown bool }) (any, error) {
-			a.hideFrom(p.Shown)
+			a.host.HideFromScreenshots(p.Shown)
 			return nil, nil
 		}),
 
@@ -808,24 +972,31 @@ func (a *App) addHandlers() {
 		"common.remove": with(func(none) (any, error) { return nil, a.common.remove() }),
 
 		"import.pick": with(func(none) (any, error) {
-			paths, err := a.pickFiles("Choisir la configuration du téléphone")
-			if err != nil || len(paths) == 0 {
+			ids, err := a.pick("Choisir la configuration exportée", false)
+			if err != nil || len(ids) == 0 {
 				return nil, err
 			}
 			a.mutex.Lock()
 			defer a.mutex.Unlock()
-			a.importPath = paths[0]
-			return filepath.Base(paths[0]), nil
+			a.importID = ids[0]
+			return nameOf(ids[0]), nil
 		}),
 		"import": with(func(p passwordArgs) (any, error) { return nil, a.importConfig(p.Password) }),
 		"export": with(func(p passwordArgs) (any, error) { return a.exportConfig(p.Password) }),
-		"guide":  with(func(none) (any, error) { return nil, openURL(guideURL) }),
+		"guide":  with(func(none) (any, error) { return nil, a.host.OpenURL(a.guideURL()) }),
 	}
 }
 
-const guideURL = "https://github.com/oregonox/SharedCloud/blob/main/docs/WINDOWS.md"
+func (a *App) guideURL() string {
+	const docs = "https://github.com/oregonox/SharedCloud/blob/main/docs/"
+	if a.downloads {
+		return docs + "WINDOWS.md"
+	}
+	return docs + "GUIDE.md"
+}
 
-func toIDs(paths []string) []string {
+// ToIDs turns paths into the IDs that everything here uses.
+func ToIDs(paths []string) []string {
 	ids := []string{}
 	for _, path := range paths {
 		if filepath.IsAbs(path) {
