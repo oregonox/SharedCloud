@@ -51,7 +51,7 @@ go clean -cache -modcache
 
 C'est le plus rapide : clouds, dossiers chiffrés et dossier commun arrivent d'un coup, sans retaper les mots de passe.
 
-1. **Sur le téléphone**, ouvrez MesDrives, puis **Paramètres**, partie **Configuration**, et **Exporter la configuration**.
+1. **Sur le téléphone**, ouvrez MesDrives, puis **Paramètres**, et **Exporter** en face d'**Exporter la configuration**.
 2. Choisissez un mot de passe solide. **Ne le laissez pas vide** : ce fichier donne accès à tous vos clouds.
 3. Copiez le fichier sur le PC, de préférence avec un câble USB. Ne l'envoyez pas par e-mail.
 4. **Sur le PC**, ouvrez MesDrives, cliquez sur **Importer du téléphone**, choisissez le fichier et tapez le mot de passe.
@@ -133,4 +133,4 @@ L'appli a été testée avec de faux clouds, mais pas encore sur un vrai PC Wind
 
 ## Pour les curieux
 
-Le code est dans [`windows/`](../windows). Il utilise le même moteur que l'appli Android (`rcbridge/`, avec [rclone](https://rclone.org)) et [Wails](https://wails.io) (licence MIT) pour la fenêtre. Les fichiers `rsrc_windows_*.syso` contiennent l'icône : ils sont créés avec `go-winres make` à partir de `windows/winres/`.
+Le code est dans [`windows/`](../windows). Il ne contient que ce qui est propre à Windows. Tout le reste est commun avec l'appli Android : l'affichage et les règles sont dans [`rcbridge/core/`](../rcbridge/core), au-dessus de [rclone](https://rclone.org). La fenêtre utilise [Wails](https://wails.io) (licence MIT). Les fichiers `rsrc_windows_*.syso` contiennent l'icône : ils sont créés avec `go-winres make` à partir de `windows/winres/`.

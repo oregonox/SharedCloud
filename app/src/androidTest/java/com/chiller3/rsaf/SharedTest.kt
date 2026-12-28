@@ -156,7 +156,9 @@ class SharedTest {
     private fun activity(): Activity? = ActivityLifecycleMonitorRegistry.getInstance()
         .getActivitiesInStage(Stage.RESUMED).firstOrNull { it is FilesActivity }
 
-    private fun webView() = onMain { activity()?.let { findWebView(it.window.decorView) } }
+    private fun findWebView() = activity()?.let { findWebView(it.window.decorView) }
+
+    private fun webView() = onMain { findWebView() }
 
     /** The result is JSON or null if there is no page right now. */
     private fun js(script: String): String? {
@@ -439,7 +441,7 @@ class SharedTest {
         val prefs = Preferences(appContext)
         prefs.classicFiles = true
         back()
-        waitUntil("old interface") { activity() != null && webView() == null }
+        waitUntil("old interface") { onMain { activity() != null && findWebView() == null } }
         prefs.classicFiles = false
         start()
         waitFor("Paramètres")
@@ -447,12 +449,14 @@ class SharedTest {
 
     @Test
     fun useCommonFolder() {
+        // This chooses another name if there is already one.
+        val remote = CommonFolder.remoteName(CLOUD)
         RcloneRpc.createRemote(
-            CommonFolder.remoteName(CLOUD),
+            remote,
             CommonFolder.type(CLOUD),
             CommonFolder.options(CLOUD, true, "password", "password2"),
         )
-        val files = "${CommonFolder.remoteName(CLOUD)}:${CommonFolder.FILES}"
+        val files = "$remote:${CommonFolder.FILES}"
         RcloneRpc.mkdir(files)
         createImage(File(phoneDir, "Vacances.jpg"))
 

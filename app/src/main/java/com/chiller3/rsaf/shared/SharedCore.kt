@@ -206,7 +206,11 @@ class SharedCore private constructor(private val context: Context) : Host {
             .put("id", id).put("name", name).put("kind", kind).put("open", open))
 
         for ([index, volume] in PhoneAccess.volumes(context).withIndex()) {
-            add(volume.uri.path!!, volume.name, if (index == 0) "phone" else "drive", true)
+            if (index == 0) {
+                add(volume.uri.path!!, context.getString(R.string.files_header_phone), "phone", true)
+            } else {
+                add(volume.uri.path!!, volume.name, "drive", true)
+            }
         }
         for (folder in PhoneAccess.folders(context)) {
             add(documents.folderId(folder), folder.name, "folder", false)

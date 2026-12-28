@@ -756,6 +756,7 @@ class FilesTest {
             Thread.sleep(200)
         }
 
+        screenshot("0-erreur")
         throw AssertionError("Action not possible: $text")
     }
 

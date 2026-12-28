@@ -109,7 +109,13 @@ Sans identifiant personnel, l'appli utilise celui de rclone. Il est partagé ent
 
 L'appli s'ouvre sur votre [dossier commun](#commun) s'il existe, sinon sur tous vos fichiers. Les boutons du haut changent de vue : **Commun**, **Tout**, **Téléphone**, puis chacun de vos clouds et dossiers chiffrés.
 
-La roue dentée ouvre les **Paramètres** : connexions, sécurité et options. Vous pouvez y connecter plusieurs comptes du même cloud : donnez à chacun un nom différent.
+L'affichage est le même que celui de [MesDrives pour Windows](WINDOWS.md).
+
+La roue dentée ouvre les **Paramètres** : connexions, dossier commun, accès au téléphone, import et export. **Sécurité et réglages** y ouvre le reste : verrouillage, notifications et mode avancé. Vous pouvez y connecter plusieurs comptes du même cloud : donnez à chacun un nom différent.
+
+### Revenir à l'ancien affichage
+
+L'affichage commun est récent. En cas de souci : **Paramètres**, **Sécurité et réglages**, puis activez **Ancien affichage**. Vos fichiers, vos connexions et le dossier commun ne changent pas. Le même réglage permet de revenir au nouvel affichage.
 
 ### Choisir ce que l'appli voit du téléphone
 
@@ -122,7 +128,7 @@ Vous pouvez changer d'avis dans les Paramètres. **Retirer** enlève un dossier 
 
 ### Les gestes
 
-- **Ouvrir** : touchez un fichier. Les photos et les textes s'affichent dans l'appli, les autres fichiers dans l'appli adaptée.
+- **Ouvrir** : touchez un fichier. Les photos et les textes s'affichent dans l'appli, les autres fichiers dans l'appli adaptée. Sur une photo, glissez pour voir la suivante et touchez deux fois pour agrandir.
 - **Sélectionner** : appui long sur un fichier, puis touchez les autres.
 - **Copier ou déplacer** : sélectionnez, touchez **Copier** ou **Déplacer**, ouvrez le dossier de destination, puis **Coller ici**. Cela marche aussi d'un cloud à l'autre.
 - **Ajouter** : le bouton **+** crée un dossier ou envoie des fichiers du téléphone.
@@ -177,9 +183,9 @@ Sur Google Drive et kDrive, MesDrives chiffre les fichiers et leurs noms avant l
 ### Ce qu'il faut savoir
 
 - Supprimer un fichier du dossier commun le supprime aussi des copies. Il y reste 30 jours dans un dossier `Corbeille`, à côté des fichiers. Il en va de même pour les anciennes versions des fichiers remplacés.
-- Si vous retirez de l'appli le compte qui garde l'original, la copie la plus récente devient l'original.
+- Si vous retirez de l'appli le compte qui garde l'original, les copies s'arrêtent et MesDrives vous le dit. Reconnectez ce compte sous le même nom, ou retirez le dossier commun puis recréez-le avec un autre original et les mêmes mots de passe. Une copie ne devient jamais l'original toute seule : vos autres appareils utiliseraient encore l'ancien.
 - Nouveau téléphone : connectez vos clouds, puis créez le dossier commun. L'appli trouve l'ancien et demande vos deux mots de passe.
-- Deux téléphones en même temps : choisissez le même original sur les deux. Sinon, chacun remplacerait les changements de l'autre.
+- Plusieurs appareils en même temps : choisissez le même original partout. Sinon, chacun remplacerait les changements des autres.
 
 Pour lire le dossier commun sur un PC, suivez [Lire le dossier chiffré sur un PC](#pc) avec le dossier `MesDrives` au lieu de `Coffre`. Vos fichiers sont dans `Fichiers`.
 
@@ -203,6 +209,7 @@ Utilisez d'abord des fichiers sans importance.
 - [ ] Tri par date de création dans chaque cloud : « Créé le… » apparaît sous les fichiers.
 - [ ] « Verrouiller maintenant » : les fichiers ne sont plus accessibles dans l'appli Fichiers.
 - [ ] Mode avion : le message d'erreur est clair.
+- [ ] **Ancien affichage** : l'activer, puis revenir au nouveau.
 
 <a name="pc"></a>
 

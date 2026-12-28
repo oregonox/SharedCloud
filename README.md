@@ -2,7 +2,7 @@
 
 <img src="app/images/icon.svg" alt="icône de l'appli" width="72" />
 
-Appli Android personnelle, en français, qui affiche et gère les fichiers du téléphone, de Google Drive, de kDrive et de Filen, avec des dossiers chiffrés sur Google Drive et kDrive.
+Appli personnelle pour Android et Windows, en français, qui affiche et gère les fichiers de l'appareil, de Google Drive, de kDrive et de Filen, avec des dossiers chiffrés sur Google Drive et kDrive.
 
 **Basé sur [RSAF](https://github.com/chenxiaolong/RSAF)** d'Andrew Gunnerson (version 4.24), qui utilise [rclone](https://rclone.org/). Ce projet n'est affilié ni à RSAF, ni à rclone, ni à Google, Infomaniak ou Filen.
 
@@ -17,6 +17,7 @@ Ce qui change par rapport à RSAF :
 * verrouillage activé par défaut, et fichiers inaccessibles quand l'appli est verrouillée ;
 * jetons et mots de passe jamais écrits dans les journaux ;
 * certificats ajoutés à la main sur le téléphone refusés, contre l'interception des connexions ;
+* le même affichage sur Android et Windows, avec un code commun dans [`rcbridge/core/`](rcbridge/core) ;
 * explorateur de fichiers intégré : téléphone, clouds et dossiers chiffrés, avec copie et déplacement de l'un à l'autre ;
 * dossier commun gardé à l'identique dans tous les clouds, chiffré par l'appli sur Google Drive et kDrive ;
 * recherche par nom, partout ou dans le dossier ouvert, et tri par nom, date de modification ou de création, taille ou type ;

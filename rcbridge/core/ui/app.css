@@ -485,6 +485,7 @@ ul.plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; max
 .compact label.check input { width: 22px; height: 22px; }
 .compact .soft.small, .compact .entry p { font-size: 14px; }
 .compact .entry { padding: 12px 4px 12px 16px; min-height: 68px; }
+.compact .entry:has(> .tonal) { padding-right: 14px; }
 .compact .group { border-radius: 18px; }
 .compact .settings { padding-top: 10px; }
 .compact .secret { min-height: 52px; }
