@@ -139,13 +139,16 @@ type shFileOpStruct struct {
 // Windows keeps deleted files in the recycle bin.
 func moveToTrash(path string) error {
 	const (
-		foDelete           = 3
-		fofSilent          = 0x4
-		fofNoConfirmation  = 0x10
-		fofAllowUndo       = 0x40
-		fofNoErrorUI       = 0x400
-		fofNoConfirmMkdir  = 0x200
-		defaultDeleteFlags = fofSilent | fofNoConfirmation | fofAllowUndo | fofNoErrorUI | fofNoConfirmMkdir
+		foDelete          = 3
+		fofSilent         = 0x4
+		fofNoConfirmation = 0x10
+		fofAllowUndo      = 0x40
+		fofNoErrorUI      = 0x400
+		fofNoConfirmMkdir = 0x200
+		// Ask before deleting what doesn't fit into the recycle bin.
+		fofWantNukeWarning = 0x4000
+		defaultDeleteFlags = fofSilent | fofNoConfirmation | fofAllowUndo | fofNoErrorUI |
+			fofNoConfirmMkdir | fofWantNukeWarning
 	)
 
 	// The API ignores missing files and can't handle longer paths.
@@ -162,6 +165,7 @@ func moveToTrash(path string) error {
 	// This is a list that ends with an empty string.
 	from = append(from, 0)
 
+	defer useShell()()
 	op := shFileOpStruct{function: foDelete, from: &from[0], flags: defaultDeleteFlags}
 	result, _, _ := procSHFileOperation.Call(uintptr(unsafe.Pointer(&op)))
 	runtime.KeepAlive(from)
@@ -171,6 +175,8 @@ func moveToTrash(path string) error {
 	}
 	if result == uintptr(errorSharingViolation) {
 		return errInUse
+	} else if op.aborted != 0 {
+		return clearError("Suppression annulée.")
 	}
 	return clearError("Windows n'a pas pu supprimer ce fichier. Il est peut-être ouvert ou protégé.")
 }
@@ -249,9 +255,20 @@ func localPlaces() []place {
 
 // Other programs.
 
-func shellExecute(verb string, file string) error {
+// Extensions of the shell expect this. Call the returned function afterwards.
+func useShell() func() {
 	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED|windows.COINIT_DISABLE_OLE1DDE)
+	return func() {
+		if err == nil {
+			windows.CoUninitialize()
+		}
+		runtime.UnlockOSThread()
+	}
+}
+
+func shellExecute(verb string, file string) error {
+	defer useShell()()
 
 	verbPointer, err := windows.UTF16PtrFromString(verb)
 	if err != nil {

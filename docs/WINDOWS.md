@@ -39,6 +39,12 @@ Go est l'outil gratuit de Google qui fabrique l'appli.
 
 Déplacez `MesDrives.exe` où vous voulez, par exemple dans Documents. Pour le garder sous la main : clic droit, **Épingler à l'écran de démarrage** ou à la barre des tâches. Le reste du dossier peut être supprimé.
 
+La création laisse environ 2 Go de composants sur le PC, pour que la fois suivante soit rapide. Pour récupérer cette place, ouvrez **Invite de commandes** depuis le menu Démarrer et tapez :
+
+```bat
+go clean -cache -modcache
+```
+
 <a name="importer"></a>
 
 ## Reprendre les connexions du téléphone
