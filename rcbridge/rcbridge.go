@@ -26,6 +26,7 @@ import (
 	"io"
 	ioFs "io/fs"
 	"os"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -263,6 +264,11 @@ var systemRoots *x509.CertPool
 
 // Reload certificates from the system trust store.
 func RbReloadCerts() {
+	// MesDrives: Go already knows where the certificates are on other systems.
+	if runtime.GOOS != "android" {
+		return
+	}
+
 	once.Do(func() {
 		fs.Logf(nil, "Skipped golang's initial CA trust store load")
 	})

@@ -1,0 +1,2 @@
+# Windows can only run it with its own line endings, also from a ZIP file.
+*.bat -text

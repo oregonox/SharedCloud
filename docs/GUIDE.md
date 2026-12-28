@@ -208,7 +208,7 @@ Utilisez d'abord des fichiers sans importance.
 
 ## Lire le dossier chiffré sur un PC
 
-Le dossier chiffré utilise le type `crypt` de [rclone](https://rclone.org) avec ses options par défaut.
+Sur Windows, le plus simple est [MesDrives pour Windows](WINDOWS.md). Sans elle, rclone suffit : le dossier chiffré utilise le type `crypt` de [rclone](https://rclone.org) avec ses options par défaut.
 
 1. Installez rclone et lancez `rclone config`.
 2. Ajoutez votre Google Drive ou votre kDrive, par exemple sous le nom `GoogleDrive`.

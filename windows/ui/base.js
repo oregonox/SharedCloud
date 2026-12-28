@@ -1,0 +1,268 @@
+// SPDX-FileCopyrightText: 2026 MesDrives contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+"use strict";
+
+// Functions of the app. In the tests, there is no window that provides them.
+const native = window.go?.main?.Bridge;
+
+async function call(method, input = {}) {
+    const data = JSON.stringify(input);
+    const output = native
+        ? await native.Call(method, data)
+        : await (await fetch("/call?method=" + method, { method: "POST", body: data })).text();
+    const { result, error } = JSON.parse(output);
+    if (error) {
+        throw new Error(error);
+    }
+    return result;
+}
+
+function listen(handlers) {
+    if (native) {
+        for (const event in handlers) {
+            window.runtime.EventsOn(event, handlers[event]);
+        }
+    } else {
+        new EventSource("/events").onmessage = message => {
+            const [event, data] = JSON.parse(message.data);
+            handlers[event]?.(data);
+        };
+    }
+}
+
+const $ = id => document.getElementById(id);
+
+// Names of files are only ever used as text, never as HTML.
+function el(tag, options = {}, ...children) {
+    const [name, ...classes] = tag.split(".");
+    const element = document.createElement(name || "div");
+    element.className = classes.join(" ");
+    for (const [key, value] of Object.entries(options)) {
+        if (key.startsWith("on")) {
+            element.addEventListener(key.slice(2), value);
+        } else if (key in element && key !== "list") {
+            element[key] = value;
+        } else if (value !== undefined && value !== false) {
+            element.setAttribute(key, value);
+        }
+    }
+    element.append(...children.flat().filter(child => child !== null && child !== undefined && child !== false));
+    return element;
+}
+
+const ICONS = {
+    add: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
+    back: "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
+    chevron: "M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z",
+    close: "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
+    cloud: "M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96z",
+    copy: "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z",
+    cut: "M9.64 7.64c.23-.5.36-1.05.36-1.64 0-2.21-1.79-4-4-4S2 3.79 2 6s1.79 4 4 4c.59 0 1.14-.13 1.64-.36L10 12l-2.36 2.36C7.14 14.13 6.59 14 6 14c-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4c0-.59-.13-1.14-.36-1.64L12 14l7 7h3v-1L9.64 7.64zM6 8c-1.1 0-2-.89-2-2s.9-2 2-2 2 .89 2 2-.9 2-2 2zm0 12c-1.1 0-2-.89-2-2s.9-2 2-2 2 .89 2 2-.9 2-2 2zm13-17-6 6 2 2 7-7V3z",
+    delete: "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
+    desktop: "M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7l-2 3v1h8v-1l-2-3h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 12H3V4h18v10z",
+    download: "M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z",
+    drive: "M2 20h20v-4H2v4zm2-3h2v2H4v-2zM2 4v4h20V4H2zm4 3H4V5h2v2zm-4 7h20v-4H2v4zm2-3h2v2H4v-2z",
+    edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
+    eye: "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z",
+    file: "M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z",
+    folder: "M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z",
+    image: "M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z",
+    lock: "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
+    music: "M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z",
+    open: "M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z",
+    phone: "M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z",
+    refresh: "M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z",
+    search: "M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
+    settings: "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z",
+    sort: "M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z",
+    sync: "M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z",
+    video: "M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z",
+    arrow: "M11 4v12.17l-5.59-5.58L4 12l8 8 8-8-1.41-1.41L13 16.17V4z",
+};
+
+function icon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", ICONS[name]);
+    svg.append(path);
+    return svg;
+}
+
+function button(kind, label, onclick, iconName) {
+    return el("button" + (kind ? "." + kind : ""), { type: "button", onclick }, iconName && icon(iconName), el("span.label", {}, label));
+}
+
+function plural(count, one, many) {
+    // In French, 0 and 1 are both singular.
+    return (count < 2 ? one : many).replace("%d", count.toLocaleString("fr"));
+}
+
+const sizeFormat = new Intl.NumberFormat("fr", { maximumFractionDigits: 1 });
+function formatSize(size) {
+    if (size === null || size === undefined || size < 0) {
+        return "";
+    }
+    const units = ["octets", "ko", "Mo", "Go", "To"];
+    let unit = 0;
+    while (size >= 1000 && unit < units.length - 1) {
+        size /= 1000;
+        unit++;
+    }
+    return (unit === 0 ? size : sizeFormat.format(size)) + " " + (unit === 0 && size < 2 ? "octet" : units[unit]);
+}
+
+const dateFormat = new Intl.DateTimeFormat("fr", { day: "numeric", month: "short", year: "numeric" });
+const timeFormat = new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" });
+
+// A normal message replaces the previous one. Important ones stay longer.
+function toast(message, duration = 5000) {
+    if (duration === 5000) {
+        document.querySelectorAll(".toast.short").forEach(old => old.remove());
+    }
+    const element = el("div.toast" + (duration === 5000 ? ".short" : ""), {}, message);
+    $("toasts").append(element);
+    if (duration) {
+        setTimeout(() => element.remove(), duration);
+    }
+    return element;
+}
+
+// A dialog that shows other content for every step. Closing it resolves done.
+class Dialog {
+    constructor(className = "") {
+        this.element = el("dialog" + className);
+        this.done = new Promise(resolve => this.resolve = resolve);
+        this.onclose = null;
+        this.element.addEventListener("cancel", event => {
+            event.preventDefault();
+            if (!this.locked) {
+                this.close();
+            }
+        });
+        document.body.append(this.element);
+        closeMenu();
+        this.element.showModal();
+    }
+
+    show(title, body, actions = []) {
+        this.error = el("p.error", { hidden: true, role: "alert" });
+        const main = actions.findLast(action => /main|danger/.test(action.className));
+        if (main) {
+            // The browser clicks this button when pressing enter in a field.
+            main.type = "submit";
+        }
+        this.element.replaceChildren(el("form", {
+            onsubmit: event => event.preventDefault(),
+        }, el("h1", {}, title), el("div.body", {}, body, this.error), el("div.actions", {}, actions)));
+        this.element.querySelector("input:not([type=radio]):not([type=checkbox]), .actions .main, .actions .text")?.focus();
+        return this;
+    }
+
+    fail(error) {
+        this.error.textContent = error.message ?? error;
+        this.error.hidden = false;
+        this.error.scrollIntoView({ block: "nearest" });
+    }
+
+    // Disable everything while something is running.
+    async run(block) {
+        const controls = [...this.element.querySelectorAll("button, input, select")].filter(control => !control.disabled);
+        const form = this.element.firstChild;
+        const spinner = el("div.waiting", {}, el("span.spinner"), "Veuillez patienter…");
+        controls.forEach(control => control.disabled = true);
+        this.error.hidden = true;
+        this.error.before(spinner);
+        this.locked = true;
+        try {
+            await block();
+        } catch (error) {
+            if (this.element.firstChild === form) {
+                this.fail(error);
+            } else {
+                toast(error.message);
+            }
+        } finally {
+            this.locked = false;
+            spinner.remove();
+            controls.forEach(control => control.disabled = false);
+        }
+    }
+
+    close(value) {
+        this.onclose?.();
+        this.element.close();
+        this.element.remove();
+        this.resolve(value);
+    }
+}
+
+function confirmDialog(title, text, action, danger = true) {
+    const dialog = new Dialog();
+    dialog.show(title, [].concat(text).map(line => el("p", {}, line)), [
+        button("text", "Annuler", () => dialog.close(false)),
+        button(danger ? "danger" : "main", action, () => dialog.close(true)),
+    ]);
+    return dialog.done;
+}
+
+function field(label, options = {}, helper = "") {
+    const input = el("input", { type: "text", spellcheck: false, autocomplete: "off", ...options });
+    return { input, element: el("label.field", {}, label, input, helper && el("span", {}, helper)) };
+}
+
+let menu = null;
+
+function closeMenu() {
+    menu?.remove();
+    menu = null;
+}
+
+// Items are [label, icon, action, shortcut or class].
+function openMenu(x, y, items) {
+    closeMenu();
+    menu = el("div.menu", { role: "menu" }, items.filter(Boolean).map(item => item === "-"
+        ? el("hr")
+        : el("button" + (item[3] === "warn" ? ".warn" : ""), {
+            type: "button",
+            role: "menuitem",
+            onclick: () => {
+                closeMenu();
+                item[2]();
+            },
+        }, icon(item[1]), item[0], item[3] && item[3] !== "warn" && el("kbd", {}, item[3]))));
+    document.body.append(menu);
+    const { width, height } = menu.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(x, innerWidth - width - 4)) + "px";
+    menu.style.top = Math.max(4, Math.min(y, innerHeight - height - 4)) + "px";
+    menu.querySelector("button").focus({ focusVisible: false });
+}
+
+addEventListener("pointerdown", event => {
+    if (menu && !menu.contains(event.target)) {
+        closeMenu();
+    }
+}, true);
+addEventListener("blur", closeMenu);
+addEventListener("keydown", event => {
+    if (!menu) {
+        return;
+    }
+    const buttons = [...menu.querySelectorAll("button")];
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step) {
+        const index = buttons.indexOf(document.activeElement);
+        buttons[(index + step + buttons.length) % buttons.length].focus();
+    } else if (event.key === "Escape") {
+        closeMenu();
+        $("content").focus();
+    } else if (event.key !== "Enter" && event.key !== " " && event.key !== "Tab") {
+        return;
+    }
+    if (event.key !== "Enter" && event.key !== " ") {
+        event.preventDefault();
+    }
+    event.stopImmediatePropagation();
+}, true);

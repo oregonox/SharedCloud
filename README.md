@@ -8,6 +8,7 @@ Appli Android personnelle, en français, qui affiche et gère les fichiers du t�
 
 * Télécharger l'APK : [dernière version](https://github.com/oregonox/SharedCloud/releases/latest)
 * Mode d'emploi, clé de signature et identifiant Google : [guide](docs/GUIDE.md)
+* Appli Windows, à créer soi-même en un double-clic : [guide Windows](docs/WINDOWS.md)
 
 Ce qui change par rapport à RSAF :
 
