@@ -10,9 +10,86 @@ const inDialog = () => !!document.querySelector("dialog[open]");
 
 // Mouse.
 
+// With fingers, tapping opens and pressing for longer selects.
+const isTouch = event => event.pointerType ? event.pointerType !== "mouse" : touch.matches;
+let press = null;
+
+function startPress(event) {
+    const row = rowOf(event);
+    endPress();
+    if (row && isTouch(event) && event.isPrimary) {
+        const item = shown[row.dataset.index];
+        press = {
+            item,
+            x: event.clientX,
+            y: event.clientY,
+            timer: setTimeout(() => {
+                press = { done: true };
+                pressed(item);
+            }, 450),
+        };
+    }
+}
+
+function endPress() {
+    clearTimeout(press?.timer);
+    press = null;
+}
+
+function pressed(item) {
+    if (item && !item.isPlace) {
+        selection.has(item.id) ? selection.delete(item.id) : selection.add(item.id);
+        updateSelection();
+        android?.vibrate?.();
+    }
+}
+
+content.addEventListener("pointerdown", startPress);
+content.addEventListener("pointermove", event => {
+    if (press?.item && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 12) {
+        endPress();
+    }
+});
+content.addEventListener("pointercancel", endPress);
+addEventListener("pointerup", () => {
+    if (press?.timer) {
+        // There is no click if the row was replaced in the meantime, like when
+        // another cloud has answered.
+        const { item } = press;
+        endPress();
+        press = { timer: setTimeout(() => {
+            press = null;
+            tapped(item);
+        }, 80) };
+    }
+});
+content.addEventListener("scroll", () => {
+    if (press?.timer) {
+        endPress();
+    }
+    if (content.scrollTop + content.clientHeight > content.scrollHeight - 1500) {
+        showMoreRows();
+    }
+});
+
+function tapped(item) {
+    if (selection.size) {
+        pressed(item);
+    } else if (isImage(item) || isText(item)) {
+        preview(item);
+    } else {
+        openItem(item);
+    }
+}
+
 content.addEventListener("click", event => {
     const row = rowOf(event);
-    if (row) {
+    const long = press?.done;
+    endPress();
+    if (row && isTouch(event)) {
+        // The finger was lifted after selecting.
+        long || tapped(shown[row.dataset.index]);
+    } else if (row) {
         content.focus();
         select(Number(row.dataset.index), { toggle: event.ctrlKey, range: event.shiftKey });
     } else if (!event.target.closest("button, .card, .settings")) {
@@ -28,7 +105,7 @@ function clearSelectionIfAny() {
 
 content.addEventListener("dblclick", event => {
     const row = rowOf(event);
-    if (row && !event.ctrlKey && !event.shiftKey) {
+    if (row && !touch.matches && !event.ctrlKey && !event.shiftKey) {
         openItem(shown[row.dataset.index]);
     }
 });
@@ -38,6 +115,10 @@ content.addEventListener("contextmenu", event => {
         return;
     }
     event.preventDefault();
+    if (compact.matches && isTouch(event) || press) {
+        // Pressing for longer selects instead.
+        return;
+    }
     const row = rowOf(event);
     if (!row) {
         clearSelectionIfAny();
@@ -57,7 +138,7 @@ function folderMenu(x, y) {
         dir && ["Nouveau dossier", "add", createFolder],
         dir && ["Ajouter des fichiers", "file", addFiles],
         dir && clipboard && ["Coller", "copy", paste, "Ctrl+V"],
-        dir && isLocal(dir) && ["Afficher dans l'Explorateur", "open", () => attempt(() => call("show", { id: dir }))],
+        dir && isLocal(dir) && !onPhone() && ["Afficher dans l'Explorateur", "open", () => attempt(() => call("show", { id: dir }))],
         ["Actualiser", "refresh", refresh, "F5"],
     ]);
 }
@@ -73,11 +154,11 @@ function itemMenu(item, x, y) {
         single && (isImage(item) || isText(item)) && ["Aperçu", "eye", () => preview(item), "Espace"],
         single && !item.dir && ["Ouvrir avec…", "open", () => openItem(item, { choose: true })],
         single && searching && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: item.parent })],
-        single && isLocal(item.id) && ["Afficher dans l'Explorateur", "open", () => attempt(() => call("show", { id: item.id }))],
+        single && isLocal(item.id) && !onPhone() && ["Afficher dans l'Explorateur", "open", () => attempt(() => call("show", { id: item.id }))],
         single && "-",
         ["Couper", "cut", () => copySelection(true), "Ctrl+X"],
         ["Copier", "copy", () => copySelection(false), "Ctrl+C"],
-        items.some(i => !isLocal(i.id)) && ["Télécharger sur le PC", "download", downloadSelection],
+        items.some(i => !isLocal(i.id)) && [onPhone() ? "Télécharger" : "Télécharger sur le PC", "download", downloadSelection],
         "-",
         single && ["Renommer", "edit", renameSelection, "F2"],
         ["Supprimer", "delete", deleteSelection, "warn"],
@@ -133,8 +214,7 @@ addEventListener("keydown", event => {
         return;
     } else if (event.ctrlKey && key === "a") {
         event.preventDefault();
-        selection = new Set(shown.filter(item => !item.isPlace).map(item => item.id));
-        updateSelection();
+        selectAll();
     } else if (event.ctrlKey && (key === "c" || key === "x")) {
         copySelection(key === "x");
     } else if (event.ctrlKey && key === "v") {
@@ -313,10 +393,14 @@ async function filesDropped(paths) {
 
 // Start.
 
-$("back").append(icon("back"));
+$("add").append(icon("add"));
 $("clear").append(icon("close"));
 $("search").prepend(icon("search"));
-$("back").addEventListener("click", goBack);
+$("back").addEventListener("click", () => selection.size && compact.matches ? clearSelection() : goBack());
+$("add").addEventListener("click", () => openMenu(0, 0, [
+    ["Ajouter des fichiers", "file", addFiles],
+    ["Nouveau dossier", "folder", createFolder],
+]));
 $("clear").addEventListener("click", () => stopSearch());
 $("query").addEventListener("input", queryChanged);
 
@@ -342,9 +426,18 @@ listen({
         }
     },
 });
+// Files may have been changed by other apps in the meantime.
+async function appResumed() {
+    if (inDialog() || menu || searching || view.page === "settings") {
+        return;
+    }
+    await attempt(refreshHome);
+    load();
+}
+
 window.runtime?.OnFileDrop?.((x, y, paths) => filesDropped(paths), false);
 
 attempt(async () => {
     home = await call("home");
-    go({ page: home.common.files ? "common" : "all" }, false);
+    go(startPage(), false);
 });

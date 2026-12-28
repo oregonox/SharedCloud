@@ -8,6 +8,7 @@
     <meta charset="utf-8">
     <!-- Even if the name of a file tricked this page into running something, nothing could be sent anywhere. -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+    <meta name="viewport" content="width=device-width">
     <meta name="referrer" content="no-referrer">
     <title>MesDrives</title>
     <link rel="stylesheet" href="app.css">
@@ -26,11 +27,13 @@
                 <input id="query" type="text" placeholder="Rechercher" aria-label="Rechercher" spellcheck="false" autocomplete="off">
                 <button class="icon" id="clear" title="Effacer" aria-label="Effacer" hidden></button>
             </div>
+            <div id="actions"></div>
         </header>
         <div id="toolbar"></div>
         <div id="content" tabindex="-1"></div>
         <footer id="bottom"></footer>
     </main>
+    <button class="main" id="add" title="Ajouter" aria-label="Ajouter" hidden></button>
     <div id="toasts" role="status" aria-live="polite"></div>
     <div id="drag-hint" hidden></div>
 </body>

@@ -11,13 +11,19 @@ const SORTS = {
     type: { label: "Type de fichier", ascending: "de A à Z", descending: "de Z à A" },
 };
 const IMAGES = new Set(["avif", "bmp", "gif", "ico", "jfif", "jpeg", "jpg", "png", "webp"]);
+// Android can show these too.
+const PHONE_IMAGES = new Set(["dng", "heic", "heif", ...IMAGES]);
+const VIDEOS = new Set(["3gp", "avi", "m4v", "mkv", "mov", "mp4", "webm"]);
 const TEXTS = new Set(("bat c cfg cmd conf cpp cs css csv go h htm html ini java js json kt log md properties ps1 py " +
     "sh sql srt svg toml ts tsv txt vcf xml yaml yml").split(" "));
 const FOLDER_ICONS = { desktop: "desktop", documents: "file", downloads: "download", pictures: "image", music: "music", videos: "video" };
 // Asking the clouds for all creation dates would take too long.
 const MAX_CREATED_DIRS = 50;
 
-let home = { places: [], hidden: [], prefs: {}, common: { clouds: [] } };
+// Phones need too long for showing thousands of rows at once.
+const ROWS_AT_ONCE = 200;
+
+let home = { places: [], hidden: [], prefs: {}, common: { clouds: [] }, device: {} };
 // What is shown: { page: "common" | "all" | "dir" | "settings", id }.
 let view = { page: "all" };
 let past = [];
@@ -29,6 +35,13 @@ let clipboard = null;
 let searching = null;
 let created = { dates: new Map(), dirs: new Set() };
 let generation = 0;
+let rowLimit = ROWS_AT_ONCE;
+// Where to continue after going back.
+let restoreScroll = 0;
+
+const onPhone = () => home.device.platform === "android";
+const thisDevice = () => onPhone() ? "ce téléphone" : "ce PC";
+const otherDevice = () => onPhone() ? "votre PC" : "votre téléphone";
 
 // IDs are paths, see rules.go.
 
@@ -51,7 +64,9 @@ function extension(name) {
     return index > 0 ? name.slice(index + 1).toLowerCase() : "";
 }
 
-const isImage = item => !item.dir && IMAGES.has(extension(item.name));
+const isImage = item => !item.dir && (home.device.pictures ? PHONE_IMAGES : IMAGES).has(extension(item.name));
+const hasThumbnail = item => home.device.pictures && !item.dir
+    && (isImage(item) || VIDEOS.has(extension(item.name)) && isLocal(item.id));
 const isText = item => !item.dir && TEXTS.has(extension(item.name));
 
 // Places.
@@ -75,14 +90,17 @@ function placeIcon(place) {
         case "vault": return "lock";
         case "cloud": return "cloud";
         case "drive": return "drive";
+        case "phone": return "phone";
         default: return FOLDER_ICONS[place.type] ?? "folder";
     }
 }
 
+// Everything on the device, not in a cloud.
+const isDevicePlace = place => ["folder", "drive", "phone"].includes(place.kind);
 const vaultCloud = place => place.wrapped?.split(":")[0];
 
 function originClass(place) {
-    if (!place || place.kind === "folder" || place.kind === "drive") {
+    if (!place || isDevicePlace(place)) {
         return "pc";
     }
     return "o" + home.places.filter(p => p.kind === "cloud" || p.kind === "vault")
@@ -98,13 +116,22 @@ function currentDir() {
 }
 
 function renderSidebar() {
+    const chips = compact.matches;
     const entry = (label, iconName, target, className = "") => {
         const current = target.page === view.page && (target.page !== "dir" || target.id === view.id
             || (placeOf(view.id)?.id === target.id));
         const id = target.page === "common" ? home.common.files : target.id;
         return el("button.place" + className, {
             type: "button",
-            onclick: () => go(target),
+            onclick: () => {
+                if (chips) {
+                    // Going back from any of them leads to the start page.
+                    past = [];
+                    go(target, false);
+                } else {
+                    go(target);
+                }
+            },
             title: label,
             "aria-current": current && "page",
             "data-drop": id,
@@ -116,6 +143,21 @@ function renderSidebar() {
     const vaults = home.places.filter(p => p.kind === "vault");
     const orphans = vaults.filter(v => !clouds.some(c => c.name === vaultCloud(v)));
 
+    if (chips) {
+        const scroll = $("sidebar").scrollLeft;
+        $("sidebar").hidden = !!searching || view.page === "settings";
+        $("sidebar").replaceChildren(...[
+            home.common.active && entry("Commun", "sync", { page: "common" }),
+            entry("Tout", "all", { page: "all" }),
+            home.places.filter(isDevicePlace).map(p => place(p)),
+            vaults.map(p => place(p)),
+            clouds.map(p => place(p)),
+        ].flat().filter(Boolean));
+        $("sidebar").scrollLeft = scroll;
+        return;
+    }
+
+    $("sidebar").hidden = false;
     $("sidebar").replaceChildren(
         ...[
             home.common.active && entry("Commun", "sync", { page: "common" }),
@@ -123,14 +165,94 @@ function renderSidebar() {
             clouds.length + vaults.length > 0 && el("h2", {}, "Clouds"),
             clouds.flatMap(c => [place(c), ...vaults.filter(v => vaultCloud(v) === c.name).map(v => place(v, ".nested"))]),
             orphans.map(v => place(v)),
-            el("h2", {}, "Ce PC"),
-            home.places.filter(p => p.kind === "folder" || p.kind === "drive").map(p => place(p)),
+            el("h2", {}, onPhone() ? "Ce téléphone" : "Ce PC"),
+            home.places.filter(isDevicePlace).map(p => place(p)),
             el("div.space"),
             entry("Paramètres", "settings", { page: "settings" }),
         ].flat().filter(Boolean));
 }
 
+// Whether there is nothing above the current page.
+function atTop() {
+    const dir = currentDir();
+    return !searching && view.page !== "settings" && (!dir || placeOf(dir)?.id === dir);
+}
+
+// The bar at the top of small screens. It has everything that is in the toolbar
+// or in the menus of large screens.
+function renderTop() {
+    const small = compact.matches;
+    document.body.classList.toggle("compact", small);
+    document.body.classList.toggle("searching", !!searching);
+    const items = small ? selectedItems() : [];
+    $("back").replaceChildren(icon(items.length ? "close" : "back"));
+    $("back").hidden = small && !items.length && atTop();
+    $("add").hidden = !small || !currentDir() || items.length > 0 || !!clipboard;
+    if (!small) {
+        return $("actions").replaceChildren();
+    }
+
+    if (items.length) {
+        $("crumbs").replaceChildren(el("b", {}, items.length.toLocaleString("fr")));
+        $("actions").replaceChildren(
+            iconButton("Copier", "copy", () => copySelection(false)),
+            iconButton("Déplacer", "cut", () => copySelection(true)),
+            iconButton("Supprimer", "delete", deleteSelection),
+            iconButton("Plus d'actions", "more", selectionMenu));
+        return;
+    }
+    const title = searching ? "" : view.page === "settings" ? "Paramètres" : atTop() ? "Fichiers" : currentDir().split("/").at(-1);
+    $("crumbs").replaceChildren(el("span", { title }, title));
+    $("actions").replaceChildren(...[
+        view.page !== "settings" && !searching && iconButton("Rechercher", "search", openSearch),
+        view.page !== "settings" && iconButton("Affichage", "more", viewMenu),
+        view.page !== "settings" && !searching && iconButton("Paramètres", "settings", () => go({ page: "settings" })),
+    ].filter(Boolean));
+}
+
+function viewMenu() {
+    const dir = currentDir();
+    openMenu(0, 0, [
+        dir && ["Nouveau dossier", "folder", createFolder],
+        shown.some(item => !item.isPlace) && ["Tout sélectionner", "copy", selectAll],
+        [home.prefs.hidden ? "Masquer les fichiers cachés" : "Afficher les fichiers cachés", "eye", toggleHidden],
+        onPhone() && ["Fichiers du téléphone", "phone", accessDialog],
+        ["Actualiser", "refresh", refresh],
+    ]);
+}
+
+function selectionMenu() {
+    const items = selectedItems();
+    const single = items.length === 1 ? items[0] : null;
+    openMenu(0, 0, [
+        single && ["Renommer", "edit", renameSelection],
+        items.some(item => !isLocal(item.id)) && ["Télécharger", "download", downloadSelection],
+        onPhone() && items.every(item => !item.dir) && ["Partager", "share", shareSelection],
+        single && !single.dir && ["Ouvrir avec…", "open", () => {
+            clearSelection();
+            openItem(single, { choose: true });
+        }],
+        single && searching && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: single.parent })],
+        ["Tout sélectionner", "copy", selectAll],
+    ]);
+}
+
+function shareSelection() {
+    const ids = selectedItems().map(item => item.id);
+    clearSelection();
+    attempt(() => call("device.share", { ids }));
+}
+
+function openSearch() {
+    startSearch(false);
+    $("query").focus();
+}
+
 function renderCrumbs() {
+    renderTop();
+    if (compact.matches) {
+        return;
+    }
     const crumbs = $("crumbs");
     const parts = [];
     const add = (label, action, id) => {
@@ -172,24 +294,52 @@ function go(target, remember = true) {
         target = { page: "common" };
     }
     if (remember && (target.page !== view.page || target.id !== view.id)) {
-        past.push({ ...view, scroll: $("content").scrollTop });
+        past.push({ ...view, scroll: searching ? 0 : $("content").scrollTop });
         past = past.slice(-100);
     }
     stopSearch(false);
     view = target;
+    restoreScroll = target.scroll ?? 0;
+    rowLimit = Math.max(ROWS_AT_ONCE, Math.ceil(restoreScroll / 50) + 50);
     selection.clear();
     anchor = null;
     listing = { items: [], failures: [], loading: false, places: new Set() };
     render();
+    if (target.page !== "settings") {
+        $("sidebar").querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
     load();
 }
+
+const startPage = () => ({ page: home.common.files ? "common" : "all" });
 
 function goBack() {
     if (searching) {
         stopSearch();
     } else if (past.length) {
         go(past.pop(), false);
+    } else if (compact.matches && view.page !== startPage().page) {
+        // Everything that has a parent is below the start page.
+        atTop() || !currentDir() ? go(startPage(), false) : go({ page: "dir", id: parentOf(currentDir()) }, false);
     }
+}
+
+// The back button of Android. This returns whether there was something to do.
+function appBack() {
+    const dialog = [...document.querySelectorAll("dialog[open]")].at(-1);
+    if (menu) {
+        closeMenu();
+    } else if (dialog) {
+        // This does nothing while something is running.
+        dialog.dispatchEvent(new Event("cancel", { cancelable: true }));
+    } else if (selection.size) {
+        clearSelection();
+    } else if (searching || past.length || view.page !== startPage().page) {
+        goBack();
+    } else {
+        return false;
+    }
+    return true;
 }
 
 function goUp() {
@@ -225,8 +375,9 @@ async function load(forget = false) {
     let opened = [];
     let places = [];
     if (view.page === "all") {
-        opened = home.places.filter(p => p.kind === "cloud");
-        places = [commonPlace(), ...home.places.filter(p => p.kind !== "cloud")].filter(Boolean);
+        const isOpen = p => p.kind === "cloud" || p.open;
+        opened = home.places.filter(isOpen);
+        places = [commonPlace(), ...home.places.filter(p => !isOpen(p))].filter(Boolean);
     } else if (currentDir()) {
         const dir = currentDir();
         opened = [{ id: dir }];
@@ -247,6 +398,10 @@ async function load(forget = false) {
         const ids = new Set(listing.items.map(item => item.id));
         selection = new Set([...selection].filter(id => ids.has(id)));
         render();
+        if (restoreScroll && !pending) {
+            $("content").scrollTop = restoreScroll;
+            restoreScroll = 0;
+        }
     };
     // Keep showing the old files while refreshing.
     if (listing.items.length === 0) {
@@ -362,6 +517,14 @@ function render() {
     renderBottom();
 }
 
+compact.addEventListener("change", () => {
+    closeMenu();
+    render();
+    if (view.page === "settings" && !searching) {
+        renderSettings();
+    }
+});
+
 function renderToolbar() {
     const bar = $("toolbar");
     const dir = currentDir();
@@ -379,7 +542,9 @@ function renderToolbar() {
             }, label));
         }
     }
-    if (items.length) {
+    if (compact.matches) {
+        // The other things are in the top bar.
+    } else if (items.length) {
         parts.push(
             el("span.count", {}, plural(items.length, "%d sélectionné", "%d sélectionnés")),
             button("text", "Copier", () => copySelection(false), "copy"),
@@ -396,9 +561,9 @@ function renderToolbar() {
     const { sort, descending } = order();
     parts.push(
         el("span.space"),
-        button("text", items.length ? "Trier" : SORTS[sort].label + " · " + SORTS[sort][descending ? "descending" : "ascending"],
+        button("text", items.length && !compact.matches ? "Trier" : SORTS[sort].label + " · " + SORTS[sort][descending ? "descending" : "ascending"],
             event => openSortMenu(event.currentTarget), "sort"),
-        el("button.icon", { type: "button", title: "Actualiser (F5)", "aria-label": "Actualiser", onclick: refresh }, icon("refresh")));
+        !compact.matches && iconButton("Actualiser (F5)", "refresh", refresh));
     bar.replaceChildren(...parts.flat().filter(Boolean));
     bar.querySelectorAll(".label").forEach(label => label.parentNode.title = label.textContent);
 }
@@ -415,11 +580,13 @@ function openSortMenu(anchorElement) {
             () => setOrder({ descending: direction === "descending" }), mark(descending === (direction === "descending"))]),
         "-",
         ["Dossiers d'abord", "folder", () => setOrder({ dirsFirst: !dirsFirst }), mark(dirsFirst)],
-        ["Afficher les fichiers cachés", "eye", () => {
-            savePrefs({ hidden: !home.prefs.hidden });
-            searching ? findFiles() : render();
-        }, mark(home.prefs.hidden)],
+        ["Afficher les fichiers cachés", "eye", toggleHidden, mark(home.prefs.hidden)],
     ]);
+}
+
+function toggleHidden() {
+    savePrefs({ hidden: !home.prefs.hidden });
+    searching ? findFiles() : render();
 }
 
 function headCell(className, label, sorts) {
@@ -448,14 +615,21 @@ function hints() {
         return cards;
     }
     if (view.page === "all" && !clouds.length) {
-        cards.push(el("div.card", {}, el("p", {}, "Aucun cloud connecté. Reprenez les connexions de votre téléphone, ou connectez un cloud."),
-            button("", "Importer du téléphone", importConfig), button("", "Ajouter un cloud", () => go({ page: "settings" }))));
+        cards.push(el("div.card", {}, el("p", {}, "Aucun cloud connecté. Connectez un cloud, ou reprenez les connexions de " + otherDevice() + "."),
+            button("", onPhone() ? "Importer du PC" : "Importer du téléphone", importConfig), button("", "Ajouter un cloud", () => go({ page: "settings" }))));
     } else if (view.page === "all" && !home.common.active && !home.prefs.commonHintHidden) {
         cards.push(el("div.card", {}, el("p", {}, "Créez un dossier commun : MesDrives en garde une copie dans tous vos clouds, chiffrée là où il le faut."),
             button("", "Masquer", () => {
                 savePrefs({ commonHintHidden: true });
                 render();
             }), button("", "Créer", setupCommon)));
+    }
+    if (view.page === "all" && onPhone() && !home.prefs.accessHintHidden && !home.places.some(isDevicePlace)) {
+        cards.push(el("div.card", {}, el("p", {}, "MesDrives peut aussi montrer les fichiers de votre téléphone. Vous choisissez : tout, ou certains dossiers."),
+            button("", "Masquer", () => {
+                savePrefs({ accessHintHidden: true });
+                render();
+            }), button("", "Choisir", accessDialog)));
     }
     if (view.page === "common") {
         const [text, bad] = commonSummary();
@@ -469,8 +643,8 @@ const showsOrigin = () => searching || view.page === "all";
 
 function originCell(item) {
     if (item.isPlace) {
-        const kinds = { common: "Dans tous vos clouds", vault: "Dossier chiffré", folder: "Ce PC", drive: "Ce PC" };
-        return el("span.origin." + originClass(item.place), {}, el("b", {}, kinds[item.place.kind]));
+        const kinds = { common: "Dans tous vos clouds", vault: "Dossier chiffré" };
+        return el("span.origin." + originClass(item.place), {}, el("b", {}, kinds[item.place.kind] ?? (onPhone() ? "Téléphone" : "Ce PC")));
     }
     const place = item.place.name ? item.place : placeOf(item.id);
     const path = item.parent.slice(place?.id.length ?? 0).replace(/^\//, "");
@@ -486,16 +660,58 @@ function itemIcon(item) {
     return item.dir ? "folder" : isImage(item) ? "image" : "file";
 }
 
+// Loading a thumbnail again would let it flicker, so the elements are reused.
+const thumbnails = new Map();
+
+function thumbnail(item) {
+    const key = item.id + "?" + item.modified;
+    let image = thumbnails.get(key);
+    if (!image) {
+        image = el("img", { alt: "", loading: "lazy", draggable: false });
+        image.onerror = () => image.replaceWith(icon(itemIcon(item)));
+        image.src = "/thumbnail?v=" + item.modified + "&id=" + encodeURIComponent(item.id);
+    }
+    // The ones that weren't needed for the longest time come first.
+    thumbnails.delete(key);
+    thumbnails.set(key, image);
+    if (thumbnails.size > 1000) {
+        thumbnails.delete(thumbnails.keys().next().value);
+    }
+    return image;
+}
+
+const rowIcon = item => el("span.thumb", {}, hasThumbnail(item) ? thumbnail(item) : icon(itemIcon(item)));
+
+// There is no space for columns on small screens.
+function compactRow(item, index, date) {
+    const details = [!item.dir && formatSize(item.size), date > 0 && dateFormat.format(date)].filter(Boolean).join(" · ");
+    return el("div.row" + (clipboard?.move && clipboard.items.includes(item.id) ? ".cut" : ""), {
+        role: "row",
+        "data-index": index,
+        "data-drop": item.dir ? item.id : undefined,
+        "aria-selected": String(selection.has(item.id)),
+        draggable: !item.isPlace && !touch.matches,
+    },
+    rowIcon(item),
+    el("span.lines", {},
+        el("span.name" + (item.hidden ? ".hidden-file" : ""), {}, item.name),
+        showsOrigin() ? el("span.detail", {}, originCell(item), !searching && details && el("span.date", {}, details)) : details && el("span.date", {}, details),
+        searching && details && el("span.date", {}, details)));
+}
+
 function rowFor(item, index) {
     const date = item.isPlace ? 0 : dateOf(item);
+    if (compact.matches) {
+        return compactRow(item, index, date);
+    }
     return el("div.row" + (clipboard?.move && clipboard.items.includes(item.id) ? ".cut" : "") + (item.id === anchor ? ".focus" : ""), {
         role: "row",
         "data-index": index,
         "data-drop": item.dir ? item.id : undefined,
         "aria-selected": String(selection.has(item.id)),
-        draggable: !item.isPlace,
+        draggable: !item.isPlace && !touch.matches,
     },
-    icon(itemIcon(item)),
+    rowIcon(item),
     el("span.name" + (item.hidden ? ".hidden-file" : ""), { title: item.name }, item.name),
     showsOrigin() && originCell(item),
     el("span.date", { title: date > 0 ? timeFormat.format(date) : "" }, date > 0 ? dateFormat.format(date) : ""),
@@ -510,12 +726,12 @@ function renderFiles() {
     const parts = hints();
     if (shown.length) {
         parts.push(el("div.table" + (showsOrigin() ? ".with-origin" : ""), { role: "grid" },
-            el("div.row.head", {}, el("span"),
+            !compact.matches && el("div.row.head", {}, el("span"),
                 headCell("", "Nom", ["name"]),
                 showsOrigin() && el("span"),
                 headCell("", order().sort === "created" ? "Création" : "Modification", order().sort === "created" ? ["created"] : ["modified"]),
                 headCell(".size", "Taille", ["size"])),
-            shown.map(rowFor)));
+            (compact.matches ? shown.slice(0, rowLimit) : shown).map(rowFor)));
     }
     if (listing.loading) {
         parts.push(el("div.empty", {}, el("div.waiting", {}, el("span.spinner"), searching ? "Recherche en cours…" : "Chargement…")));
@@ -532,12 +748,21 @@ function renderFiles() {
     content.scrollTop = scroll;
 }
 
+function showMoreRows() {
+    const table = $("content").querySelector(".table");
+    if (table && compact.matches && rowLimit < shown.length) {
+        table.append(...shown.slice(rowLimit, rowLimit + ROWS_AT_ONCE).map((item, i) => rowFor(item, rowLimit + i)));
+        rowLimit += ROWS_AT_ONCE;
+    }
+}
+
 function updateSelection() {
     for (const row of $("content").querySelectorAll(".row[data-index]")) {
         const item = shown[row.dataset.index];
         row.setAttribute("aria-selected", String(selection.has(item.id)));
-        row.classList.toggle("focus", item.id === anchor);
+        row.classList.toggle("focus", item.id === anchor && !compact.matches);
     }
+    renderTop();
     renderToolbar();
 }
 
@@ -575,6 +800,11 @@ function select(index, { toggle = false, range = false } = {}) {
     updateSelection();
 }
 
+function selectAll() {
+    selection = new Set(shown.filter(item => !item.isPlace).map(item => item.id));
+    updateSelection();
+}
+
 function clearSelection() {
     selection.clear();
     anchor = null;
@@ -595,7 +825,7 @@ async function openItem(item, options = {}) {
     if (item.dir) {
         return go({ page: "dir", id: item.id });
     }
-    const waiting = isLocal(item.id) ? null : toast("Ouverture de « " + item.name + " »…", 0);
+    const waiting = isLocal(item.id) || onPhone() ? null : toast("Ouverture de « " + item.name + " »…", 0);
     try {
         let result = await call("open", { id: item.id, ...options });
         if (result?.program) {
@@ -613,29 +843,133 @@ async function openItem(item, options = {}) {
     }
 }
 
-async function preview(item) {
+async function preview(first) {
     const dialog = new Dialog(".viewer");
-    const header = el("header", {}, el("h1", {}, item.name),
-        button("text", "Ouvrir avec Windows", () => {
-            dialog.close();
-            openItem(item);
-        }, "open"),
-        el("button.icon", { type: "button", title: "Fermer", "aria-label": "Fermer", onclick: () => dialog.close() }, icon("close")));
-    const show = content => dialog.element.replaceChildren(header, content);
-    show(el("div.empty", {}, "Chargement…"));
+    const images = shown.filter(isImage);
+    let current = null;
 
-    if (isImage(item)) {
-        const image = el("img", { alt: item.name });
-        image.onload = () => show(image);
-        image.onerror = () => show(el("div.empty", {}, "Cette image ne peut pas être affichée ici."));
-        image.src = "/image?id=" + encodeURIComponent(item.id);
-    } else {
-        try {
-            show(el("pre", {}, (await call("text", { id: item.id })).text));
-        } catch (error) {
-            show(el("div.empty", {}, error.message));
+    const step = offset => {
+        const next = images[images.findIndex(item => item.id === current.id) + offset];
+        next && isImage(current) && show(next);
+        return !!next;
+    };
+    const show = async item => {
+        current = item;
+        const header = el("header", {},
+            iconButton("Fermer", compact.matches ? "back" : "close", () => dialog.close()),
+            el("h1", {}, item.name),
+            button("text", "Ouvrir avec…", () => {
+                dialog.close();
+                openItem(item, { choose: onPhone() });
+            }, "open"));
+        const fill = content => current === item && dialog.element.isConnected && dialog.element.replaceChildren(header, content);
+        fill(el("div.empty", {}, "Chargement…"));
+
+        if (isImage(item)) {
+            const image = el("img", { alt: item.name, draggable: false });
+            image.onload = () => fill(zoomable(image, step));
+            image.onerror = () => fill(el("div.empty", {}, "Cette image ne peut pas être affichée ici."));
+            image.src = "/image?id=" + encodeURIComponent(item.id);
+        } else {
+            try {
+                fill(el("pre", {}, (await call("text", { id: item.id })).text));
+            } catch (error) {
+                fill(el("div.empty", {}, error.message));
+            }
         }
-    }
+    };
+    dialog.element.addEventListener("keydown", event => {
+        const offset = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+        offset && step(offset);
+    });
+    show(first);
+}
+
+// Zoom with two fingers or by tapping twice, and swipe to the next image.
+function zoomable(image, step) {
+    const stage = el("div.stage", {}, image);
+    const pointers = new Map();
+    let [scale, x, y] = [1, 0, 0];
+    let [moved, lastTap] = [0, 0];
+
+    const apply = () => {
+        const limit = size => size * (scale - 1) / 2;
+        if (scale > 1) {
+            x = Math.max(-limit(stage.clientWidth), Math.min(limit(stage.clientWidth), x));
+            y = Math.max(-limit(stage.clientHeight), Math.min(limit(stage.clientHeight), y));
+        } else {
+            y = 0;
+        }
+        image.style.transform = "translate(" + x + "px, " + y + "px) scale(" + scale + ")";
+    };
+    // The point below the fingers stays where it is.
+    const zoom = (factor, centerX, centerY) => {
+        const { left, top, width, height } = stage.getBoundingClientRect();
+        const next = Math.max(1, Math.min(8, scale * factor));
+        const [cx, cy] = [centerX - left - width / 2, centerY - top - height / 2];
+        x = cx - (cx - x) * next / scale;
+        y = cy - (cy - y) * next / scale;
+        scale = next;
+        if (scale === 1) {
+            x = 0;
+        }
+        apply();
+    };
+    const distance = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y);
+
+    stage.addEventListener("pointerdown", event => {
+        stage.setPointerCapture(event.pointerId);
+        pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (pointers.size === 1) {
+            moved = 0;
+        }
+    });
+    stage.addEventListener("pointermove", event => {
+        const old = pointers.get(event.pointerId);
+        if (!old) {
+            return;
+        }
+        const before = pointers.size === 2 && distance([...pointers.values()]);
+        const [dx, dy] = [event.clientX - old.x, event.clientY - old.y];
+        moved += Math.abs(dx) + Math.abs(dy);
+        Object.assign(old, { x: event.clientX, y: event.clientY });
+        if (before) {
+            const [a, b] = pointers.values();
+            zoom(distance([a, b]) / before, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        } else if (pointers.size === 1) {
+            x += dx;
+            y += dy;
+            apply();
+        }
+    });
+    const end = event => {
+        if (!pointers.delete(event.pointerId) || pointers.size) {
+            return;
+        }
+        if (moved < 10 && event.type === "pointerup") {
+            const now = event.timeStamp;
+            if (now - lastTap < 300) {
+                zoom(scale > 1 ? 1 / scale : 2.5, event.clientX, event.clientY);
+                lastTap = 0;
+            } else {
+                lastTap = now;
+            }
+        }
+        if (scale === 1) {
+            const swiped = Math.abs(x) > Math.min(120, stage.clientWidth / 5) && step(x < 0 ? 1 : -1);
+            if (!swiped) {
+                x = 0;
+                apply();
+            }
+        }
+    };
+    stage.addEventListener("pointerup", end);
+    stage.addEventListener("pointercancel", end);
+    stage.addEventListener("wheel", event => {
+        event.preventDefault();
+        zoom(event.deltaY < 0 ? 1.2 : 1 / 1.2, event.clientX, event.clientY);
+    });
+    return stage;
 }
 
 function nameDialog(title, value, action, isDir) {
@@ -691,7 +1025,8 @@ async function deleteSelection() {
     }
     const lines = [items.length === 1 ? "« " + items[0].name + " »" : null];
     if (items.some(item => isLocal(item.id))) {
-        lines.push("Les fichiers du PC vont dans la Corbeille de Windows. Une clé USB ou un disque réseau n'en a pas : la suppression y est définitive.");
+        lines.push(onPhone() ? "Les fichiers du téléphone sont supprimés définitivement."
+            : "Les fichiers du PC vont dans la Corbeille de Windows. Une clé USB ou un disque réseau n'en a pas : la suppression y est définitive.");
     }
     if (items.some(item => !isLocal(item.id))) {
         lines.push("Selon le cloud, ses fichiers vont dans sa corbeille ou sont supprimés définitivement.");
@@ -786,14 +1121,32 @@ async function addFiles() {
     }
 }
 
-function downloadSelection() {
-    const downloads = home.places.find(p => p.type === "downloads") ?? home.places.find(p => p.kind === "folder");
-    if (!downloads) {
-        return toast("Le dossier Téléchargements est introuvable.");
+async function downloadSelection() {
+    const sources = selectedItems().filter(item => !isLocal(item.id)).map(item => item.id);
+    const save = async target => {
+        clearSelection();
+        if (await transfer(sources, target, false)) {
+            toast("Enregistrement dans « " + (placeOf(target)?.id === target ? placeOf(target).name : target.split("/").at(-1)) + " »…");
+        }
+    };
+    const phone = home.places.find(p => p.kind === "phone");
+    const folders = home.places.filter(p => p.kind === "folder");
+    if (phone) {
+        const target = childOf(phone.id, "Download");
+        // It normally exists.
+        await call("mkdir", { id: phone.id, name: "Download" }).catch(() => {});
+        return save(target);
+    } else if (onPhone() && folders.length > 1) {
+        return openMenu(0, 0, folders.map(p => [p.name, "folder", () => save(p.id)]));
     }
-    const sources = selectedItems().map(item => item.id);
-    clearSelection();
-    transfer(sources, downloads.id, false);
+    const downloads = home.places.find(p => p.type === "downloads") ?? folders[0];
+    if (downloads) {
+        return save(downloads.id);
+    } else if (onPhone()) {
+        toast("Choisissez d'abord où enregistrer vos fichiers.");
+        return accessDialog();
+    }
+    toast("Le dossier Téléchargements est introuvable.");
 }
 
 let progress = null;
@@ -843,7 +1196,7 @@ function transferred({ move, result, changed, queued }) {
     }
 
     const dir = currentDir();
-    if (searching ? move : view.page === "all" ? changed.some(id => isRoot(id)) : changed.includes(dir)) {
+    if (searching ? move : view.page === "all" ? changed.some(id => isRoot(id) || placeOf(id)?.id === id) : changed.includes(dir)) {
         searching ? startSearch(searching.everywhere) : load();
     }
 }
@@ -862,7 +1215,7 @@ async function startSearch(everywhere) {
     listing = { items: [], failures: [], loading: !!query.trim(), places: new Set() };
     const places = !searching.everywhere && searchDir() ? [searchDir()]
         // Whole drives would take too long. They can still be searched when they are open.
-        : [home.common.files, ...home.places.filter(p => p.kind !== "drive").map(p => p.id)].filter(Boolean);
+        : [home.common.files, ...home.places.filter(p => p.kind !== "drive" || p.open).map(p => p.id)].filter(Boolean);
     searching.places = places;
     const own = searching;
     render();

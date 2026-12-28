@@ -701,9 +701,13 @@ func (a *App) image(ctx context.Context, id string) (*Resource, error) {
 	kind := imageTypes[extension(nameOf(id))]
 	if a.broken != "" {
 		return nil, errNotFound
-	} else if kind == "" {
-		// The host may be able to convert it.
-		return a.picture(id, pictureSize)
+	}
+	// Large photos need less memory that way and it works with more types, but
+	// animations would be lost.
+	if kind != imageTypes["gif"] {
+		if picture, err := a.picture(id, pictureSize); err == nil || kind == "" {
+			return picture, err
+		}
 	}
 
 	var data []byte
@@ -726,7 +730,7 @@ func (a *App) picture(id string, size int) (*Resource, error) {
 	if err == nil && len(data) == 0 {
 		err = errNotFound
 	}
-	return &Resource{"image/jpeg", data}, err
+	return &Resource{http.DetectContentType(data), data}, err
 }
 
 // ServeHTTP does the same as Load for windows that use HTTP internally.

@@ -25,6 +25,27 @@ function usageText(name) {
     return usage.used === null ? "" : formatSize(usage.used) + " utilisés";
 }
 
+// Android asks for the access, so this only shows what it allows.
+function accessDialog() {
+    const dialog = new Dialog();
+    const change = (method, input) => dialog.run(async () => {
+        await call(method, input);
+        await refreshHome();
+        show();
+        load();
+    });
+    const show = () => dialog.show("Fichiers du téléphone", [
+        el("p", {}, "Avec l'accès à tout le téléphone, MesDrives montre tous vos fichiers à côté de ceux de vos clouds. Rien n'est envoyé sans votre demande."),
+        button(home.device.access ? "text" : "main", home.device.access ? "Retirer l'accès à tout" : "Donner accès à tout le téléphone",
+            () => change("device.accessAll"), "phone"),
+        el("p", {}, "Ou choisissez seulement certains dossiers :"),
+        home.places.filter(p => p.kind === "folder").map(p => el("div.secret", {}, icon("folder"), el("span.grow", {}, p.name),
+            button("text", "Retirer", () => change("device.removeFolder", { id: p.id })))),
+        button("tonal", "Choisir un dossier", () => change("device.addFolder"), "add"),
+    ].flat(), [button("text", "Fermer", () => dialog.close())]);
+    show();
+}
+
 function renderSettings() {
     const clouds = home.places.filter(p => p.kind === "cloud");
     const vaults = home.places.filter(p => p.kind === "vault");
@@ -61,12 +82,19 @@ function renderSettings() {
             common.active
                 ? entry("sync", "État des copies", commonSummary()[0], button("text", "Détails", showCommon))
                 : entry("sync", "Créer le dossier commun", "Le même dossier dans tous vos clouds. C'est la page d'accueil de l'appli.", button("tonal", "Créer", setupCommon))),
-        group("Téléphone",
-            entry("phone", "Importer la configuration", "Reprend toutes les connexions du téléphone, depuis le fichier exporté par l'appli Android.", button("tonal", "Importer", importConfig)),
-            entry("download", "Exporter la configuration", "Enregistre les connexions de ce PC dans un fichier protégé par un mot de passe.", button("text", "Exporter", exportConfig))),
+        onPhone() && group("Téléphone",
+            entry("phone", "Fichiers du téléphone", home.device.access ? "Accès à tout le téléphone."
+                : home.places.some(p => p.kind === "folder") ? "Accès à certains dossiers." : "Aucun accès pour le moment.",
+            button("text", "Choisir", accessDialog)),
+            entry("lock", "Sécurité et réglages", "Verrouillage, notifications, mode avancé, ancien affichage.",
+                button("text", "Ouvrir", () => attempt(() => call("device.settings"))))),
+        group(onPhone() ? "Ordinateur et sauvegarde" : "Téléphone",
+            entry(onPhone() ? "desktop" : "phone", "Importer la configuration", "Reprend toutes les connexions d'un autre appareil, depuis le fichier que MesDrives y a exporté.", button("tonal", "Importer", importConfig)),
+            entry("download", "Exporter la configuration", "Enregistre les connexions de " + thisDevice() + " dans un fichier protégé par un mot de passe.", button("text", "Exporter", exportConfig))),
         group("À propos",
             entry("file", "Guide", "Explications et réponses aux questions courantes.", button("text", "Ouvrir", () => attempt(() => call("guide")))),
-            entry("cloud", "MesDrives pour Windows " + home.version, "Basé sur RSAF, logiciel libre d'Andrew Gunnerson (GPL-3.0), qui utilise rclone. L'affichage utilise Wails (MIT)."))));
+            entry("cloud", "MesDrives " + (home.device.version ?? ""), "Basé sur RSAF, logiciel libre d'Andrew Gunnerson (GPL-3.0), qui utilise rclone."
+                + (onPhone() ? "" : " L'affichage utilise Wails (MIT).")))));
 
     for (const place of clouds) {
         if (!usages.has(place.name)) {
@@ -101,7 +129,7 @@ function renameConnection(place) {
 }
 
 async function deleteConnection(place) {
-    const lines = ["Vos fichiers restent dans le cloud. Seul l'accès depuis ce PC est retiré."];
+    const lines = ["Vos fichiers restent dans le cloud. Seul l'accès depuis " + thisDevice() + " est retiré."];
     if (place.kind === "vault") {
         lines.push("Pour revoir ce dossier ici, il faudra ses deux mots de passe.");
     } else if (home.common.clouds.some(cloud => cloud.main && cloud.name === place.name)) {
@@ -122,7 +150,9 @@ async function setupDone(dialog, result, isCommon) {
     dialog.onclose = null;
     await connectionsChanged();
     if (isCommon) {
-        go({ page: "common" });
+        // This is the start page from now on.
+        past = [];
+        go({ page: "common" }, false);
     }
     if (!dialog.element.isConnected) {
         return;
@@ -179,7 +209,7 @@ function setupGoogle({ reconnect } = {}) {
         dialog.show(reconnect ? "Se reconnecter à " + reconnect : "Google Drive", [
             el("p", {}, "La connexion se fait sur le site de Google. L'appli ne voit jamais votre mot de passe Google."),
             name?.element,
-            !reconnect && el("p.soft.small", {}, "Recommandé : un identifiant client personnel. Sans lui, l'appli utilise celui de rclone, partagé et souvent saturé. Le guide Android explique comment en créer un gratuitement."),
+            !reconnect && el("p.soft.small", {}, "Recommandé : un identifiant client personnel. Sans lui, l'appli utilise celui de rclone, partagé et souvent saturé. Le guide " + (onPhone() ? "" : "Android ") + "explique comment en créer un gratuitement."),
             !reconnect && [id.element, secret.element],
         ].flat(), [
             button("text", "Annuler", () => dialog.close()),
@@ -243,7 +273,7 @@ function setupFilen({ reconnect } = {}) {
     const password = field("Mot de passe", { type: "password" });
     const code = field("Code de double authentification", { inputMode: "numeric" }, "Laissez vide si vous n'en utilisez pas. Il n'est pas conservé.");
     dialog.show(reconnect ? "Se reconnecter à " + reconnect : "Filen", [
-        el("p", {}, "Votre mot de passe n'est jamais envoyé : Filen reçoit seulement votre e-mail et une clé calculée à partir du mot de passe. Les deux restent chiffrés sur ce PC, car ils servent à déchiffrer vos fichiers."),
+        el("p", {}, "Votre mot de passe n'est jamais envoyé : Filen reçoit seulement votre e-mail et une clé calculée à partir du mot de passe. Les deux restent chiffrés sur " + thisDevice() + ", car ils servent à déchiffrer vos fichiers."),
         name?.element, email.element, password.element, code.element,
     ], [
         button("text", "Annuler", () => dialog.close()),
@@ -273,11 +303,11 @@ async function setupVault(cloud) {
         el("input", { type: "radio", name: "existing", checked: value === existing, onchange: () => existing = value }),
         el("span", {}, label, helper && el("p.soft.small", {}, helper)));
     dialog.show("Dossier chiffré", [
-        el("p", {}, "Le contenu et le nom des fichiers sont chiffrés sur ce PC avant l'envoi. Où placer le dossier chiffré ?"),
+        el("p", {}, "Le contenu et le nom des fichiers sont chiffrés sur " + thisDevice() + " avant l'envoi. Où placer le dossier chiffré ?"),
         el("label.field", {}, "Cloud", select),
         folder.element,
         option(false, "Créer un nouveau dossier chiffré"),
-        option(true, "J'ai déjà un dossier chiffré", "Par exemple celui que vous avez créé sur votre téléphone."),
+        option(true, "J'ai déjà un dossier chiffré", "Par exemple celui que vous avez créé sur " + otherDevice() + "."),
     ], [
         button("text", "Annuler", () => dialog.close()),
         button("main", "Continuer", () => dialog.run(async () => passwordStep(dialog,
@@ -341,7 +371,7 @@ function passwordStep(dialog, step, isCommon = false) {
 // The common folder.
 
 function commonSummary() {
-    const { clouds, running, dirty, lost } = home.common;
+    const { clouds, running, waiting, dirty, lost } = home.common;
     const failed = clouds.filter(cloud => cloud.error);
     if (lost) {
         return ["L'original du dossier commun est dans un cloud qui n'est plus connecté" + (lost === "?" ? "." : " : reconnectez-le sous le nom « " + lost + " »."), true];
@@ -349,6 +379,8 @@ function commonSummary() {
         return [clouds.some(cloud => cloud.main && cloud.name === running) ? "Vérification…" : "Copie vers " + running + "…", false];
     } else if (failed.length) {
         return ["Copie incomplète : " + failed.map(cloud => cloud.name).join(", "), true];
+    } else if (waiting && dirty) {
+        return [waiting === "wifi" ? "En attente du Wi-Fi" : "En attente d'Internet", false];
     } else if (clouds.length < 2) {
         return ["Un seul cloud pour le moment. Connectez-en un autre pour avoir une copie.", false];
     } else if (dirty || clouds.some(cloud => !cloud.main && !cloud.lastSuccess)) {
@@ -374,11 +406,16 @@ function showCommon() {
     dialog.show("Dossier commun", [
         lost && el("p.warning", {}, commonSummary()[0]),
         clouds.map(cloud => el("div", {}, el("b", {}, cloud.name), el("p.soft", {}, state(cloud)))),
-        el("p.soft.small", {}, "Modifiez ce dossier depuis MesDrives, pas dans les copies. Un fichier remplacé ou supprimé reste 30 jours dans le dossier « Corbeille » des copies. Les copies se font tant que MesDrives est ouverte."),
+        el("p.soft.small", {}, "Modifiez ce dossier depuis MesDrives, pas dans les copies. Un fichier remplacé ou supprimé reste 30 jours dans le dossier « Corbeille » des copies. " + (onPhone()
+            ? "Les copies continuent même si vous quittez MesDrives." : "Les copies se font tant que MesDrives est ouverte.")),
+        onPhone() && el("label.check", {}, el("input", { type: "checkbox", checked: home.device.wifiOnly, onchange: event => attempt(async () => {
+            home.device.wifiOnly = event.target.checked;
+            await call("device.wifiOnly", { enabled: event.target.checked });
+        }) }), "Copier seulement en Wi-Fi"),
     ].flat(), [
         button("text.warn", "Retirer de l'appli", async () => {
             dialog.close();
-            if (await confirmDialog("Retirer le dossier commun ?", ["Les fichiers restent dans vos clouds, mais ils ne seront plus copiés depuis ce PC. Pour les revoir ici, il faudra vos deux mots de passe."], "Retirer")) {
+            if (await confirmDialog("Retirer le dossier commun ?", ["Les fichiers restent dans vos clouds, mais ils ne seront plus copiés depuis " + thisDevice() + ". Pour les revoir ici, il faudra vos deux mots de passe."], "Retirer")) {
                 await attempt(() => call("common.remove"));
                 await connectionsChanged();
             }
@@ -394,6 +431,11 @@ let commonTimer = 0;
 
 function commonChanged(status) {
     const wasActive = home.common.files;
+    if (home.common.running && !status.running) {
+        // The folders of new copies have to be hidden.
+        const before = home.hidden.length;
+        refreshHome().then(() => home.hidden.length !== before && view.page !== "settings" && !searching && load(), () => {});
+    }
     home.common = status;
     clearTimeout(commonTimer);
     if (status.running) {
@@ -429,7 +471,7 @@ async function setupCommon() {
     let choice = clouds[0].cloud;
     dialog.show("Dossier commun", [
         el("p", {}, "MesDrives garde le même dossier dans tous vos clouds. Un cloud connecté plus tard reçoit aussi une copie, s'il a assez de place."),
-        existing.length > 0 && el("p.warning", {}, "Un dossier commun existe déjà dans : " + existing.join(", ") + ". Ses fichiers seront repris. Il faudra ses deux mots de passe s'il est chiffré par MesDrives. Si votre téléphone l'utilise, choisissez le même original que là-bas. Sinon, le téléphone et le PC remplaceraient chacun les changements de l'autre."),
+        existing.length > 0 && el("p.warning", {}, "Un dossier commun existe déjà dans : " + existing.join(", ") + ". Ses fichiers seront repris. Il faudra ses deux mots de passe s'il est chiffré par MesDrives. Si " + otherDevice() + " l'utilise, choisissez le même original que là-bas. Sinon, chaque appareil remplacerait les changements de l'autre."),
         el("p", {}, "Quel cloud garde l'original ? Vous travaillerez dans celui-ci, et les autres en reçoivent une copie."),
         clouds.map(({ cloud, encrypted }) => el("label.check.choice", {},
             el("input", { type: "radio", name: "cloud", checked: cloud === choice, onchange: () => choice = cloud }),
@@ -452,13 +494,13 @@ async function importConfig() {
     const connected = home.places.some(p => p.kind === "cloud" || p.kind === "vault");
     dialog.show("Importer la configuration", [
         el("p", {}, "Fichier choisi : " + name),
-        connected && el("p.warning", {}, "Toutes les connexions actuelles de ce PC seront remplacées par celles du fichier."),
+        connected && el("p.warning", {}, "Toutes les connexions actuelles de " + thisDevice() + " seront remplacées par celles du fichier."),
         password.element,
     ], [
         button("text", "Annuler", () => dialog.close()),
         button("main", "Importer", () => dialog.run(async () => {
             await call("import", { password: password.input.value });
-            dialog.show("Connexions importées", el("p", {}, "Supprimez maintenant le fichier « " + name + " » du PC et du téléphone : il donne accès à vos clouds."),
+            dialog.show("Connexions importées", el("p", {}, "Supprimez maintenant le fichier « " + name + " » de tous vos appareils : il donne accès à vos clouds."),
                 [button("main", "Terminer", () => dialog.close())]);
             await connectionsChanged();
         })),

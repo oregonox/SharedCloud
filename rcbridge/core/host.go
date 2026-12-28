@@ -67,8 +67,8 @@ type Host interface {
 	// CopySecret must keep the text out of the history and remove it later.
 	CopySecret(text string) error
 	HideFromScreenshots(hide bool)
-	// Picture returns a small version of an image or a video as a JPEG. This is
-	// only used if the device says that it can do that.
+	// Picture returns a small version of an image or a video as a JPEG or PNG.
+	// This is only used if the device says that it can do that.
 	Picture(id string, size int) ([]byte, error)
 
 	// Call is for everything that only exists on one system. The input and the
