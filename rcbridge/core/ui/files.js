@@ -677,8 +677,8 @@ function renderToolbar() {
             }, label));
         }
     }
-    if (onPhotos() && !items.length && shown.length) {
-        parts.push(el("span.count", {}, plural(shown.length, "%d photo", "%d photos")));
+    if (onPhotos() && !items.length && listing.items.length) {
+        parts.push(el("span.count", {}, plural(listing.items.length, "%d photo", "%d photos")));
     }
     if (compact.matches) {
         // The other things are in the top bar.
