@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"maps"
 	"os"
+	"slices"
 	"sync"
 )
 
@@ -20,8 +21,9 @@ type commonState struct {
 
 type stateData struct {
 	// What the interface wants to remember, like the order of the files.
-	Prefs  map[string]any `json:"prefs"`
-	Common commonState    `json:"common"`
+	Prefs     map[string]any `json:"prefs"`
+	Favorites []favorite     `json:"favorites"`
+	Common    commonState    `json:"common"`
 }
 
 func newCommonState() commonState {
@@ -59,6 +61,7 @@ func (s *state) get() stateData {
 
 	data := s.data
 	data.Prefs = maps.Clone(data.Prefs)
+	data.Favorites = slices.Clone(data.Favorites)
 	data.Common.Success = maps.Clone(data.Common.Success)
 	data.Common.Errors = maps.Clone(data.Common.Errors)
 	return data

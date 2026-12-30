@@ -135,6 +135,7 @@ func (a *testApp) mustCall(method string, input any) any {
 func (a *testApp) transfer(target string, move bool, conflict conflictMode, sources ...string) transferResult {
 	transfer := newTransfer(transferRequest{Sources: sources, Target: target, Move: move, Conflict: conflict})
 	transfer.onRenamed = a.opened.renamed
+	transfer.onMoved = a.favoritesMoved
 	return transfer.run()
 }
 

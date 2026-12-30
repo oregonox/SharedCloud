@@ -76,12 +76,12 @@ function renderSettings() {
         group("Ajouter",
             entry("cloud", "Google Drive", "Connexion avec votre compte Google.", button("tonal", "Ajouter", () => setupGoogle())),
             entry("cloud", "kDrive", "Connexion avec votre compte Infomaniak.", button("tonal", "Ajouter", () => setupKdrive())),
-            entry("cloud", "Filen", "Connexion avec votre e-mail et votre mot de passe.", button("tonal", "Ajouter", () => setupFilen())),
-            entry("lock", "Dossier chiffré", "Protégez des fichiers stockés sur Google Drive ou kDrive.", button("tonal", "Ajouter", () => setupVault()))),
-        group("Dossier commun",
+            entry("cloud", "Filen", "Connexion avec votre e-mail et votre mot de passe.", button("tonal", "Ajouter", () => setupFilen()))),
+        group("Dossiers chiffrés",
             common.active
-                ? entry("sync", "État des copies", commonSummary()[0], button("text", "Détails", showCommon))
-                : entry("sync", "Créer le dossier commun", "Le même dossier dans tous vos clouds. C'est la page d'accueil de l'appli.", button("tonal", "Créer", setupCommon))),
+                ? entry("sync", "Dans tous mes clouds (dossier commun)", commonSummary()[0], button("text", "Détails", showCommon))
+                : entry("sync", "Dans tous mes clouds (dossier commun)", "Le même dossier, copié dans tous vos clouds. MesDrives le chiffre, sauf sur Filen qui le fait déjà.", button("tonal", "Créer", setupCommon)),
+            entry("lock", "Dans un seul cloud", "Un dossier chiffré à part, sur Google Drive ou kDrive.", button("tonal", "Ajouter", () => setupVault()))),
         onPhone() && group("Téléphone",
             entry("phone", "Fichiers du téléphone", home.device.access ? "Accès à tout le téléphone."
                 : home.places.some(p => p.kind === "folder") ? "Accès à certains dossiers." : "Aucun accès pour le moment.",
@@ -107,6 +107,7 @@ function renderSettings() {
 
 async function connectionsChanged() {
     usages.clear();
+    photos = null;
     await refreshHome();
     if (view.page === "dir" && !placeOf(view.id) && !isLocal(view.id) || view.page === "common" && !home.common.active) {
         return go({ page: "all" }, false);
@@ -316,7 +317,7 @@ async function setupVault(cloud) {
 }
 
 // Either ask for the passwords of a folder or show the ones of a new folder.
-function passwordStep(dialog, step, isCommon = false) {
+function passwordStep(dialog, step, isCommon = false, startAgain = null) {
     if (step.existing) {
         const password = field("Mot de passe 1", { type: "password" });
         const password2 = field("Mot de passe 2", { type: "password" });
@@ -324,6 +325,7 @@ function passwordStep(dialog, step, isCommon = false) {
             el("p", {}, "Saisissez les deux mots de passe sauvegardés à la création de ce dossier."),
             step.empty && el("p.warning", {}, "Ce dossier est vide : l'appli ne peut pas vérifier les mots de passe. Relisez-les avec soin. Avec une erreur, vos prochains fichiers seraient chiffrés avec un autre mot de passe que celui que vous avez sauvegardé."),
             password.element, password2.element,
+            startAgain && button("text", "Je n'ai pas ces mots de passe", startAgain),
         ], [
             button("text", "Annuler", () => dialog.close()),
             button("main", "Ouvrir", () => dialog.run(async () => setupDone(dialog,
@@ -468,17 +470,35 @@ async function setupCommon() {
         return;
     }
     const existing = clouds.filter(cloud => cloud.hasFiles).map(cloud => cloud.cloud);
+    const failed = clouds.filter(cloud => cloud.error);
+    if (failed.length === clouds.length) {
+        dialog.show("Aucun cloud ne répond", failed.map(({ cloud, error }) => el("p", {}, el("b", {}, cloud), " : " + error)),
+            [button("text", "Fermer", () => dialog.close()), button("main", "Réessayer", () => {
+                dialog.close();
+                setupCommon();
+            })]);
+        return;
+    }
     let choice = clouds[0].cloud;
+    // The folders with the lost passwords are kept under another name.
+    const startAgain = () => dialog.show("Repartir avec de nouveaux mots de passe ?", [
+        el("p", {}, "MesDrives crée un nouveau dossier commun. L'ancien reste dans vos clouds sous le nom « MesDrives (ancien) » : rien n'est supprimé, mais ses fichiers chiffrés ne s'ouvrent qu'avec leurs mots de passe."),
+        el("p.warning", {}, "Si " + otherDevice() + " utilise encore l'ancien dossier, ne continuez pas : exportez plutôt la configuration de cet appareil, puis importez-la ici."),
+    ], [
+        button("text", "Annuler", () => dialog.close()),
+        button("main", "Continuer", () => dialog.run(async () => passwordStep(dialog, await call("setup.common", { cloud: choice, fresh: true }), true))),
+    ]);
     dialog.show("Dossier commun", [
         el("p", {}, "MesDrives garde le même dossier dans tous vos clouds. Un cloud connecté plus tard reçoit aussi une copie, s'il a assez de place."),
+        failed.map(({ cloud, error }) => el("p.warning", {}, cloud + " ne répond pas : " + error + " Vous pouvez continuer : il recevra sa copie quand il répondra.")),
         existing.length > 0 && el("p.warning", {}, "Un dossier commun existe déjà dans : " + existing.join(", ") + ". Ses fichiers seront repris. Il faudra ses deux mots de passe s'il est chiffré par MesDrives. Si " + otherDevice() + " l'utilise, choisissez le même original que là-bas. Sinon, chaque appareil remplacerait les changements de l'autre."),
         el("p", {}, "Quel cloud garde l'original ? Vous travaillerez dans celui-ci, et les autres en reçoivent une copie."),
-        clouds.map(({ cloud, encrypted }) => el("label.check.choice", {},
+        clouds.filter(cloud => !cloud.error).map(({ cloud, encrypted }) => el("label.check.choice", {},
             el("input", { type: "radio", name: "cloud", checked: cloud === choice, onchange: () => choice = cloud }),
             el("span", {}, cloud, el("p.soft.small", {}, encrypted ? "Pas de chiffrement en plus, ce cloud chiffre déjà vos fichiers" : "Chiffré par MesDrives avant l'envoi")))),
     ].flat(), [
         button("text", "Annuler", () => dialog.close()),
-        button("main", "Continuer", () => dialog.run(async () => passwordStep(dialog, await call("setup.common", { cloud: choice }), true))),
+        button("main", "Continuer", () => dialog.run(async () => passwordStep(dialog, await call("setup.common", { cloud: choice }), true, startAgain))),
     ]);
 }
 

@@ -361,6 +361,29 @@ class SharedTest {
         assertEquals("application/pdf", view.type)
         assertEquals(CloudStore.uri("$CLOUD:Contrat.pdf"), view.data)
 
+        // Favorites are shown together, no matter where they are.
+        hold("Achats")
+        tap("Plus d'actions")
+        tap("Ajouter aux favoris")
+        tapPlace("Favoris")
+        waitFor("Achats")
+        waitUntilGone("Contrat.pdf")
+        screenshot("14-favoris")
+        // Pressing shortly opens the folder.
+        tap("Achats")
+        waitFor("Ce dossier est vide.")
+        back()
+        waitFor("Achats")
+
+        // All photos, with pictures that were created by Android's code.
+        tapPlace("Photos")
+        waitUntil("photos") {
+            js("[...document.querySelectorAll('.photos .picture img')].some(i => i.naturalWidth > 0)") == "true"
+        }
+        screenshot("15-photos")
+        tapPlace(CLOUD)
+        waitFor("Contrat.pdf")
+
         // Copy two files into the encrypted folder.
         hold("Vacances.jpg")
         tap("Notes.txt")

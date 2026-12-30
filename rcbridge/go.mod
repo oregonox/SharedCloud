@@ -5,6 +5,7 @@ go 1.26.0
 require (
 	github.com/FilenCloudDienste/filen-sdk-go v0.0.42
 	github.com/rclone/rclone v1.76.1
+	golang.org/x/image v0.49.0
 	golang.org/x/mobile v0.0.0-20261210021432-8278c22f72ca
 	golang.org/x/oauth2 v0.37.0
 )
@@ -203,7 +204,6 @@ require (
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/exp v0.0.0-20260813180055-c1d0aacb2297 // indirect
-	golang.org/x/image v0.49.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect

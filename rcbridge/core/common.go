@@ -738,6 +738,33 @@ func (c *common) create(cloud string, existing string, password string, password
 	return remote, err
 }
 
+// Rename the folders that can't be opened anymore because the user has lost the
+// passwords. Nothing is deleted.
+func (c *common) setAside(clouds []string) error {
+	return c.paused(func() error {
+		configs, err := remoteConfigs()
+		if err != nil {
+			return err
+		} else if len(commonMembers(configs)) > 0 {
+			return errExists
+		}
+		for _, cloud := range clouds {
+			forget(cloud + ":")
+			items, err := list(cloud + ":")
+			if err != nil {
+				return err
+			}
+			name := newTargetNames(cloud+":", items).unique(commonFolder+" (ancien)", true)
+			if _, err := rename(cloud+":"+commonFolder, name); err != nil {
+				return err
+			}
+		}
+		// Some clouds remember which folder has which name.
+		rcbridge.RbCacheClearAll(false)
+		return nil
+	})
+}
+
 func (c *common) removeMembers() error {
 	configs, err := remoteConfigs()
 	if err != nil {

@@ -10,7 +10,10 @@ import (
 )
 
 // Nobody looks through more than this.
-const searchLimit = 1000
+const (
+	searchLimit = 1000
+	photosLimit = 10000
+)
 
 type foundItem struct {
 	Item
@@ -107,15 +110,42 @@ func (s *search) loadLocal(place int, root string) error {
 	return nil
 }
 
-func (s *search) find(query string, hidden bool) searchResult {
+func (s *search) newResult() searchResult {
 	s.mutex.Lock()
-	// The last files may be added at any time, so check this before searching.
-	result := searchResult{
+	defer s.mutex.Unlock()
+	return searchResult{
 		Items:    []foundItem{},
 		Loading:  s.pending > 0,
 		Failures: append([]transferFailure{}, s.failures...),
 	}
-	s.mutex.Unlock()
+}
+
+func toItem(entry *rcbridge.RbSearchItem) Item {
+	return Item{
+		ID:       entry.Doc,
+		Name:     entry.Name,
+		Dir:      entry.IsDir,
+		Size:     entry.Size,
+		Modified: entry.ModTime,
+		Hidden:   isHiddenName(entry.Name),
+	}
+}
+
+// All files with these extensions, starting with the newest one.
+func (s *search) findTypes(extensions []string, hidden bool) searchResult {
+	result := s.newResult()
+	found := s.rb.FindTypes(extensions, hidden, photosLimit)
+	result.Total = found.Total
+	for i := range found.Size() {
+		entry := found.Get(i)
+		result.Items = append(result.Items, foundItem{toItem(entry), entry.Parent, s.places[entry.Place]})
+	}
+	return result
+}
+
+func (s *search) find(query string, hidden bool) searchResult {
+	// The last files may be added at any time, so check this before searching.
+	result := s.newResult()
 
 	found := s.rb.Find(query, hidden, searchLimit)
 	result.Total = found.Total
@@ -132,14 +162,7 @@ func (s *search) find(query string, hidden bool) searchResult {
 			}
 			item.Item = current
 		} else {
-			item.Item = Item{
-				ID:       entry.Doc,
-				Name:     entry.Name,
-				Dir:      entry.IsDir,
-				Size:     entry.Size,
-				Modified: entry.ModTime,
-				Hidden:   isHiddenName(entry.Name),
-			}
+			item.Item = toItem(entry)
 		}
 		result.Items = append(result.Items, item)
 	}

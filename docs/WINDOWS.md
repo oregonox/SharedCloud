@@ -71,6 +71,8 @@ La colonne de gauche montre le dossier commun, vos clouds et les dossiers du PC.
 - **Aperçu** d'une photo ou d'un texte : barre d'espace.
 - **Copier ou déplacer** : faites glisser vers un dossier ou un nom de la colonne de gauche. Dans le même cloud ou le même disque, cela déplace ; ailleurs, cela copie. **Ctrl** force la copie, **Maj** force le déplacement. L'appli affiche ce qu'elle va faire. Ctrl+C, Ctrl+X et Ctrl+V marchent aussi.
 - **Ajouter** : faites glisser des fichiers depuis l'Explorateur, ou **Ajouter des fichiers**.
+- **Photos** : dans la colonne de gauche, **Photos** réunit toutes les images, mois par mois. Pour voir un seul dossier en grandes vignettes, utilisez le bouton **Affichage photo**, en haut à droite.
+- **Favoris** : clic droit sur un fichier ou un dossier, puis **Ajouter aux favoris**. Ils sont réunis dans **Favoris**, en haut de la colonne de gauche.
 - **Tout le reste** : clic droit.
 - **Rechercher** : en haut à droite, ou Ctrl+F. **Partout** cherche dans vos clouds et dans les dossiers habituels du PC. Pour chercher dans un disque entier, ouvrez-le d'abord.
 - **Trier** : cliquez sur le nom d'une colonne, ou sur le bouton de tri.

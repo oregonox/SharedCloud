@@ -23,8 +23,8 @@ const MAX_CREATED_DIRS = 50;
 // Phones need too long for showing thousands of rows at once.
 const ROWS_AT_ONCE = 200;
 
-let home = { places: [], hidden: [], prefs: {}, common: { clouds: [] }, device: {} };
-// What is shown: { page: "common" | "all" | "dir" | "settings", id }.
+let home = { places: [], hidden: [], favorites: [], prefs: {}, common: { clouds: [] }, device: {} };
+// What is shown: { page: "common" | "all" | "favorites" | "photos" | "dir" | "settings", id }.
 let view = { page: "all" };
 let past = [];
 let listing = { items: [], failures: [], loading: false, places: new Set() };
@@ -36,6 +36,10 @@ let searching = null;
 let created = { dates: new Map(), dirs: new Set() };
 let generation = 0;
 let rowLimit = ROWS_AT_ONCE;
+// Looking for all photos takes a while, so the result is kept:
+// { items, failures, loading, time }.
+let photos = null;
+const PHOTOS_VALID = 10 * 60 * 1000;
 // Where to continue after going back.
 let restoreScroll = 0;
 
@@ -59,6 +63,8 @@ function parentOf(id) {
     return end <= start ? id.slice(0, start + 1) : id.slice(0, end);
 }
 
+const nameOf = id => id.slice(childOf(parentOf(id), "").length);
+
 function extension(name) {
     const index = name.lastIndexOf(".");
     return index > 0 ? name.slice(index + 1).toLowerCase() : "";
@@ -67,6 +73,9 @@ function extension(name) {
 const isImage = item => !item.dir && (home.device.pictures ? PHONE_IMAGES : IMAGES).has(extension(item.name));
 const hasThumbnail = item => home.device.pictures && !item.dir
     && (isImage(item) || VIDEOS.has(extension(item.name)) && isLocal(item.id));
+const onPhotos = () => view.page === "photos" && !searching;
+// Large pictures instead of rows.
+const isGrid = () => onPhotos() || !!home.prefs.grid && !searching;
 const isText = item => !item.dir && TEXTS.has(extension(item.name));
 
 // Places.
@@ -137,6 +146,10 @@ function renderSidebar() {
             "data-drop": id,
         }, icon(iconName), el("span", {}, label));
     };
+    // They are added in the menu of a file, so there is no need for an empty page.
+    const favorites = (home.favorites.length > 0 || view.page === "favorites")
+        && entry("Favoris", "star", { page: "favorites" });
+    const allPhotos = entry("Photos", "image", { page: "photos" });
     const place = (p, className) => entry(p.name, placeIcon(p), { page: "dir", id: p.id }, className);
 
     const clouds = home.places.filter(p => p.kind === "cloud");
@@ -149,6 +162,8 @@ function renderSidebar() {
         $("sidebar").replaceChildren(...[
             home.common.active && entry("Commun", "sync", { page: "common" }),
             entry("Tout", "all", { page: "all" }),
+            allPhotos,
+            favorites,
             home.places.filter(isDevicePlace).map(p => place(p)),
             vaults.map(p => place(p)),
             clouds.map(p => place(p)),
@@ -162,6 +177,8 @@ function renderSidebar() {
         ...[
             home.common.active && entry("Commun", "sync", { page: "common" }),
             entry("Tout", "folder", { page: "all" }),
+            allPhotos,
+            favorites,
             clouds.length + vaults.length > 0 && el("h2", {}, "Clouds"),
             clouds.flatMap(c => [place(c), ...vaults.filter(v => vaultCloud(v) === c.name).map(v => place(v, ".nested"))]),
             orphans.map(v => place(v)),
@@ -201,7 +218,7 @@ function renderTop() {
             iconButton("Plus d'actions", "more", selectionMenu));
         return;
     }
-    const title = searching ? "" : view.page === "settings" ? "Paramètres" : atTop() ? "Fichiers" : currentDir().split("/").at(-1);
+    const title = searching ? "" : view.page === "settings" ? "Paramètres" : atTop() ? "Fichiers" : nameOf(currentDir());
     $("crumbs").replaceChildren(el("span", { title }, title));
     $("actions").replaceChildren(...[
         view.page !== "settings" && !searching && iconButton("Rechercher", "search", openSearch),
@@ -214,6 +231,9 @@ function viewMenu() {
     const dir = currentDir();
     openMenu(0, 0, [
         dir && ["Nouveau dossier", "folder", createFolder],
+        !home.common.active && ["Dossier chiffré dans tous mes clouds", "lock", setupCommon],
+        favoriteDirEntry(),
+        gridEntry(),
         shown.some(item => !item.isPlace) && ["Tout sélectionner", "copy", selectAll],
         [home.prefs.hidden ? "Masquer les fichiers cachés" : "Afficher les fichiers cachés", "eye", toggleHidden],
         onPhone() && ["Fichiers du téléphone", "phone", accessDialog],
@@ -221,10 +241,21 @@ function viewMenu() {
     ]);
 }
 
+const gridEntry = () => !onPhotos() && !searching && (home.prefs.grid
+    ? ["Affichage liste", "list", toggleGrid] : ["Affichage photo", "grid", toggleGrid]);
+
+function toggleGrid() {
+    savePrefs({ grid: !home.prefs.grid });
+    $("content").scrollTop = 0;
+    rowLimit = ROWS_AT_ONCE;
+    render();
+}
+
 function selectionMenu() {
     const items = selectedItems();
     const single = items.length === 1 ? items[0] : null;
     openMenu(0, 0, [
+        favoriteEntry(items),
         single && ["Renommer", "edit", renameSelection],
         items.some(item => !isLocal(item.id)) && ["Télécharger", "download", downloadSelection],
         onPhone() && items.every(item => !item.dir) && ["Partager", "share", shareSelection],
@@ -232,7 +263,7 @@ function selectionMenu() {
             clearSelection();
             openItem(single, { choose: true });
         }],
-        single && searching && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: single.parent })],
+        single && (searching || ["favorites", "photos"].includes(view.page)) && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: single.parent })],
         ["Tout sélectionner", "copy", selectAll],
     ]);
 }
@@ -268,6 +299,10 @@ function renderCrumbs() {
         add("Paramètres", () => {});
     } else if (view.page === "all") {
         add("Tout", refresh);
+    } else if (view.page === "favorites") {
+        add("Favoris", refresh);
+    } else if (view.page === "photos") {
+        add("Photos", refresh);
     } else {
         const dir = currentDir();
         const place = dir ? placeOf(dir) : COMMON;
@@ -298,9 +333,14 @@ function go(target, remember = true) {
         past = past.slice(-100);
     }
     stopSearch(false);
+    if (view.page === "photos" && photos?.loading) {
+        photos.loading = false;
+        photos.time = 0;
+        call("search.stop").catch(() => {});
+    }
     view = target;
     restoreScroll = target.scroll ?? 0;
-    rowLimit = Math.max(ROWS_AT_ONCE, Math.ceil(restoreScroll / 50) + 50);
+    rowLimit = Math.max(ROWS_AT_ONCE, Math.ceil(restoreScroll / (isGrid() ? 12 : 50)) + 50);
     selection.clear();
     anchor = null;
     listing = { items: [], failures: [], loading: false, places: new Set() };
@@ -370,6 +410,13 @@ async function load(forget = false) {
         return renderSettings();
     }
 
+    if (view.page === "favorites") {
+        return loadFavorites(own, forget);
+    }
+    if (view.page === "photos") {
+        return loadPhotos(own, forget);
+    }
+
     // The contents of the first ones are shown, while the other ones are shown
     // like folders.
     let opened = [];
@@ -426,10 +473,98 @@ async function load(forget = false) {
     }));
 }
 
+async function loadPhotos(own, forget) {
+    showPhotos();
+    if (photos && !forget && !photos.loading && Date.now() - photos.time < PHOTOS_VALID) {
+        return;
+    }
+    // The old ones stay visible in the meantime.
+    photos = { items: photos?.items ?? [], old: !!photos?.items.length, failures: [], loading: true, time: 0 };
+    showPhotos();
+    try {
+        await call("search.start", { places: searchPlaces() });
+        if (own === generation) {
+            findPhotos();
+        }
+    } catch (error) {
+        photos = { ...photos, failures: [{ message: error.message }], loading: false };
+        own === generation && showPhotos();
+    }
+}
+
+let photosTimer = 0;
+
+async function findPhotos() {
+    const own = photos;
+    clearTimeout(photosTimer);
+    const types = [...(home.device.pictures ? PHONE_IMAGES : IMAGES)];
+    const result = await call("search.photos", { types, hidden: !!home.prefs.hidden }).catch(() => null);
+    if (!result || own !== photos || !own.loading || !onPhotos()) {
+        return;
+    }
+    const { items, failures } = withPlaces(result);
+    const isNew = !result.loading || !own.old && items.length !== own.items.length || failures.length !== own.failures.length;
+    if (!result.loading || !own.old) {
+        own.items = items;
+    }
+    Object.assign(own, { failures, loading: result.loading, time: result.loading ? 0 : Date.now() });
+    if (isNew) {
+        showPhotos();
+    }
+    if (result.loading) {
+        photosTimer = setTimeout(findPhotos, 2000);
+    } else {
+        call("search.stop").catch(() => {});
+    }
+}
+
+function showPhotos() {
+    listing = { items: photos?.items ?? [], failures: photos?.failures ?? [], loading: photos?.loading ?? true, places: new Set() };
+    const ids = new Set(listing.items.map(item => item.id));
+    selection = new Set([...selection].filter(id => ids.has(id)));
+    render();
+    if (restoreScroll && !listing.loading) {
+        $("content").scrollTop = restoreScroll;
+        restoreScroll = 0;
+    }
+}
+
+async function loadFavorites(own, forget) {
+    const publish = (items, failures, loading) => {
+        const details = item => ({ ...item, parent: item.parent ?? parentOf(item.id), place: placeOf(item.id) ?? { id: item.id } });
+        listing = { items: items.filter(visible).map(details), failures, loading, places: new Set() };
+        const ids = new Set(listing.items.map(item => item.id));
+        selection = new Set([...selection].filter(id => ids.has(id)));
+        render();
+    };
+    if (!listing.items.length) {
+        // The names are already known, but asking the clouds takes longer.
+        publish(home.favorites, [], home.favorites.length > 0);
+    }
+    try {
+        const { items, failures } = await call("favorites", { forget });
+        if (own !== generation) {
+            return;
+        }
+        // One message for each cloud is enough.
+        const byPlace = new Map(failures.map(({ name, message }) => [placeOf(name)?.name ?? "", message]));
+        publish(items, [...byPlace].map(([name, message]) => ({ name, message })), false);
+        if (restoreScroll) {
+            $("content").scrollTop = restoreScroll;
+            restoreScroll = 0;
+        }
+        loadCreated();
+    } catch (error) {
+        own === generation && publish(home.favorites, [{ message: error.message }], false);
+    }
+}
+
 async function refresh() {
     if (searching) {
         return startSearch(searching.everywhere);
     }
+    // Maybe it was only the connection.
+    thumbnails.forEach((image, key) => image.failed && thumbnails.delete(key));
     await refreshHome();
     await load(true);
 }
@@ -542,6 +677,9 @@ function renderToolbar() {
             }, label));
         }
     }
+    if (onPhotos() && !items.length && shown.length) {
+        parts.push(el("span.count", {}, plural(shown.length, "%d photo", "%d photos")));
+    }
     if (compact.matches) {
         // The other things are in the top bar.
     } else if (items.length) {
@@ -561,8 +699,10 @@ function renderToolbar() {
     const { sort, descending } = order();
     parts.push(
         el("span.space"),
-        button("text", items.length && !compact.matches ? "Trier" : SORTS[sort].label + " · " + SORTS[sort][descending ? "descending" : "ascending"],
+        !onPhotos() && button("text", items.length && !compact.matches ? "Trier" : SORTS[sort].label + " · " + SORTS[sort][descending ? "descending" : "ascending"],
             event => openSortMenu(event.currentTarget), "sort"),
+        !compact.matches && !onPhotos() && !searching && iconButton(home.prefs.grid ? "Affichage liste" : "Affichage photo",
+            home.prefs.grid ? "list" : "grid", toggleGrid),
         !compact.matches && iconButton("Actualiser (F5)", "refresh", refresh));
     bar.replaceChildren(...parts.flat().filter(Boolean));
     bar.querySelectorAll(".label").forEach(label => label.parentNode.title = label.textContent);
@@ -586,7 +726,10 @@ function openSortMenu(anchorElement) {
 
 function toggleHidden() {
     savePrefs({ hidden: !home.prefs.hidden });
-    searching ? findFiles() : render();
+    if (searching) {
+        return findFiles();
+    }
+    onPhotos() ? load(true) : render();
 }
 
 function headCell(className, label, sorts) {
@@ -618,13 +761,13 @@ function hints() {
         cards.push(el("div.card", {}, el("p", {}, "Aucun cloud connecté. Connectez un cloud, ou reprenez les connexions de " + otherDevice() + "."),
             button("", onPhone() ? "Importer du PC" : "Importer du téléphone", importConfig), button("", "Ajouter un cloud", () => go({ page: "settings" }))));
     } else if (view.page === "all" && !home.common.active && !home.prefs.commonHintHidden) {
-        cards.push(el("div.card", {}, el("p", {}, "Créez un dossier commun : MesDrives en garde une copie dans tous vos clouds, chiffrée là où il le faut."),
+        cards.push(el("div.card", {}, el("p", {}, "Créez un dossier chiffré copié dans tous vos clouds : le dossier commun."),
             button("", "Masquer", () => {
                 savePrefs({ commonHintHidden: true });
                 render();
             }), button("", "Créer", setupCommon)));
     }
-    if (view.page === "all" && onPhone() && !home.prefs.accessHintHidden && !home.places.some(isDevicePlace)) {
+    if (["all", "photos"].includes(view.page) && onPhone() && !home.prefs.accessHintHidden && !home.places.some(isDevicePlace)) {
         cards.push(el("div.card", {}, el("p", {}, "MesDrives peut aussi montrer les fichiers de votre téléphone. Vous choisissez : tout, ou certains dossiers."),
             button("", "Masquer", () => {
                 savePrefs({ accessHintHidden: true });
@@ -639,7 +782,7 @@ function hints() {
     return cards;
 }
 
-const showsOrigin = () => searching || view.page === "all";
+const showsOrigin = () => searching || view.page === "all" || view.page === "favorites";
 
 function originCell(item) {
     if (item.isPlace) {
@@ -663,13 +806,16 @@ function itemIcon(item) {
 // Loading a thumbnail again would let it flicker, so the elements are reused.
 const thumbnails = new Map();
 
-function thumbnail(item) {
-    const key = item.id + "?" + item.modified;
+function thumbnail(item, path = "/thumbnail") {
+    const key = path + "?" + item.id + "?" + item.modified;
     let image = thumbnails.get(key);
     if (!image) {
         image = el("img", { alt: "", loading: "lazy", draggable: false });
-        image.onerror = () => image.replaceWith(icon(itemIcon(item)));
-        image.src = "/thumbnail?v=" + item.modified + "&id=" + encodeURIComponent(item.id);
+        image.onerror = () => {
+            image.failed = true;
+            image.replaceWith(icon(itemIcon(item)));
+        };
+        image.src = path + "?v=" + item.modified + "&id=" + encodeURIComponent(item.id);
     }
     // The ones that weren't needed for the longest time come first.
     thumbnails.delete(key);
@@ -677,14 +823,17 @@ function thumbnail(item) {
     if (thumbnails.size > 1000) {
         thumbnails.delete(thumbnails.keys().next().value);
     }
-    return image;
+    return image.failed ? icon(itemIcon(item)) : image;
 }
 
-const rowIcon = item => el("span.thumb", {}, hasThumbnail(item) ? thumbnail(item) : icon(itemIcon(item)));
+const rowIcon = item => el("span.thumb", {},
+    hasThumbnail(item) && !item.missing ? thumbnail(item) : icon(itemIcon(item)),
+    isFavorite(item) && el("span.star", { title: "Favori" }, icon("star")));
 
 // There is no space for columns on small screens.
 function compactRow(item, index, date) {
-    const details = [!item.dir && formatSize(item.size), date > 0 && dateFormat.format(date)].filter(Boolean).join(" · ");
+    const details = item.missing ? "Introuvable"
+        : [!item.dir && formatSize(item.size), date > 0 && dateFormat.format(date)].filter(Boolean).join(" · ");
     return el("div.row" + (clipboard?.move && clipboard.items.includes(item.id) ? ".cut" : ""), {
         role: "row",
         "data-index": index,
@@ -714,17 +863,47 @@ function rowFor(item, index) {
     rowIcon(item),
     el("span.name" + (item.hidden ? ".hidden-file" : ""), { title: item.name }, item.name),
     showsOrigin() && originCell(item),
-    el("span.date", { title: date > 0 ? timeFormat.format(date) : "" }, date > 0 ? dateFormat.format(date) : ""),
+    el("span.date", { title: date > 0 ? timeFormat.format(date) : "" }, item.missing ? "Introuvable" : date > 0 ? dateFormat.format(date) : ""),
     el("span.size", {}, item.dir ? "" : formatSize(item.size)));
 }
+
+const monthFormat = new Intl.DateTimeFormat("fr", { month: "long", year: "numeric" });
+const monthOf = item => item.modified > 0 ? monthFormat.format(item.modified) : "Date inconnue";
+
+function cellFor(item, index) {
+    const picture = home.device.pictures ? hasThumbnail(item) : isImage(item);
+    const cell = el("div.row.cell" + (clipboard?.move && clipboard.items.includes(item.id) ? ".cut" : "") + (item.id === anchor && !compact.matches ? ".focus" : ""), {
+        role: "gridcell",
+        title: item.name,
+        "data-index": index,
+        "data-drop": item.dir ? item.id : undefined,
+        "aria-selected": String(selection.has(item.id)),
+        "aria-label": item.name,
+        draggable: !item.isPlace && !touch.matches,
+    },
+    el("span.picture", {}, picture && !item.missing ? thumbnail(item, "/photo") : icon(itemIcon(item)),
+        isFavorite(item) && el("span.star", { title: "Favori" }, icon("star"))),
+    !onPhotos() && el("span.name" + (item.hidden ? ".hidden-file" : ""), {}, item.name));
+    if (!onPhotos() || index > 0 && monthOf(shown[index - 1]) === monthOf(item)) {
+        return cell;
+    }
+    const month = monthOf(item);
+    return [el("h2.month", {}, month[0].toUpperCase() + month.slice(1)), cell];
+}
+
+// Creating everything at once would be slow for many files.
+const isLimited = () => compact.matches || isGrid();
+const elementsFor = (items, start) => items.flatMap((item, i) => isGrid() ? cellFor(item, start + i) : rowFor(item, start + i));
 
 function renderFiles() {
     const content = $("content");
     const scroll = content.scrollTop;
-    shown = sortItems(listing.items);
+    shown = onPhotos() ? listing.items : sortItems(listing.items);
 
     const parts = hints();
-    if (shown.length) {
+    if (shown.length && isGrid()) {
+        parts.push(el("div.table.grid" + (onPhotos() ? ".photos" : ""), { role: "grid" }, elementsFor(shown.slice(0, rowLimit), 0)));
+    } else if (shown.length) {
         parts.push(el("div.table" + (showsOrigin() ? ".with-origin" : ""), { role: "grid" },
             !compact.matches && el("div.row.head", {}, el("span"),
                 headCell("", "Nom", ["name"]),
@@ -734,9 +913,11 @@ function renderFiles() {
             (compact.matches ? shown.slice(0, rowLimit) : shown).map(rowFor)));
     }
     if (listing.loading) {
-        parts.push(el("div.empty", {}, el("div.waiting", {}, el("span.spinner"), searching ? "Recherche en cours…" : "Chargement…")));
+        parts.push(el("div.empty", {}, el("div.waiting", {}, el("span.spinner"), searching ? "Recherche en cours…" : onPhotos() ? "Recherche des photos…" : "Chargement…")));
     } else if (!shown.length && !(view.page === "common" && !currentDir())) {
-        parts.push(el("div.empty", {}, !searching ? listing.failures.length ? "" : "Ce dossier est vide."
+        parts.push(el("div.empty", {}, onPhotos() ? "Aucune photo trouvée." : !searching ? listing.failures.length ? "" : view.page === "favorites"
+            ? "Aucun favori. " + (compact.matches ? "Appuyez longuement sur un fichier ou un dossier, puis sur les trois points"
+                : "Faites un clic droit sur un fichier ou un dossier") + " : « Ajouter aux favoris »." : "Ce dossier est vide."
             : searching.query ? "Aucun fichier trouvé." : "Tapez une partie du nom. Les accents et les majuscules ne comptent pas."));
     }
     if (searching?.omitted > 0) {
@@ -750,8 +931,8 @@ function renderFiles() {
 
 function showMoreRows() {
     const table = $("content").querySelector(".table");
-    if (table && compact.matches && rowLimit < shown.length) {
-        table.append(...shown.slice(rowLimit, rowLimit + ROWS_AT_ONCE).map((item, i) => rowFor(item, rowLimit + i)));
+    if (table && isLimited() && rowLimit < shown.length) {
+        table.append(...elementsFor(shown.slice(rowLimit, rowLimit + ROWS_AT_ONCE), rowLimit));
         rowLimit += ROWS_AT_ONCE;
     }
 }
@@ -822,6 +1003,12 @@ async function attempt(block) {
 }
 
 async function openItem(item, options = {}) {
+    if (item.missing) {
+        if (await confirmDialog("Favori introuvable", ["« " + item.name + " » a été supprimé, déplacé ou renommé en dehors de MesDrives."], "Retirer des favoris", false)) {
+            await setFavorites([item], false);
+        }
+        return;
+    }
     if (item.dir) {
         return go({ page: "dir", id: item.id });
     }
@@ -844,6 +1031,9 @@ async function openItem(item, options = {}) {
 }
 
 async function preview(first) {
+    if (first.missing) {
+        return openItem(first);
+    }
     const dialog = new Dialog(".viewer");
     const images = shown.filter(isImage);
     let current = null;
@@ -1004,6 +1194,7 @@ async function renameSelection() {
     }
     const name = await nameDialog("Renommer", item.name, name => call("rename", { id: item.id, name }), item.dir);
     if (name && name !== item.name) {
+        photos = null;
         await changed();
     }
 }
@@ -1011,6 +1202,13 @@ async function renameSelection() {
 // Search results are only loaded once, so they have to be loaded again.
 async function changed() {
     selection.clear();
+    if (photos) {
+        photos.time = 0;
+    }
+    if (home.favorites.length) {
+        // They may have another name now or be gone.
+        await attempt(refreshHome);
+    }
     if (searching) {
         await startSearch(searching.everywhere);
     } else {
@@ -1024,6 +1222,10 @@ async function deleteSelection() {
         return;
     }
     const lines = [items.length === 1 ? "« " + items[0].name + " »" : null];
+    if (view.page === "favorites" && !searching) {
+        lines.push("Cela supprime vraiment " + plural(items.length, "l'élément", "les éléments")
+            + ", pas seulement le favori. Pour garder " + plural(items.length, "l'élément", "les éléments") + ", choisissez plutôt « Retirer des favoris ».");
+    }
     if (items.some(item => isLocal(item.id))) {
         lines.push(onPhone() ? "Les fichiers du téléphone sont supprimés définitivement."
             : "Les fichiers du PC vont dans la Corbeille de Windows. Une clé USB ou un disque réseau n'en a pas : la suppression y est définitive.");
@@ -1040,10 +1242,48 @@ async function deleteSelection() {
     }
 
     const waiting = toast("Suppression…", 0);
-    await attempt(async () => showFailures("Certains fichiers n'ont pas été supprimés",
-        await call("delete", { ids: items.map(item => item.id) })));
+    await attempt(async () => {
+        const failures = await call("delete", { ids: items.map(item => item.id) });
+        if (photos && !failures.length) {
+            photos.items = photos.items.filter(photo => !items.some(item => photo.id === item.id || inside(photo.id, item.id)));
+        }
+        showFailures("Certains fichiers n'ont pas été supprimés", failures);
+    });
     waiting.remove();
     await changed();
+}
+
+// Favorites.
+
+const isFavorite = item => home.favorites.some(favorite => favorite.id === item.id);
+
+function favoriteEntry(items) {
+    const add = !items.every(isFavorite);
+    return items.length > 0 && [add ? "Ajouter aux favoris" : "Retirer des favoris", "star", () => setFavorites(items, add)];
+}
+
+// The clouds and the places of the device are always visible anyway.
+function favoriteDirEntry() {
+    const dir = currentDir();
+    if (!dir || isRoot(dir) || !placeOf(dir) || placeOf(dir).id === dir) {
+        return null;
+    }
+    const item = { id: dir, dir: true };
+    const add = !isFavorite(item);
+    return [add ? "Ajouter ce dossier aux favoris" : "Retirer ce dossier des favoris", "star", () => setFavorites([item], add)];
+}
+
+async function setFavorites(items, add) {
+    const added = items.filter(item => add !== isFavorite(item)).map(({ id, dir }) => ({ id, dir }));
+    await attempt(async () => {
+        home.favorites = await call("favorites.set", { items: added, add });
+        toast(plural(added.length, add ? "Ajouté aux favoris." : "Retiré des favoris.", add ? "%d éléments ajoutés aux favoris." : "%d éléments retirés des favoris."));
+    });
+    selection.clear();
+    if (view.page === "favorites" && !searching) {
+        listing.items = listing.items.filter(isFavorite);
+    }
+    render();
 }
 
 function showFailures(title, failures) {
@@ -1181,7 +1421,7 @@ function renderBottom() {
     $("bottom").replaceChildren(...bars);
 }
 
-function transferred({ move, result, changed, queued }) {
+async function transferred({ move, result, changed, queued }) {
     if (!queued) {
         progress = null;
     }
@@ -1195,8 +1435,14 @@ function transferred({ move, result, changed, queued }) {
             : move ? "Déplacement terminé." : "Copie terminée.");
     }
 
+    if (photos) {
+        photos.time = 0;
+    }
+    if (move && home.favorites.length) {
+        await attempt(refreshHome);
+    }
     const dir = currentDir();
-    if (searching ? move : view.page === "all" ? changed.some(id => isRoot(id) || placeOf(id)?.id === id) : changed.includes(dir)) {
+    if (onPhotos() ? !queued : searching || view.page === "favorites" ? move : view.page === "all" ? changed.some(id => isRoot(id) || placeOf(id)?.id === id) : changed.includes(dir)) {
         searching ? startSearch(searching.everywhere) : load();
     }
 }
@@ -1205,8 +1451,20 @@ function transferred({ move, result, changed, queued }) {
 
 let searchTimer = 0;
 
+// Whole drives would take too long. They can still be searched when they are open.
+const searchPlaces = () => [home.common.files, ...home.places.filter(p => p.kind !== "drive" || p.open).map(p => p.id)].filter(Boolean);
+
+// What was found and what went wrong, with the places instead of their IDs.
+function withPlaces(result) {
+    const places = new Map([commonPlace(), ...home.places].filter(Boolean).map(p => [p.id, p]));
+    return {
+        items: result.items.map(item => ({ ...item, place: places.get(item.place) ?? { id: item.place } })),
+        failures: result.failures.map(f => ({ ...f, name: places.get(f.name)?.name ?? "" })),
+    };
+}
+
 async function startSearch(everywhere) {
-    const all = view.page === "all" || view.page === "settings";
+    const all = !searchDir();
     const query = $("query").value;
     searching = { query, everywhere: everywhere || all, canChoose: !all, omitted: 0 };
     selection.clear();
@@ -1214,8 +1472,7 @@ async function startSearch(everywhere) {
     created = { dates: new Map(), dirs: new Set() };
     listing = { items: [], failures: [], loading: !!query.trim(), places: new Set() };
     const places = !searching.everywhere && searchDir() ? [searchDir()]
-        // Whole drives would take too long. They can still be searched when they are open.
-        : [home.common.files, ...home.places.filter(p => p.kind !== "drive" || p.open).map(p => p.id)].filter(Boolean);
+        : searchPlaces();
     searching.places = places;
     const own = searching;
     render();
@@ -1255,10 +1512,8 @@ async function findFiles() {
     if (!result || own !== searching || query !== own.query) {
         return;
     }
-    const places = new Map([commonPlace(), ...home.places].filter(Boolean).map(p => [p.id, p]));
     listing = {
-        items: result.items.map(item => ({ ...item, place: places.get(item.place) ?? { id: item.place } })),
-        failures: result.failures.map(f => ({ ...f, name: places.get(f.name)?.name ?? "" })),
+        ...withPlaces(result),
         loading: result.loading,
         places: new Set(),
     };

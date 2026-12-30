@@ -96,6 +96,15 @@ func TestSearch(t *testing.T) {
 		t.Fatalf("total %d, size %d", result.Total, result.Size())
 	}
 
+	// The newest ones come first.
+	for i, name := range []string{"a.JPG", "b.txt", "c.png", ".d.png"} {
+		search.Add(3, "content://y/"+name, "content://y", name, false, 1, time.Now().UnixMilli()+int64(i+1)*1e6, false)
+	}
+	newest := search.FindTypes([]string{"jpg", "png"}, false, 2)
+	if newest.Total != 3 || newest.Size() != 2 || newest.Get(0).Name != "c.png" || newest.Get(1).Name != "a.JPG" {
+		t.Fatalf("total %d, size %d", newest.Total, newest.Size())
+	}
+
 	search.Remove("cloud:Photos")
 	check(find("ete", false), "/phone/Download/Facture ÉTÉ.pdf", "cloud:Coffre 2/été.txt", "content://x/été")
 

@@ -107,7 +107,7 @@ Sans identifiant personnel, l'appli utilise celui de rclone. Il est partagé ent
 
 ## Voir et gérer vos fichiers
 
-L'appli s'ouvre sur votre [dossier commun](#commun) s'il existe, sinon sur tous vos fichiers. Les boutons du haut changent de vue : **Commun**, **Tout**, **Téléphone**, puis chacun de vos clouds et dossiers chiffrés.
+L'appli s'ouvre sur votre [dossier commun](#commun) s'il existe, sinon sur tous vos fichiers. Les boutons du haut changent de vue : **Commun**, **Tout**, **Photos**, **Favoris** (dès que vous en avez), **Téléphone**, puis chacun de vos clouds et dossiers chiffrés.
 
 L'affichage est le même que celui de [MesDrives pour Windows](WINDOWS.md).
 
@@ -134,6 +134,21 @@ Vous pouvez changer d'avis dans les Paramètres. **Retirer** enlève un dossier 
 - **Ajouter** : le bouton **+** crée un dossier ou envoie des fichiers du téléphone.
 
 Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifiée. Un transfert commencé continue quand l'appli est fermée ou verrouillée.
+
+### Les photos
+
+- **Toutes vos photos** : le bouton **Photos**, en haut, réunit les images du téléphone, des clouds et des dossiers chiffrés, mois par mois, de la plus récente à la plus ancienne. Touchez-en une pour l'agrandir, puis glissez pour voir la suivante.
+- **Un seul dossier** : ouvrez-le, touchez les trois points en haut, puis **Affichage photo**. **Affichage liste** revient à la liste.
+
+Le mois vient de la date de modification du fichier, qui n'est pas toujours celle de la prise de vue. Les photos des clouds sont téléchargées pour être affichées : sans Wi-Fi, cela utilise votre forfait mobile. Les vignettes ne sont pas enregistrées sur l'appareil.
+
+### Les favoris
+
+- **Ajouter** : appui long sur un fichier ou un dossier, **Plus d'actions** (trois points), puis **Ajouter aux favoris**. Une étoile apparaît sur son icône.
+- **Retrouver** : le bouton **Favoris**, en haut, réunit vos favoris de tous les clouds et du téléphone.
+- **Retirer** : même menu, **Retirer des favoris**. Le fichier n'est pas supprimé.
+
+Un favori suit son fichier si vous le renommez ou le déplacez dans MesDrives. S'il a changé ailleurs, par exemple sur le site du cloud, l'appli indique **Introuvable**. Les favoris du téléphone et du PC sont séparés.
 
 ### Rechercher
 
@@ -167,11 +182,15 @@ C'est un dossier que MesDrives garde à l'identique dans tous vos clouds.
 ### Le créer
 
 1. Connectez vos clouds dans les **Paramètres**.
-2. Sur la page d'accueil, touchez **Créer** (ou **Paramètres**, puis **Créer le dossier commun**).
+2. Dans les **Paramètres**, partie **Dossiers chiffrés**, touchez **Créer** à côté de **Dans tous mes clouds (dossier commun)**.
 3. Choisissez le cloud qui garde l'original. Vous travaillerez dans celui-ci, et les autres en reçoivent une copie.
 4. Sauvegardez les deux mots de passe affichés. **Sans eux, les fichiers chiffrés sont perdus.** Ce sont les mêmes pour tous les clouds.
 
 Sur Google Drive et kDrive, MesDrives chiffre les fichiers et leurs noms avant l'envoi. Sur Filen, il n'ajoute rien, car Filen chiffre déjà tout. Dans chaque cloud, tout est dans un dossier nommé `MesDrives` : ne le renommez pas et ne modifiez pas son contenu depuis le site du cloud.
+
+Un cloud ne répond pas ? Vous pouvez créer le dossier quand même : ce cloud recevra sa copie plus tard.
+
+L'appli demande des mots de passe que vous n'avez plus ? Un ancien dossier `MesDrives` existe déjà dans un cloud. Touchez **Je n'ai pas ces mots de passe** pour repartir avec de nouveaux. L'ancien dossier est gardé sous le nom `MesDrives (ancien)`.
 
 ### Comment les copies se font
 

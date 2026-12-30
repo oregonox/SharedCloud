@@ -5,6 +5,10 @@ package core
 
 import (
 	"bytes"
+	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -257,6 +261,133 @@ func TestCommon(t *testing.T) {
 	expect(t, a.mustCall("setup.common", params{"cloud": "Un"}).(map[string]any)["existing"], true)
 	a.mustCall("setup.open", params{"password": password, "password2": password2})
 	a.Stop()
+}
+
+func TestCommonSetup(t *testing.T) {
+	a := newTestApp(t, map[string]string{"Un": fakeCloud, "Deux": fakeCloud, "Safe": fakeSafe})
+	// The folder of someone who has lost the passwords.
+	a.write(a.clouds+"/Un/MesDrives/illisible", "x")
+	a.write(a.clouds+"/Un/MesDrives (ancien)/plus vieux", "y")
+	a.write(a.clouds+"/Deux/autre.txt", "z")
+	a.noError(os.Rename(a.clouds+"/Deux", a.clouds+"/panne"))
+
+	// A cloud that doesn't respond must not prevent creating the folder.
+	choices, err := commonChoices()
+	a.noError(err)
+	expect(t, len(choices), 3)
+	expect(t, choices[0], commonChoice{Cloud: "Un", HasFiles: true})
+	expect(t, choices[1], commonChoice{Cloud: "Safe", Encrypted: true})
+	expect(t, choices[2].Cloud, "Deux")
+	expect(t, choices[2].Error != "", true)
+	if _, message := a.call("setup.common", params{"cloud": "Deux"}); !strings.Contains(message, "ne répond pas") {
+		t.Fatal("wrong message: " + message)
+	}
+
+	expect(t, a.mustCall("setup.common", params{"cloud": "Un"}).(map[string]any)["existing"], true)
+	step := a.mustCall("setup.common", params{"cloud": "Un", "fresh": true}).(map[string]any)
+	password, password2 := step["password"].(string), step["password2"].(string)
+	// Nothing happens before the passwords are saved.
+	expect(t, tree(t, a.clouds+"/Un"), "MesDrives (ancien)/plus vieux=y MesDrives/illisible=x")
+	a.mustCall("setup.create", params{"password": password[len(password)-4:], "password2": password2[len(password2)-4:]})
+	expect(t, tree(t, a.clouds+"/Un/MesDrives (ancien)"), "plus vieux=y")
+	expect(t, tree(t, a.clouds+"/Un/MesDrives (ancien) (1)"), "illisible=x")
+
+	a.Start()
+	a.write(a.pc+"/a.txt", "a")
+	files := a.mustCall("common.status", params{}).(map[string]any)["files"].(string)
+	expect(t, a.transfer(files, false, keepBoth, a.pc+"/a.txt").Failures, none)
+	a.common.request()
+	a.wait("copy", func() bool { _, err := os.Stat(a.clouds + "/Safe/MesDrives/Fichiers/a.txt"); return err == nil })
+	a.wait("error", func() bool { return a.state.get().Common.Errors["Deux"] != "" })
+
+	// It gets its copy once it works again.
+	a.noError(os.Rename(a.clouds+"/panne", a.clouds+"/Deux"))
+	a.common.request()
+	a.wait("late copy", func() bool { return a.state.get().Common.Success["Deux"] != 0 })
+	expect(t, readAll(t, "Commun-Deux:"+commonFiles), "a.txt")
+	a.Stop()
+}
+
+func TestFavorites(t *testing.T) {
+	a := newTestApp(t, map[string]string{"Un": fakeCloud, "Deux": fakeCloud})
+	a.write(a.clouds+"/Un/Projets/sous/a.txt", "abc")
+	a.write(a.clouds+"/Un/b.txt", "b")
+	a.write(a.pc+"/c.txt", "c")
+
+	set := func(add bool, ids ...string) {
+		t.Helper()
+		items := []params{}
+		for _, id := range ids {
+			items = append(items, params{"id": id, "dir": !strings.HasSuffix(id, ".txt")})
+		}
+		a.mustCall("favorites.set", params{"items": items, "add": add})
+	}
+	// All of them, with a question mark if something is missing.
+	get := func() string {
+		t.Helper()
+		result, err := a.listFavorites(true)
+		a.noError(err)
+		expect(t, result.Failures, none)
+		ids := []string{}
+		for _, item := range result.Items {
+			expect(t, item.Parent, parentID(item.ID))
+			id := strings.Replace(item.ID, a.pc, "PC", 1)
+			if item.Missing {
+				id += "?"
+			}
+			ids = append(ids, id)
+		}
+		return strings.Join(ids, " ")
+	}
+
+	set(true, "Un:Projets", "Un:Projets/sous/a.txt", a.pc+"/c.txt")
+	set(true, "Un:Projets")
+	expect(t, get(), "Un:Projets/sous/a.txt PC/c.txt Un:Projets")
+	result, err := a.listFavorites(false)
+	a.noError(err)
+	expect(t, result.Items[0].Size, int64(3))
+	expect(t, result.Items[2].Dir, true)
+	// Places are always visible anyway.
+	if _, message := a.call("favorites.set", params{"items": []params{{"id": "Un:"}}, "add": true}); message == "" {
+		t.Fatal("place is a favorite")
+	}
+
+	// They are still there after starting the app again.
+	expect(t, len(loadState(a.state.path).data.Favorites), 3)
+
+	// They follow what they refer to.
+	a.mustCall("rename", params{"id": "Un:Projets", "name": "Travail"})
+	expect(t, get(), "Un:Travail/sous/a.txt PC/c.txt Un:Travail")
+	expect(t, a.transfer("Deux:", true, keepBoth, "Un:Travail").Failures, none)
+	expect(t, get(), "Deux:Travail/sous/a.txt PC/c.txt Deux:Travail")
+	expect(t, a.transfer(a.pc, true, keepBoth, "Deux:Travail/sous").Failures, none)
+	expect(t, get(), "PC/sous/a.txt PC/c.txt Deux:Travail")
+	expect(t, a.transfer(a.pc+"/sous", true, keepBoth, a.pc+"/c.txt").Failures, none)
+	expect(t, get(), "PC/sous/a.txt PC/sous/c.txt Deux:Travail")
+	// Copies are something else.
+	expect(t, a.transfer("Un:", false, keepBoth, a.pc+"/sous").Failures, none)
+	expect(t, get(), "PC/sous/a.txt PC/sous/c.txt Deux:Travail")
+
+	// Replacing a favorite with another one must not show it twice.
+	a.write(a.pc+"/neuf/a.txt", "neuf")
+	set(true, a.pc+"/neuf/a.txt")
+	expect(t, a.transfer(a.pc+"/sous", true, replace, a.pc+"/neuf/a.txt").Failures, none)
+	expect(t, get(), "PC/sous/c.txt Deux:Travail PC/sous/a.txt")
+
+	// Renamed and disconnected clouds.
+	a.mustCall("connection.rename", params{"from": "Deux", "to": "Trois"})
+	expect(t, get(), "PC/sous/c.txt Trois:Travail PC/sous/a.txt")
+	a.mustCall("connection.delete", params{"name": "Trois"})
+	expect(t, get(), "PC/sous/c.txt PC/sous/a.txt")
+	expect(t, len(a.state.get().Favorites), 3)
+
+	// Deleted by another program and by the app.
+	a.noError(os.Remove(a.pc + "/sous/c.txt"))
+	expect(t, get(), "PC/sous/c.txt? PC/sous/a.txt")
+	set(false, a.pc+"/sous/c.txt")
+	expect(t, get(), "PC/sous/a.txt")
+	a.mustCall("delete", params{"ids": []string{a.pc + "/sous"}})
+	expect(t, get(), "")
 }
 
 func TestOpenedFiles(t *testing.T) {
@@ -546,4 +677,79 @@ func TestAttached(t *testing.T) {
 	a.mustCall("import", params{"password": "un mot de passe"})
 	left, _ := filepath.Glob(a.dir + "/*port-*")
 	expect(t, len(left), 0)
+}
+
+func TestPhotos(t *testing.T) {
+	a := newTestApp(t, map[string]string{"Un": fakeCloud})
+	// Red on the left and blue on the right.
+	picture := image.NewRGBA(image.Rect(0, 0, 1200, 800))
+	for y := range 800 {
+		for x := range 1200 {
+			c := color.RGBA{255, 0, 0, 255}
+			if x >= 600 {
+				c = color.RGBA{0, 0, 255, 255}
+			}
+			picture.Set(x, y, c)
+		}
+	}
+	var data bytes.Buffer
+	a.noError(jpeg.Encode(&data, picture, nil))
+	withOrientation := func(value byte) string {
+		exif := append([]byte("Exif\x00\x00II*\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00"), value, 0, 0, 0, 0, 0, 0, 0)
+		header := append([]byte{0xff, 0xd8, 0xff, 0xe1, 0, byte(len(exif) + 2)}, exif...)
+		return string(header) + string(data.Bytes()[2:])
+	}
+
+	for value, want := range []string{"", "RBRB", "BRBR", "BRBR", "RBRB", "RRBB", "RRBB", "BBRR", "BBRR"} {
+		if value == 0 {
+			continue
+		}
+		name := fmt.Sprintf("photo %d.JPG", value)
+		a.write(a.clouds+"/Un/"+name, withOrientation(byte(value)))
+		resource, err := a.Load("/photo", "Un:"+name)
+		a.noError(err)
+		expect(t, resource.Type, "image/jpeg")
+		small, _, err := image.Decode(bytes.NewReader(resource.Data))
+		a.noError(err)
+		w, h := small.Bounds().Dx(), small.Bounds().Dy()
+		expect(t, min(w, h), photoSize)
+		expect(t, max(w, h), photoSize*3/2)
+		// The corners from the left to the right, starting at the top.
+		got := ""
+		for _, at := range []image.Point{{9, 9}, {w - 9, 9}, {9, h - 9}, {w - 9, h - 9}} {
+			if r, _, b, _ := small.At(at.X, at.Y).RGBA(); r > 0xc000 && b < 0x4000 {
+				got += "R"
+			} else if b > 0xc000 && r < 0x4000 {
+				got += "B"
+			}
+		}
+		expect(t, got, want)
+	}
+
+	// Broken files must not do any harm.
+	valid := withOrientation(6)
+	for size := range 60 {
+		orientation([]byte(valid[:size]))
+		shrinkImage([]byte(valid[:size]), photoSize)
+	}
+	a.write(a.clouds+"/Un/faux.png", "x")
+	if _, err := a.Load("/photo", "Un:faux.png"); err == nil {
+		t.Fatal("not an image")
+	}
+
+	a.write(a.pc+"/sous/récente.png", "x")
+	a.write(a.pc+"/texte.txt", "x")
+	later := time.Now().Add(time.Hour)
+	a.noError(os.Chtimes(a.pc+"/sous/récente.png", later, later))
+	a.mustCall("search.start", params{"places": []string{"Un:", a.pc}})
+	var result map[string]any
+	a.wait("photos", func() bool {
+		result = a.mustCall("search.photos", params{"types": []string{"jpg", "png"}}).(map[string]any)
+		return !result["loading"].(bool)
+	})
+	expect(t, result["total"], 10.0)
+	first := result["items"].([]any)[0].(map[string]any)
+	expect(t, first["id"], a.pc+"/sous/récente.png")
+	expect(t, first["parent"], a.pc+"/sous")
+	expect(t, first["place"], a.pc)
 }

@@ -30,6 +30,7 @@ const (
 	maxImageSize  = 50 << 20
 	maxConfigSize = 10 << 20
 	thumbnailSize = 192
+	photoSize     = 384
 	pictureSize   = 2560
 )
 
@@ -327,6 +328,8 @@ type home struct {
 	Places []place         `json:"places"`
 	// Folders whose contents are shown decrypted elsewhere.
 	Hidden []string `json:"hidden"`
+	// The details are loaded later.
+	Favorites []Item `json:"favorites"`
 }
 
 func (a *App) home() (*home, error) {
@@ -341,6 +344,8 @@ func (a *App) home() (*home, error) {
 		Common: &commonStatus{Clouds: []commonCloud{}},
 		Places: append([]place{}, d.Places...),
 		Hidden: []string{},
+
+		Favorites: []Item{},
 	}
 	if a.broken != "" {
 		return h, nil
@@ -374,6 +379,7 @@ func (a *App) home() (*home, error) {
 		return strings.ToLower(clouds[i].Name) < strings.ToLower(clouds[j].Name)
 	})
 	h.Places = append(h.Places, clouds...)
+	h.Favorites = visibleFavorites(a.state.get().Favorites, h)
 	return h, nil
 }
 
@@ -443,6 +449,7 @@ func (a *App) renameConnection(from string, to string) error {
 			delete(s.Common.Errors, from)
 		})
 		a.opened.renamed(from+":", to+":")
+		a.favoritesMoved(from+":", to+":")
 		return nil
 	})
 }
@@ -496,6 +503,7 @@ func (a *App) startTransfer(request transferRequest) error {
 	}
 	transfer := newTransfer(request)
 	transfer.onRenamed = a.opened.renamed
+	transfer.onMoved = a.favoritesMoved
 	transfer.isUploading = a.host.IsUploading
 
 	a.host.Working("transfer", true)
@@ -687,6 +695,11 @@ func (a *App) load(ctx context.Context, path string, id string) (*Resource, erro
 		return a.image(ctx, id)
 	case "/thumbnail":
 		return a.picture(id, thumbnailSize)
+	case "/photo":
+		if a.pictures {
+			return a.picture(id, photoSize)
+		}
+		return a.smallImage(ctx, id, photoSize)
 	case "/":
 		path = "/index.html"
 	}
@@ -713,14 +726,15 @@ func (a *App) image(ctx context.Context, id string) (*Resource, error) {
 		}
 	}
 
-	var data []byte
-	var err error
-	if isLocal(id) {
-		data, err = readLocal(id, maxImageSize)
-	} else {
-		data, err = rcbridge.RbDocRead(ctx, id, maxImageSize)
-	}
+	data, err := readImage(ctx, id)
 	return &Resource{kind, data}, err
+}
+
+func readImage(ctx context.Context, id string) ([]byte, error) {
+	if isLocal(id) {
+		return readLocal(id, maxImageSize)
+	}
+	return rcbridge.RbDocRead(ctx, id, maxImageSize)
 }
 
 func (a *App) picture(id string, size int) (*Resource, error) {
@@ -833,6 +847,13 @@ func (a *App) addHandlers() {
 			}
 			return list(p.ID)
 		}),
+		"favorites": with(func(p struct{ Forget bool }) (any, error) { return a.listFavorites(p.Forget) }),
+		"favorites.set": with(func(p struct {
+			Items []favorite
+			Add   bool
+		}) (any, error) {
+			return a.setFavorites(p.Items, p.Add)
+		}),
 		"created": with(func(p idArgs) (any, error) { return listCreated(p.ID) }),
 		"mkdir": with(func(p nameArgs) (any, error) {
 			if err := checkNewName(p.ID, p.Name, ""); err != nil {
@@ -854,6 +875,7 @@ func (a *App) addHandlers() {
 			id, err := rename(p.ID, p.Name)
 			if err == nil {
 				a.opened.renamed(p.ID, id)
+				a.favoritesMoved(p.ID, id)
 				a.common.changed(id)
 			}
 			return id, err
@@ -869,6 +891,7 @@ func (a *App) addHandlers() {
 					failures = append(failures, transferFailure{nameOf(id), friendly(err)})
 				} else {
 					a.opened.deleted(id)
+					a.favoritesDeleted(id)
 				}
 			}
 			a.common.changed(p.IDs...)
@@ -916,6 +939,15 @@ func (a *App) addHandlers() {
 			}
 			return nil, errCancelled
 		}),
+		"search.photos": with(func(p struct {
+			Types  []string
+			Hidden bool
+		}) (any, error) {
+			if s := a.currentSearch(); s != nil {
+				return s.findTypes(p.Types, p.Hidden), nil
+			}
+			return nil, errCancelled
+		}),
 		"search.stop": with(func(none) (any, error) {
 			a.stopSearch()
 			return nil, nil
@@ -949,9 +981,12 @@ func (a *App) addHandlers() {
 		}) (any, error) {
 			return a.setup.startVault(p.Cloud, p.Folder, p.Existing)
 		}),
-		"setup.commonClouds": with(func(none) (any, error) { return commonChoices() }),
-		"setup.common": with(func(p struct{ Cloud string }) (any, error) {
-			return a.setup.startCommon(p.Cloud)
+		"setup.commonClouds": with(func(none) (any, error) { return a.setup.commonChoices() }),
+		"setup.common": with(func(p struct {
+			Cloud string
+			Fresh bool
+		}) (any, error) {
+			return a.setup.startCommon(p.Cloud, p.Fresh)
 		}),
 		"setup.create": with(func(p passwordArgs) (any, error) {
 			return a.setup.create(p.Password, p.Password2)

@@ -4,10 +4,12 @@
 package rcbridge
 
 import (
+	"cmp"
 	"context"
 	"io/fs"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -249,6 +251,35 @@ func (s *RbSearch) LoadLocal(place int, root string, errOut *RbError) bool {
 	}
 
 	return true
+}
+
+// FindTypes returns the newest files that have one of the extensions, which are
+// in lowercase.
+func (s *RbSearch) FindTypes(extensions []string, hidden bool, limit int) *RbSearchResult {
+	types := map[string]bool{}
+	for _, extension := range extensions {
+		types["."+extension] = true
+	}
+
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	found := map[string]struct{}{}
+	result := &RbSearchResult{}
+	for _, item := range s.items {
+		if item.IsDir || item.hidden && !hidden || !types[path.Ext(item.folded)] {
+			continue
+		}
+		if _, ok := found[item.Doc]; !ok {
+			found[item.Doc] = struct{}{}
+			result.items = append(result.items, item)
+		}
+	}
+	slices.SortFunc(result.items, func(a, b *RbSearchItem) int {
+		return cmp.Or(cmp.Compare(b.ModTime, a.ModTime), cmp.Compare(a.Doc, b.Doc))
+	})
+	result.Total = len(result.items)
+	result.items = result.items[:min(limit, len(result.items))]
+	return result
 }
 
 // Find returns the items whose names contain all words. Upper case, accents, and

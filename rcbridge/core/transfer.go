@@ -81,6 +81,8 @@ type transfer struct {
 	rb      *rcbridge.RbTransfer
 	// Called when something in a cloud was moved without copying it.
 	onRenamed func(old string, new string)
+	// Called for everything that was moved, no matter how.
+	onMoved func(old string, new string)
 	// Whether other apps are still saving to a cloud.
 	isUploading func(remote string) bool
 
@@ -310,6 +312,7 @@ func (t *transfer) moveDirectly(source Item, existing *targetNames) (bool, error
 			t.onRenamed(source.ID, targetID)
 		}
 	}
+	t.moved(source.ID, targetID)
 
 	source.ID, source.Name = targetID, name
 	existing.add(source)
@@ -388,9 +391,19 @@ func (t *transfer) transferDir(n node, parent string, existing *targetNames) (bo
 		} else if len(remaining) > 0 {
 			return false, nil
 		}
-		return true, t.removeSource(n.item)
+		if err := t.removeSource(n.item); err != nil {
+			return false, err
+		}
+		t.moved(n.item.ID, target.ID)
+		return true, nil
 	}
 	return complete, nil
+}
+
+func (t *transfer) moved(old string, new string) {
+	if t.onMoved != nil {
+		t.onMoved(old, new)
+	}
 }
 
 // The contents have already been transferred and folders are empty.
@@ -462,6 +475,7 @@ func (t *transfer) transferFile(item Item, parent string, existing *targetNames)
 		if err := t.removeSource(item); err != nil {
 			return false, err
 		}
+		t.moved(item.ID, target)
 	}
 	return true, nil
 }

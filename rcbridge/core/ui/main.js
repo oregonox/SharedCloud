@@ -97,6 +97,9 @@ content.addEventListener("click", event => {
     }
 });
 
+// Nobody wants to start another program for every photo.
+const openOrShow = item => onPhotos() ? preview(item) : openItem(item);
+
 function clearSelectionIfAny() {
     if (selection.size && view.page !== "settings") {
         clearSelection();
@@ -106,7 +109,7 @@ function clearSelectionIfAny() {
 content.addEventListener("dblclick", event => {
     const row = rowOf(event);
     if (row && !touch.matches && !event.ctrlKey && !event.shiftKey) {
-        openItem(shown[row.dataset.index]);
+        openOrShow(shown[row.dataset.index]);
     }
 });
 
@@ -138,6 +141,7 @@ function folderMenu(x, y) {
         dir && ["Nouveau dossier", "add", createFolder],
         dir && ["Ajouter des fichiers", "file", addFiles],
         dir && clipboard && ["Coller", "copy", paste, "Ctrl+V"],
+        favoriteDirEntry(),
         dir && isLocal(dir) && !onPhone() && ["Afficher dans l'Explorateur", "open", () => attempt(() => call("show", { id: dir }))],
         ["Actualiser", "refresh", refresh, "F5"],
     ]);
@@ -153,13 +157,14 @@ function itemMenu(item, x, y) {
         single && ["Ouvrir", "open", () => openItem(item), "Entrée"],
         single && (isImage(item) || isText(item)) && ["Aperçu", "eye", () => preview(item), "Espace"],
         single && !item.dir && ["Ouvrir avec…", "open", () => openItem(item, { choose: true })],
-        single && searching && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: item.parent })],
+        single && (searching || ["favorites", "photos"].includes(view.page)) && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: item.parent })],
         single && isLocal(item.id) && !onPhone() && ["Afficher dans l'Explorateur", "open", () => attempt(() => call("show", { id: item.id }))],
         single && "-",
         ["Couper", "cut", () => copySelection(true), "Ctrl+X"],
         ["Copier", "copy", () => copySelection(false), "Ctrl+C"],
         items.some(i => !isLocal(i.id)) && [onPhone() ? "Télécharger" : "Télécharger sur le PC", "download", downloadSelection],
         "-",
+        favoriteEntry(items),
         single && ["Renommer", "edit", renameSelection, "F2"],
         ["Supprimer", "delete", deleteSelection, "warn"],
     ]);
@@ -233,9 +238,10 @@ addEventListener("keydown", event => {
         const items = shown.filter(item => selection.has(item.id));
         if (items.length === 1) {
             const quick = event.key === " " && (isImage(items[0]) || isText(items[0]));
-            quick ? preview(items[0]) : event.key === "Enter" && openItem(items[0]);
+            quick ? preview(items[0]) : event.key === "Enter" && openOrShow(items[0]);
         }
-    } else if (["ArrowDown", "ArrowUp", "Home", "End", "PageDown", "PageUp"].includes(event.key)) {
+    } else if (["ArrowDown", "ArrowUp", "Home", "End", "PageDown", "PageUp"].includes(event.key)
+        || isGrid() && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
         event.preventDefault();
         moveFocus(event);
     } else if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
@@ -251,8 +257,13 @@ function moveFocus(event) {
         return;
     }
     const start = event.shiftKey && cursor >= 0 ? cursor : shown.findIndex(item => item.id === anchor);
-    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 12, PageUp: -12, Home: -shown.length, End: shown.length }[event.key];
+    const columns = isGrid() ? getComputedStyle(content.querySelector(".table")).gridTemplateColumns.split(" ").length : 1;
+    const page = isGrid() ? 3 * columns : 12;
+    const step = { ArrowDown: columns, ArrowUp: -columns, ArrowLeft: -1, ArrowRight: 1, PageDown: page, PageUp: -page, Home: -shown.length, End: shown.length }[event.key];
     cursor = Math.max(0, Math.min(shown.length - 1, start < 0 ? (step > 0 ? 0 : shown.length - 1) : start + step));
+    while (isLimited() && cursor >= rowLimit) {
+        showMoreRows();
+    }
     select(cursor, { range: event.shiftKey });
     content.querySelector('.row[data-index="' + cursor + '"]')?.scrollIntoView({ block: "nearest" });
 }
@@ -267,6 +278,9 @@ function jumpTo(letter) {
     const fold = text => text.normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
     const index = shown.findIndex(item => fold(item.name).startsWith(fold(typed)));
     if (index >= 0) {
+        while (isLimited() && index >= rowLimit) {
+            showMoreRows();
+        }
         select(index);
         content.querySelector('.row[data-index="' + index + '"]')?.scrollIntoView({ block: "nearest" });
     }
@@ -411,7 +425,7 @@ listen({
     },
     transferred,
     common: commonChanged,
-    search: findFiles,
+    search: () => onPhotos() ? findPhotos() : findFiles(),
     auth: authEvent,
     saved: ({ name, dir, conflict, error }) => {
         if (error) {

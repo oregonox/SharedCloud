@@ -20,6 +20,7 @@
     --danger: #ad2a22;
     --danger-soft: #ffdad5;
     --shadow: 0 8px 28px #1a1b2133;
+    --star: #a86f00;
     --o-0: #76520a;
     --o-1: #1d6b4f;
     --o-2: #7a4a8c;
@@ -47,6 +48,7 @@
         --danger: #ffb4aa;
         --danger-soft: #5c1a14;
         --shadow: 0 8px 28px #000000a0;
+        --star: #ffc94d;
         --o-0: #eac16c;
         --o-1: #8ad6b3;
         --o-2: #e3b5f3;
@@ -383,6 +385,33 @@ ul.plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; max
     .row { grid-template-columns: 24px minmax(100px, 1fr) 100px 80px; gap: 10px; }
     .with-origin .row { grid-template-columns: 24px minmax(90px, 1.4fr) minmax(70px, 1fr) 100px 76px; }
 }
+
+/* Large pictures. */
+
+.table.grid { background: none; border-radius: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); padding: 4px 2px; }
+.table.grid.photos { gap: 4px; }
+.table.grid .row.cell { display: block; position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 12px; content-visibility: visible; }
+.table.grid.photos .row.cell { border-radius: 6px; }
+.cell .picture { display: grid; place-items: center; aspect-ratio: 1; border-radius: inherit; background: var(--card); overflow: hidden; }
+.cell .picture > img { width: 100%; height: 100%; object-fit: cover; display: block; min-width: 0; min-height: 0; }
+.cell .picture > svg { width: 44px; height: 44px; }
+.cell .name { display: block; padding: 6px 8px 8px; font-size: 13px; text-align: center; }
+.cell .picture .star { right: 6px; top: 6px; bottom: auto; width: 22px; height: 22px; }
+.cell .picture .star svg { width: 16px; height: 16px; color: var(--star); }
+.cell[aria-selected=true] .picture > img, .cell[aria-selected=true] .picture > svg { transform: scale(.84); border-radius: 8px; }
+.cell[aria-selected=true] .picture { background: var(--tonal); position: relative; }
+.cell[aria-selected=true] .picture::before { content: ""; position: absolute; left: 6px; top: 6px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); z-index: 1; }
+.cell[aria-selected=true] .picture::after { content: ""; position: absolute; left: 14px; top: 10px; width: 6px; height: 11px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); z-index: 1; }
+.month { grid-column: 1 / -1; font-size: 15px; font-weight: 600; padding: 14px 4px 4px; }
+.month:first-child { padding-top: 2px; }
+.compact .table.grid { gap: 10px; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); overflow: visible; }
+.compact .table.grid.photos { gap: 3px; }
+.compact .month { font-size: 16px; }
+
+/* On top of the icon, so that there is always enough space for the name. */
+
+.star { position: absolute; right: -6px; bottom: -5px; width: 15px; height: 15px; border-radius: 50%; background: var(--card); display: grid; place-items: center; }
+.row .thumb .star svg { width: 13px; height: 13px; color: var(--star); }
 
 /* Thumbnails are only available on phones. */
 
