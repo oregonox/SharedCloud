@@ -24,7 +24,8 @@ Ce qui change par rapport à RSAF :
 * scanner de documents : photo, redressement automatique, PDF de plusieurs pages enregistré directement dans un dossier, même chiffré (téléphone) ;
 * PDF : lecture, pages à tourner, déplacer, supprimer ou réunir, texte, coches, surligneur, dessin, signature, images, mot de passe et réduction de la taille (téléphone) ;
 * favoris, pour retrouver ensemble des fichiers et dossiers de tous les clouds ;
-* recherche par nom, partout ou dans le dossier ouvert, et tri par nom, date de modification ou de création, taille ou type ;
+* recherche par nom, partout ou dans le dossier ouvert, et, pour les dossiers choisis, dans le texte des documents (PDF, Word, Excel, PowerPoint, LibreOffice, texte) ;
+* tri par nom, date de modification ou de création, taille ou type ;
 * accès aux fichiers du téléphone facultatif : tout, seulement certains dossiers, ou rien ;
 * sauvegarde Android désactivée ;
 * ni pub, ni télémétrie, ni serveur intermédiaire.

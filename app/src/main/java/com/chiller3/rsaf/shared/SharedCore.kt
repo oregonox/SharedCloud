@@ -8,6 +8,7 @@ package com.chiller3.rsaf.shared
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -352,6 +353,11 @@ class SharedCore private constructor(private val context: Context) : Host {
                 File(args.getString("target")),
             )
             "pdfClose" -> pdfPages.close()
+            "unmetered" -> {
+                val connectivity = context.getSystemService(ConnectivityManager::class.java)
+                return (connectivity.activeNetwork != null
+                        && !connectivity.isActiveNetworkMetered).toString()
+            }
             "accessAll" -> screen().changeAccess()
             "addFolder" -> screen().addFolder()
             "removeFolder" -> PhoneAccess.folders(context)

@@ -23,7 +23,7 @@ const MAX_CREATED_DIRS = 50;
 // Phones need too long for showing thousands of rows at once.
 const ROWS_AT_ONCE = 200;
 
-let home = { places: [], hidden: [], favorites: [], prefs: {}, common: { clouds: [] }, device: {} };
+let home = { places: [], hidden: [], favorites: [], contents: [], prefs: {}, common: { clouds: [] }, device: {} };
 // What is shown: { page: "common" | "all" | "favorites" | "photos" | "dir" | "settings", id }.
 let view = { page: "all" };
 let past = [];
@@ -846,7 +846,8 @@ function compactRow(item, index, date) {
     el("span.lines", {},
         el("span.name" + (item.hidden ? ".hidden-file" : ""), {}, item.name),
         showsOrigin() ? el("span.detail", {}, originCell(item), !searching && details && el("span.date", {}, details)) : details && el("span.date", {}, details),
-        searching && details && el("span.date", {}, details)));
+        searching && details && el("span.date", {}, details),
+        item.snippet && snippetText(item.snippet)));
 }
 
 function rowFor(item, index) {
@@ -862,7 +863,7 @@ function rowFor(item, index) {
         draggable: !item.isPlace && !touch.matches,
     },
     rowIcon(item),
-    el("span.name" + (item.hidden ? ".hidden-file" : ""), { title: item.name }, item.name),
+    el("span.name" + (item.hidden ? ".hidden-file" : ""), { title: item.name }, item.name, item.snippet && snippetText(item.snippet)),
     showsOrigin() && originCell(item),
     el("span.date", { title: date > 0 ? timeFormat.format(date) : "" }, item.missing ? "Introuvable" : date > 0 ? dateFormat.format(date) : ""),
     el("span.size", {}, item.dir ? "" : formatSize(item.size)));
@@ -894,12 +895,19 @@ function cellFor(item, index) {
 
 // Creating everything at once would be slow for many files.
 const isLimited = () => compact.matches || isGrid();
-const elementsFor = (items, start) => items.flatMap((item, i) => isGrid() ? cellFor(item, start + i) : rowFor(item, start + i));
+const elementsFor = (items, start) => items.flatMap((item, i) => {
+    if (isGrid()) {
+        return cellFor(item, start + i);
+    }
+    const isFirst = item.isContent && !shown[start + i - 1]?.isContent;
+    return [isFirst && el("h2.month", {}, "Dans le contenu"), rowFor(item, start + i)].filter(Boolean);
+});
 
 function renderFiles() {
     const content = $("content");
     const scroll = content.scrollTop;
-    shown = onPhotos() ? listing.items : sortItems(listing.items);
+    shown = onPhotos() ? listing.items : !searching ? sortItems(listing.items)
+        : [...sortItems(listing.items.filter(item => !item.isContent)), ...sortItems(listing.items.filter(item => item.isContent))];
 
     const parts = hints();
     if (shown.length && isGrid()) {
@@ -911,7 +919,7 @@ function renderFiles() {
                 showsOrigin() && el("span"),
                 headCell("", order().sort === "created" ? "Création" : "Modification", order().sort === "created" ? ["created"] : ["modified"]),
                 headCell(".size", "Taille", ["size"])),
-            (compact.matches ? shown.slice(0, rowLimit) : shown).map(rowFor)));
+            elementsFor(compact.matches ? shown.slice(0, rowLimit) : shown, 0)));
     }
     if (listing.loading) {
         parts.push(el("div.empty", {}, el("div.waiting", {}, el("span.spinner"), searching ? "Recherche en cours…" : onPhotos() ? "Recherche des photos…" : "Chargement…")));
@@ -925,6 +933,10 @@ function renderFiles() {
         parts.push(el("p.empty", {}, plural(searching.omitted, "%d autre résultat n'est pas affiché. Précisez votre recherche.",
             "%d autres résultats ne sont pas affichés. Précisez votre recherche.")));
     }
+    if (searching?.contentsTotal > searching?.contents?.length) {
+        parts.push(el("p.empty", {}, "Seuls les " + searching.contents.length + " documents les plus récents qui contiennent ces mots sont affichés."));
+    }
+    parts.push(...[contentHint()].filter(Boolean));
     content.classList.toggle("droppable", !!currentDir());
     content.replaceChildren(...parts);
     content.scrollTop = scroll;
@@ -1480,6 +1492,7 @@ async function startSearch(everywhere) {
     await attempt(() => call("search.start", { places }));
     if (own === searching) {
         findFiles();
+        findContents();
     }
 }
 
@@ -1495,7 +1508,10 @@ function queryChanged() {
     }
     searching.query = $("query").value;
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(findFiles, 150);
+    searchTimer = setTimeout(() => {
+        findFiles();
+        findContents();
+    }, 150);
 }
 
 async function findFiles() {
@@ -1505,6 +1521,7 @@ async function findFiles() {
         return;
     }
     if (!own.query.trim()) {
+        own.found = own.contents = null;
         listing = { items: [], failures: [], loading: false, places: new Set() };
         return render();
     }
@@ -1513,17 +1530,21 @@ async function findFiles() {
     if (!result || own !== searching || query !== own.query) {
         return;
     }
-    listing = {
-        ...withPlaces(result),
-        loading: result.loading,
-        places: new Set(),
-    };
+    own.found = { ...withPlaces(result), loading: result.loading };
     own.omitted = result.total - result.items.length;
-    render();
+    showFound();
     if (result.loading) {
         searchTimer = setTimeout(findFiles, 700);
     } else {
         loadCreated();
+    }
+}
+
+function showFound() {
+    const { found } = searching;
+    if (found) {
+        listing = { ...found, items: withContents(found.items), places: new Set() };
+        render();
     }
 }
 

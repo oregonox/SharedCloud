@@ -162,6 +162,8 @@ Le mois vient de la date de modification du fichier, qui n'est pas toujours cell
 
 Sur le téléphone, touchez un PDF : il s'affiche dans MesDrives, même s'il est dans un dossier chiffré. Touchez une page pour l'agrandir. L'icône **Ouvrir avec…**, en haut, l'ouvre dans une autre appli.
 
+Pour trouver un mot, touchez la loupe en haut : les flèches vont d'un résultat à l'autre.
+
 Pour le changer, touchez **Modifier**, puis une ou plusieurs pages :
 
 - **Tourner** : un quart de tour à chaque appui.
@@ -211,7 +213,22 @@ Touchez la loupe, puis tapez une partie du nom. Les accents, les majuscules et l
 
 Les résultats arrivent au fur et à mesure et indiquent où se trouve chaque fichier. Avec beaucoup de fichiers, la première recherche peut prendre un moment. Pour aller à l'emplacement d'un résultat : appui long, puis **Plus d'actions** (trois points) et **Ouvrir le dossier qui le contient**.
 
-La recherche porte sur les noms, pas sur le contenu. Elle se fait dans l'appli : ce que vous tapez n'est envoyé nulle part.
+La recherche se fait dans l'appli : ce que vous tapez n'est envoyé nulle part.
+
+### Rechercher dans le contenu des documents
+
+Au départ, MesDrives cherche seulement dans les noms. Pour chercher aussi dans le texte des documents :
+
+1. **Paramètres** → **Recherche** → **Chercher dans le contenu** → **Choisir**.
+2. **Ajouter un dossier**, ouvrez le dossier voulu, puis **Lire ce dossier**. Ses sous-dossiers sont compris.
+3. Gardez MesDrives ouvert pendant la première lecture. Si vous le fermez, elle reprendra à la prochaine ouverture.
+
+Ensuite, utilisez la loupe comme d'habitude. Les documents trouvés par leur texte sont sous **Dans le contenu**, avec un extrait et, pour un PDF, le numéro de la page. Sur le téléphone, un PDF s'ouvre directement au bon endroit.
+
+- **Documents lus** : PDF, Word, Excel, PowerPoint, LibreOffice et fichiers texte, jusqu'à 60 Mo. Les anciens formats `.doc`, `.xls` et `.ppt` ne sont pas lus.
+- **Scans** : le texte d'un scan ou d'une photo n'est pas trouvé, car c'est une image.
+- **Connexion** : chaque fichier d'un cloud est téléchargé une fois, puis seulement s'il change. Sur le téléphone, c'est uniquement en Wi-Fi.
+- **Vie privée** : le texte des documents est gardé chiffré sur l'appareil et n'est envoyé nulle part. C'est aussi vrai pour un dossier chiffré, mais seulement si vous le choisissez. **Retirer** un dossier efface ces textes, pas vos fichiers.
 
 ### Trier
 
@@ -277,6 +294,7 @@ Utilisez d'abord des fichiers sans importance.
 - [ ] Dossier commun : le créer, y copier un fichier, attendre « À jour », puis vérifier sur chaque site web que le dossier `MesDrives` est apparu.
 - [ ] Dossier commun : supprimer ce fichier et vérifier que les copies se mettent à jour.
 - [ ] Recherche : chercher **Partout** un fichier de chaque cloud, puis ouvrir le dossier qui le contient.
+- [ ] Recherche dans le contenu : choisir un petit dossier, puis chercher un mot écrit dans un de ses PDF.
 - [ ] Tri par date de création dans chaque cloud : « Créé le… » apparaît sous les fichiers.
 - [ ] « Verrouiller maintenant » : les fichiers ne sont plus accessibles dans l'appli Fichiers.
 - [ ] Mode avion : le message d'erreur est clair.

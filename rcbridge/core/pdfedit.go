@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -57,6 +58,9 @@ type pdfFile struct {
 	// What the author allows if only the password for reading is known.
 	restricted  bool
 	permissions int
+
+	// Only read when it is needed.
+	texts func() ([]pdfPageText, error)
 }
 
 type pdfDocument struct {
@@ -293,6 +297,27 @@ func (e *pdfEditor) addScan(doc string) (any, error) {
 	return params{"files": []*pdfFile{file}}, e.app.scanner.clear()
 }
 
+// Find a text in all files of a document.
+func (e *pdfEditor) search(doc string, query string) (any, error) {
+	document, err := e.get(doc)
+	if err != nil {
+		return nil, err
+	}
+	matches, hasText := []pdfMatch{}, false
+	for i, file := range e.files(document) {
+		pages, err := file.texts()
+		if err != nil {
+			return nil, err
+		}
+		hasText = hasText || slices.ContainsFunc(pages, func(p pdfPageText) bool { return len(p.boxes) > 0 })
+		for _, match := range searchPages(pages, query) {
+			match.File = i
+			matches = append(matches, match)
+		}
+	}
+	return params{"matches": matches, "hasText": hasText}, nil
+}
+
 // Copy any file to a private one.
 func (a *App) fetch(id string, path string) error {
 	if !isLocal(id) {
@@ -369,6 +394,7 @@ func (a *App) inspectPDF(path string) (*pdfFile, error) {
 		return nil, err
 	}
 	file.Size = info.Size()
+	file.texts = sync.OnceValues(func() ([]pdfPageText, error) { return readPDFTextFile(path, "") })
 	file.Certified, err = contains(in, []byte("/ByteRange"))
 	return file, err
 }
@@ -524,7 +550,7 @@ func (a *App) saveInto(path string, target string, conflict conflictMode) (strin
 	if result.Files != 1 || len(transfer.written) != 1 {
 		return "", errNotFound
 	}
-	a.common.changed(target)
+	a.changed(target)
 	for id := range transfer.written {
 		return id, nil
 	}
@@ -569,6 +595,19 @@ func readPDF(path string, password string) (*model.Context, error) {
 	if err != nil {
 		return nil, err
 	}
+	document, err := parsePDF(data, password)
+	// Many old documents use things that are newer than the version they claim
+	// to have. All other programs accept this.
+	if version := pdfVersion.FindIndex(data[:min(len(data), 1024)]); errors.Is(err, errPDF) && version != nil {
+		copy(data[version[0]:], "%PDF-1.7")
+		document, err = parsePDF(data, password)
+	}
+	return document, err
+}
+
+var pdfVersion = regexp.MustCompile(`%PDF-1\.[0-6]`)
+
+func parsePDF(data []byte, password string) (*model.Context, error) {
 	return guarded(func() (*model.Context, error) {
 		conf := pdfConfiguration()
 		conf.Cmd = model.LISTINFO

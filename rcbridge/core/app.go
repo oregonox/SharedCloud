@@ -58,6 +58,8 @@ type App struct {
 	scanner *scanner
 	pdf     *pdfEditor
 
+	contents *contents
+
 	handlers map[string]func(json.RawMessage) (any, error)
 
 	mutex     sync.Mutex
@@ -98,6 +100,7 @@ func NewApp(dir string, host Host, docs Documents) (*App, error) {
 	a.opened = newOpened(a)
 	a.scanner = &scanner{app: a, dir: filepath.Join(dir, "scan")}
 	a.pdf = newPDFEditor(a)
+	a.contents = newContents(a)
 	a.addHandlers()
 	if a.attached {
 		return a, nil
@@ -117,6 +120,9 @@ func NewApp(dir string, host Host, docs Documents) (*App, error) {
 // Start everything that runs in the background.
 func (a *App) Start() {
 	go a.runTransfers()
+	if a.broken == "" {
+		a.contents.start()
+	}
 	if !a.attached && a.broken == "" {
 		a.opened.load()
 		go a.opened.loop()
@@ -137,19 +143,24 @@ func (a *App) Stop() {
 	a.mutex.Unlock()
 
 	a.setup.cancel()
-	if !a.attached && a.broken == "" {
+	a.contents.close()
+	syncs := !a.attached && a.broken == ""
+	if syncs {
 		a.common.close()
-		done := make(chan struct{})
-		go func() {
+	}
+	done := make(chan struct{})
+	go func() {
+		if syncs {
 			<-a.common.ended
 			a.opened.close()
-			close(done)
-		}()
-		// Everything continues the next time the app is opened.
-		select {
-		case <-done:
-		case <-time.After(5 * time.Second):
 		}
+		a.contents.wait()
+		close(done)
+	}()
+	// Everything continues the next time the app is opened.
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
 	}
 }
 
@@ -245,6 +256,8 @@ func (a *App) reset() error {
 		return err
 	}
 	a.broken = ""
+	a.contents.reset()
+	a.contents.start()
 	go a.opened.loop()
 	go a.common.loop()
 	return nil
@@ -334,6 +347,8 @@ type home struct {
 	Hidden []string `json:"hidden"`
 	// The details are loaded later.
 	Favorites []Item `json:"favorites"`
+	// The folders whose documents can be searched.
+	Contents []string `json:"contents"`
 }
 
 func (a *App) home() (*home, error) {
@@ -350,6 +365,7 @@ func (a *App) home() (*home, error) {
 		Hidden: []string{},
 
 		Favorites: []Item{},
+		Contents:  append([]string{}, a.contents.folders()...),
 	}
 	if a.broken != "" {
 		return h, nil
@@ -409,6 +425,7 @@ func (a *App) stopSearch() {
 		a.search.cancel()
 		a.search = nil
 	}
+	a.contents.clearCache()
 }
 
 func (a *App) currentSearch() *search {
@@ -453,7 +470,7 @@ func (a *App) renameConnection(from string, to string) error {
 			delete(s.Common.Errors, from)
 		})
 		a.opened.renamed(from+":", to+":")
-		a.favoritesMoved(from+":", to+":")
+		a.moved(from+":", to+":")
 		return nil
 	})
 }
@@ -485,6 +502,9 @@ func (a *App) deleteConnection(remote string) error {
 	if err == nil {
 		a.common.resetCloud(remote)
 		a.common.request()
+		a.contents.deleted(remote + ":")
+		// Encrypted folders in it.
+		a.contents.restart()
 	}
 	return err
 }
@@ -507,7 +527,7 @@ func (a *App) startTransfer(request transferRequest) error {
 	}
 	transfer := newTransfer(request)
 	transfer.onRenamed = a.opened.renamed
-	transfer.onMoved = a.favoritesMoved
+	transfer.onMoved = a.moved
 	transfer.isUploading = a.host.IsUploading
 
 	a.host.Working("transfer", true)
@@ -569,7 +589,7 @@ func (a *App) runTransfers() {
 			a.emit("transferred", params{
 				"move": transfer.request.Move, "result": result, "changed": changed, "queued": queued,
 			})
-			a.common.changed(changed...)
+			a.changed(changed...)
 			a.host.Working("transfer", false)
 		}
 	}
@@ -883,15 +903,16 @@ func (a *App) addHandlers() {
 			}
 			return params{"path": outline.svg(), "width": outline.width, "height": outline.height}, nil
 		}),
-		"pdf.close": with(func(p idArgs) (any, error) { return nil, a.pdf.close(p.ID) }),
-		"created":   with(func(p idArgs) (any, error) { return listCreated(p.ID) }),
+		"pdf.search": with(func(p struct{ ID, Query string }) (any, error) { return a.pdf.search(p.ID, p.Query) }),
+		"pdf.close":  with(func(p idArgs) (any, error) { return nil, a.pdf.close(p.ID) }),
+		"created":    with(func(p idArgs) (any, error) { return listCreated(p.ID) }),
 		"mkdir": with(func(p nameArgs) (any, error) {
 			if err := checkNewName(p.ID, p.Name, ""); err != nil {
 				return nil, err
 			}
 			item, err := createDir(p.ID, p.Name)
 			if err == nil {
-				a.common.changed(p.ID)
+				a.changed(p.ID)
 			}
 			return item, err
 		}),
@@ -905,8 +926,8 @@ func (a *App) addHandlers() {
 			id, err := rename(p.ID, p.Name)
 			if err == nil {
 				a.opened.renamed(p.ID, id)
-				a.favoritesMoved(p.ID, id)
-				a.common.changed(id)
+				a.moved(p.ID, id)
+				a.changed(id)
 			}
 			return id, err
 		}),
@@ -921,10 +942,10 @@ func (a *App) addHandlers() {
 					failures = append(failures, transferFailure{nameOf(id), friendly(err)})
 				} else {
 					a.opened.deleted(id)
-					a.favoritesDeleted(id)
+					a.deleted(id)
 				}
 			}
-			a.common.changed(p.IDs...)
+			a.changed(p.IDs...)
 			return failures, nil
 		}),
 
@@ -981,6 +1002,25 @@ func (a *App) addHandlers() {
 		"search.stop": with(func(none) (any, error) {
 			a.stopSearch()
 			return nil, nil
+		}),
+
+		"contents": with(func(none) (any, error) { return a.contents.getStatus() }),
+		"contents.set": with(func(p struct {
+			ID  string
+			Add bool
+		}) (any, error) {
+			return a.contents.set(p.ID, p.Add)
+		}),
+		"contents.check": with(func(none) (any, error) {
+			a.contents.check()
+			return nil, nil
+		}),
+		"contents.find": with(func(p struct {
+			Query  string
+			Places []string
+			Hidden bool
+		}) (any, error) {
+			return a.contents.search(p.Query, p.Places, p.Hidden)
 		}),
 
 		"usage": with(func(p struct{ Name string }) (any, error) { return getUsage(p.Name) }),

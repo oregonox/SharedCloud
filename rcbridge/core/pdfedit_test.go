@@ -483,3 +483,21 @@ func TestShrinkPDF(t *testing.T) {
 		}
 	}
 }
+
+// The version in the document is older than what is used in it.
+func TestOldPDF(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.pdf")
+	data := bytes.Replace(textPDF(0, []string{"text"}), []byte("%PDF-1.4"), []byte("%PDF-1.2"), 1)
+	data = bytes.Replace(data, []byte("/Resources<<"), []byte("/Resources<</ExtGState<</G1<</Type/ExtGState/LW 1>>>>"), 1)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parsePDF(bytes.Clone(data), ""); err == nil {
+		t.Fatal("the test document isn't refused anymore")
+	}
+	document, err := readPDF(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, document.PageCount, 1)
+}

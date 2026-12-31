@@ -295,7 +295,7 @@ func (o *opened) save(file *openedFile, size int64, modified int64) error {
 
 	forget(parentID(doc))
 	o.app.emit("saved", params{"name": nameOf(doc), "dir": parentID(doc), "conflict": conflict})
-	o.app.common.changed(doc)
+	o.app.changed(doc)
 	return nil
 }
 

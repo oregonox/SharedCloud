@@ -82,6 +82,9 @@ function renderSettings() {
                 ? entry("sync", "Dans tous mes clouds (dossier commun)", commonSummary()[0], button("text", "Détails", showCommon))
                 : entry("sync", "Dans tous mes clouds (dossier commun)", "Le même dossier, copié dans tous vos clouds. MesDrives le chiffre, sauf sur Filen qui le fait déjà.", button("tonal", "Créer", setupCommon)),
             entry("lock", "Dans un seul cloud", "Un dossier chiffré à part, sur Google Drive ou kDrive.", button("tonal", "Ajouter", () => setupVault()))),
+        group("Recherche",
+            entry("search", "Chercher dans le contenu", el("span", { id: "contents-summary" }, contentSummary()),
+                button(home.contents.length ? "text" : "tonal", home.contents.length ? "Gérer" : "Choisir", showContents))),
         onPhone() && group("Téléphone",
             entry("phone", "Fichiers du téléphone", home.device.access ? "Accès à tout le téléphone."
                 : home.places.some(p => p.kind === "folder") ? "Accès à certains dossiers." : "Aucun accès pour le moment.",
@@ -96,6 +99,9 @@ function renderSettings() {
             entry("cloud", "MesDrives " + (home.device.version ?? ""), "Basé sur RSAF, logiciel libre d'Andrew Gunnerson (GPL-3.0), qui utilise rclone."
                 + (onPhone() ? "" : " L'affichage utilise Wails (MIT).")))));
 
+    if (home.contents.length && !contentStatus) {
+        call("contents").then(contentsChanged, () => {});
+    }
     for (const place of clouds) {
         if (!usages.has(place.name)) {
             usages.set(place.name, "");

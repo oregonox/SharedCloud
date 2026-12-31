@@ -74,7 +74,7 @@ La colonne de gauche montre le dossier commun, vos clouds et les dossiers du PC.
 - **Photos** : dans la colonne de gauche, **Photos** réunit toutes les images, mois par mois. Pour voir un seul dossier en grandes vignettes, utilisez le bouton **Affichage photo**, en haut à droite.
 - **Favoris** : clic droit sur un fichier ou un dossier, puis **Ajouter aux favoris**. Ils sont réunis dans **Favoris**, en haut de la colonne de gauche.
 - **Tout le reste** : clic droit.
-- **Rechercher** : en haut à droite, ou Ctrl+F. **Partout** cherche dans vos clouds et dans les dossiers habituels du PC. Pour chercher dans un disque entier, ouvrez-le d'abord.
+- **Rechercher** : en haut à droite, ou Ctrl+F. **Partout** cherche dans vos clouds et dans les dossiers habituels du PC. Pour chercher dans un disque entier, ouvrez-le d'abord. Pour chercher aussi dans le texte des documents, choisissez les dossiers à lire dans **Paramètres** → **Chercher dans le contenu**.
 - **Trier** : cliquez sur le nom d'une colonne, ou sur le bouton de tri.
 
 Un fichier du PC supprimé va dans la Corbeille de Windows. Une clé USB et un disque réseau n'en ont pas : la suppression y est définitive.

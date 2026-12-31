@@ -404,6 +404,17 @@ ul.plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; max
 .cell[aria-selected=true] .picture::after { content: ""; position: absolute; left: 14px; top: 10px; width: 6px; height: 11px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); z-index: 1; }
 .month { grid-column: 1 / -1; font-size: 15px; font-weight: 600; padding: 14px 4px 4px; }
 .month:first-child { padding-top: 2px; }
+.table:not(.grid) > .month { padding: 18px 18px 8px; background: var(--ground); }
+.table:not(.grid) > .month:first-child { padding-top: 2px; }
+.snippet { display: block; font-size: 13px; line-height: 1.4; color: var(--soft); white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.snippet mark { background: #ffe45e; color: #1a1b21; border-radius: 3px; }
+.snippet b { font-weight: 600; }
+.compact .snippet { font-size: 14px; padding-top: 3px; }
+.empty.small { padding: 24px 20px; }
+.folders .grow { text-align: left; }
+.folders svg:last-child { color: var(--soft); flex: none; }
+.progress { display: grid; gap: 8px; }
+.progress:empty { display: none; }
 .compact .table.grid { gap: 10px; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); overflow: visible; }
 .compact .table.grid.photos { gap: 3px; }
 .compact .month { font-size: 16px; }
@@ -465,6 +476,11 @@ dialog.screen[open] { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); 
 .sheets { overflow: hidden auto; padding: 4px 12px 24px; display: grid; gap: 12px; align-content: start; }
 .sheets .sheet { width: 100%; max-width: 900px; margin-inline: auto; box-shadow: 0 1px 4px #1a1b2133; }
 .pdf .stage { place-items: center; container-type: size; }
+.searchbar input { flex: 1; min-width: 0; height: 44px; border: 0; border-radius: 22px; padding: 0 16px; font: inherit; font-size: 16px; background: var(--card); color: var(--text); }
+.searchbar .count { flex: none; padding: 0 4px 0 8px; font-size: 14px; color: var(--soft); white-space: nowrap; }
+.found { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: multiply; pointer-events: none; }
+.found rect { fill: #ffe45e; }
+.found rect.current { fill: #ff9d3c; }
 .pdf .counter { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 5px 14px; border-radius: 14px; background: #1a1b21cc; color: #ffffff; font-size: 13px; pointer-events: none; }
 .pdf-grid { overflow: hidden auto; padding: 6px 14px 18px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); grid-auto-rows: max-content; align-content: start; }
 .screen .pdf-grid button { display: grid; grid-template: auto auto / minmax(0, 1fr); justify-items: center; gap: 4px; padding: 6px 6px 4px; min-width: 0; height: auto; border-radius: 12px; border: 2px solid transparent; background: var(--card); font-size: 12.5px; font-weight: 500; }

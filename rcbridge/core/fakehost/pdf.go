@@ -38,7 +38,11 @@ func drawPDF(method string, input string) (string, error) {
 	defer file.Close()
 	conf := model.NewStatelessConfiguration()
 	conf.Cmd = model.LISTINFO
-	document, err := api.ReadAndValidate(context.Background(), file, conf)
+	// The system isn't strict either.
+	document, err := api.ReadContext(context.Background(), file, conf)
+	if err == nil {
+		err = document.EnsurePageCount()
+	}
 	if err != nil {
 		return "", err
 	}

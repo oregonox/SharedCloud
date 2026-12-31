@@ -29,7 +29,7 @@ function showSaved({ id, name, dir }, more = "") {
     }
 }
 
-const showPDF = (ids, name) => new PDFScreen(ids, name).open();
+const showPDF = (ids, name, query) => new PDFScreen(ids, name, query).open();
 
 // Ask for the password of a document. Returns nothing if the user gives up.
 async function askPDFPassword(name, isWrong) {
@@ -49,8 +49,10 @@ async function askPDFPassword(name, isWrong) {
 }
 
 class PDFScreen extends Screen {
-    constructor(ids, name) {
+    // If there is a query, start with what was found.
+    constructor(ids, name, query = "") {
         super(".pdf");
+        this.query = query;
         this.ids = ids;
         this.name = name;
         this.files = [];
@@ -96,6 +98,9 @@ class PDFScreen extends Screen {
             return;
         }
         this.isSingle ? this.showPages() : this.showGrid();
+        if (this.isSingle && this.query) {
+            this.showSearch();
+        }
     }
 
     // Ask for passwords until all files can be read.
@@ -142,7 +147,9 @@ class PDFScreen extends Screen {
             paper.style.transform = "translate(-50%, -50%) rotate(" + page.turns * 90 + "deg)";
             paper.querySelectorAll("svg").forEach(old => old.remove());
             paper.append(...drawMarks(page.marks, this.doc, ratio));
+            page.found?.length && paper.append(this.drawFound(page));
         };
+        sheet.resize = resize;
         resize();
         image.onload = () => {
             if (!page.size.known) {
@@ -162,6 +169,7 @@ class PDFScreen extends Screen {
 
     fill(...content) {
         this.observer.disconnect();
+        this.sheets = null;
         super.fill(...content);
     }
 
@@ -179,7 +187,7 @@ class PDFScreen extends Screen {
         };
         list.addEventListener("scroll", count);
         this.fill(this.name, () => this.dialog.close(),
-            [this.openWith, button("main", "Modifier", () => this.showGrid())],
+            [iconButton("Chercher dans le document", "search", () => this.showSearch()), this.openWith, button("main", "Modifier", () => this.showGrid())],
             list);
         // The observer needs to know what is visible.
         list.append(...this.pages.map((page, i) => {
@@ -190,8 +198,103 @@ class PDFScreen extends Screen {
             return sheet;
         }));
         this.dialog.element.append(counter);
+        this.sheets = list;
         list.children[index]?.scrollIntoView({ block: index ? "center" : "start" });
         count();
+    }
+
+    // Searching. The pages stay where they are.
+
+    showSearch() {
+        const { element } = this.dialog;
+        const header = element.querySelector("header");
+        const count = el("span.count", { role: "status" });
+        const input = el("input", { type: "text", value: this.query, placeholder: "Chercher", "aria-label": "Chercher dans le document",
+            spellcheck: false, autocomplete: "off", enterKeyHint: "search" });
+        const previous = iconButton("Résultat précédent", "up", () => step(-1));
+        const next = iconButton("Résultat suivant", "down", () => step(1));
+        let matches = [];
+        let current = 0;
+        let timer = 0;
+
+        const show = hasText => {
+            previous.disabled = next.disabled = matches.length < 2;
+            count.textContent = matches.length ? current + 1 + " / " + matches.length : this.query.trim() ? "0" : "";
+            const found = new Map();
+            matches.forEach((match, i) => {
+                const key = match.file + "/" + match.page;
+                found.set(key, [...found.get(key) ?? [], { boxes: match.boxes, isCurrent: i === current }]);
+            });
+            this.pages.forEach((page, i) => {
+                const before = page.found;
+                page.found = found.get(page.key);
+                if (before || page.found) {
+                    this.sheets.children[i].resize();
+                }
+            });
+            if (hasText === false) {
+                toast("Ce PDF n'a pas de texte : c'est sans doute un scan ou une photo.");
+            }
+            const match = matches[current];
+            const index = match && this.pages.findIndex(page => page.key === match.file + "/" + match.page);
+            if (match && index >= 0) {
+                const sheet = this.sheets.children[index];
+                const [left, top, right, bottom] = match.boxes[0];
+                const middle = TURNS[(4 - this.pages[index].turns) % 4]([(left + right) / 2, (top + bottom) / 2])[1];
+                this.sheets.scrollTop = sheet.offsetTop - this.sheets.offsetTop + middle * sheet.offsetHeight - this.sheets.clientHeight / 2;
+            }
+        };
+        const step = offset => {
+            current = (current + offset + matches.length) % matches.length;
+            show();
+        };
+        const find = async () => {
+            clearTimeout(timer);
+            const query = this.query = input.value;
+            try {
+                const result = query.trim() ? await call("pdf.search", { id: this.doc, query }) : { matches: [], hasText: true };
+                if (query === input.value && element.contains(input)) {
+                    matches = result.matches;
+                    current = 0;
+                    show(result.hasText);
+                }
+            } catch (error) {
+                toast(error.message);
+            }
+        };
+        const close = () => {
+            clearTimeout(timer);
+            matches = [];
+            this.query = "";
+            show();
+            element.querySelector("header").replaceWith(header);
+            this.dialog.oncancel = () => this.dialog.close();
+        };
+        input.addEventListener("input", () => {
+            clearTimeout(timer);
+            timer = setTimeout(find, 250);
+        });
+        input.addEventListener("keydown", event => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                input.blur();
+                input.value !== this.query ? find() : matches.length > 1 && step(event.shiftKey ? -1 : 1);
+            }
+        });
+        header.replaceWith(el("header.searchbar", {}, iconButton("Fermer la recherche", "back", close), input, count, previous, next));
+        this.dialog.oncancel = close;
+        this.query ? find() : input.focus();
+        show();
+    }
+
+    drawFound(page) {
+        const svg = svgElement("svg", { class: "found", viewBox: "0 0 1 1", preserveAspectRatio: "none" });
+        for (const { boxes, isCurrent } of page.found) {
+            for (const [left, top, right, bottom] of boxes) {
+                svg.append(svgElement("rect", { class: isCurrent ? "current" : "", x: left, y: top, width: right - left, height: bottom - top }));
+            }
+        }
+        return svg;
     }
 
     // Look closely at a single page.

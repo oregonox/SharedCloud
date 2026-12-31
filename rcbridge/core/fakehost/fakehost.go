@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -44,6 +45,7 @@ type Host struct {
 	mutex    sync.Mutex
 	working  map[string]int
 	wifiOnly bool
+	metered  bool
 	// Accounts that other apps are still saving to.
 	Uploading map[string]bool
 }
@@ -127,6 +129,13 @@ func (h *Host) IsWorking(kind string) int {
 	h.mutex.Lock()
 	defer h.mutex.Unlock()
 	return h.working[kind]
+}
+
+// SetMetered changes the kind of network.
+func (h *Host) SetMetered(metered bool) {
+	h.mutex.Lock()
+	defer h.mutex.Unlock()
+	h.metered = metered
 }
 
 func (h *Host) SyncWanted() { h.Wanted <- struct{}{} }
@@ -238,6 +247,8 @@ func (h *Host) Call(method string, input string) (string, error) {
 		h.Started <- "share " + strings.Join(p.IDs, " ")
 	case "settings":
 		h.Started <- "settings"
+	case "unmetered":
+		return strconv.FormatBool(!h.metered), nil
 	case "wifiOnly":
 		h.wifiOnly = p.Enabled
 	case "accessAll":

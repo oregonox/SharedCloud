@@ -78,7 +78,8 @@ function tapped(item) {
     } else if (isImage(item) || isText(item)) {
         preview(item);
     } else if (canShowPDF(item)) {
-        showPDF([item.id], item.name);
+        // Names don't say anything about what is in the document.
+        showPDF([item.id], item.name, item.snippet && searching?.query);
     } else {
         openItem(item);
     }
@@ -428,6 +429,7 @@ listen({
     },
     transferred,
     common: commonChanged,
+    contents: contentsChanged,
     search: () => onPhotos() ? findPhotos() : findFiles(),
     auth: authEvent,
     scanning: data => scan?.progress(data),
@@ -447,6 +449,7 @@ listen({
 // Files may have been changed by other apps in the meantime.
 async function appResumed() {
     await attempt(refreshHome);
+    call("contents.check").catch(() => {});
     if (!inDialog() && !menu && !searching) {
         load();
     }

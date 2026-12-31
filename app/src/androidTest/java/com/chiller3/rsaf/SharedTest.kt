@@ -52,6 +52,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -740,6 +741,73 @@ class SharedTest {
         waitFor("1 / 2")
         waitForPages()
         screenshot("26-mot-de-passe")
+    }
+
+    @Test
+    fun searchContents() {
+        fun search(id: String, query: String) = js("""(() => {
+            const input = document.querySelector("$id");
+            input.value = ${JSONObject.quote(query)};
+            input.dispatchEvent(new Event("input"));
+        })()""")
+        File(cloudDir, "Papiers").mkdirs()
+        createPDF(File(cloudDir, "Papiers/Dossier 12.pdf"))
+        File(cloudDir, "Papiers/Notes.txt").writeText("Appeler l’électricien lundi")
+        File(cloudDir, "Autre.txt").writeText("Une facture d’électricien")
+
+        start()
+        waitFor(VAULT)
+        tap("Paramètres")
+        waitFor("Chercher dans le contenu")
+        js("showContents()")
+        tap("Ajouter un dossier")
+        waitFor("Quel dossier lire ?")
+        tap(CLOUD)
+        tap("Papiers")
+        waitFor("$CLOUD / Papiers")
+        tap("Lire ce dossier")
+        waitFor("2 documents peuvent être trouvés par leur contenu.")
+        screenshot("31-contenu")
+        tap("Fermer")
+        back()
+
+        tap("Rechercher")
+        search("#query", "ELECTRICIEN")
+        waitFor("Dans le contenu")
+        waitFor("Notes.txt")
+        assertNull(locate("Autre.txt"))
+        search("#query", "article 7")
+        waitFor("Dossier 12.pdf")
+        waitUntilGone("Notes.txt")
+        screenshot("32-recherche")
+
+        // The document is opened where the words are.
+        tap("Dossier 12.pdf")
+        waitFor("1 / 3")
+        waitUntil("matches") {
+            js("document.querySelectorAll('.pdf .found rect').length") == "3"
+        }
+        tap("Résultat suivant")
+        waitUntil("second match") {
+            js("document.querySelector('.searchbar .count').textContent") == "\"2 / 3\""
+        }
+        screenshot("33-chercher-pdf")
+        search(".searchbar input", "introuvable")
+        waitUntil("no match") {
+            js("document.querySelector('.searchbar .count').textContent") == "\"0\""
+        }
+        back()
+        waitFor("Modifier")
+        back()
+        waitFor("Dossier 12.pdf")
+
+        // The texts are gone together with the folder.
+        val texts = File(appContext.filesDir, "shared/contenu")
+        fun countTexts() = texts.walk().count { it.isFile && it.name != "liste.bin" }
+        assertEquals(2, countTexts())
+        js("showContents()")
+        tap("Retirer")
+        waitUntil("deleted texts") { countTexts() == 0 }
     }
 
     @Test
