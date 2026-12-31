@@ -1463,6 +1463,7 @@ async function transferred({ move, result, changed, queued }) {
 // Searching.
 
 let searchTimer = 0;
+let contentsTimer = 0;
 
 // Whole drives would take too long. They can still be searched when they are open.
 const searchPlaces = () => [home.common.files, ...home.places.filter(p => p.kind !== "drive" || p.open).map(p => p.id)].filter(Boolean);
@@ -1508,10 +1509,10 @@ function queryChanged() {
     }
     searching.query = $("query").value;
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => {
-        findFiles();
-        findContents();
-    }, 150);
+    searchTimer = setTimeout(findFiles, 150);
+    // The other timer is stopped whenever more files are known.
+    clearTimeout(contentsTimer);
+    contentsTimer = setTimeout(findContents, 150);
 }
 
 async function findFiles() {
