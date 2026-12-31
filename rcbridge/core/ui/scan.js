@@ -12,14 +12,13 @@ let scan = null;
 
 const scanImage = (page, kind = page.version) => "/scan?id=" + encodeURIComponent(page.id + "/" + kind);
 
-async function scanDocument() {
-    const target = currentDir();
+async function scanDocument(target = currentDir(), onpages = null) {
     if (!target || scan) {
         return;
     }
     // Something may have been left over if Android has closed the app.
     if (await attempt(() => call("scan.start", { id: target }))) {
-        scan = new Scan();
+        scan = new Scan(onpages);
         await scan.take();
     }
 }
@@ -35,44 +34,18 @@ async function continueScan() {
     }
 }
 
-class Scan {
-    constructor() {
+class Scan extends Screen {
+    // The pages are saved as a new document or used by the function.
+    constructor(onpages) {
+        super(".scan");
         this.session = { pages: [] };
         this.index = 0;
-        this.dialog = new Dialog(".viewer.scan");
+        this.onpages = onpages;
         this.dialog.onclose = () => scan = null;
     }
 
     get page() {
         return this.session.pages[this.index];
-    }
-
-    fill(title, onback, action, content, ...tools) {
-        this.dialog.oncancel = onback;
-        this.dialog.element.replaceChildren(
-            el("header", {}, iconButton("Retour", "back", () => this.dialog.locked || onback()), el("h1", {}, title), action),
-            content,
-            el("div.tools", {}, tools));
-    }
-
-    // Nothing else is possible until this is done.
-    async run(text, block) {
-        if (this.dialog.locked) {
-            return false;
-        }
-        this.dialog.locked = true;
-        const cover = el("div.cover", {}, el("div.waiting", { role: "status" }, el("span.spinner"), text));
-        this.dialog.element.append(cover);
-        try {
-            await block();
-            return true;
-        } catch (error) {
-            toast(error.message, 8000);
-            return false;
-        } finally {
-            this.dialog.locked = false;
-            cover.remove();
-        }
     }
 
     // Take a photo for a new page or instead of an old one.
@@ -158,7 +131,10 @@ class Scan {
         el("button.more", { type: "button", onclick: () => this.take() }, icon("add"), "Page"));
 
         this.fill(plural(pages.length, "Scan : 1 page", "Scan : page " + (this.index + 1) + " sur %d"), () => this.leave(),
-            button("main", "Enregistrer", () => this.save()), stage,
+            this.onpages
+                ? button("main", "Ajouter", async () => await this.run("Un instant…", this.onpages) && this.dialog.close())
+                : button("main", "Enregistrer", () => this.save()),
+            stage,
             el("div.modes", { role: "group", "aria-label": "Aspect" }, SCAN_MODES.map(([mode, label]) => el("button.chip", {
                 type: "button",
                 "aria-pressed": page.mode === mode,
@@ -170,7 +146,7 @@ class Scan {
                 ["Tourner", "turn", async () => await this.change({ turns: page.turns + 1 }) && this.showPages()],
                 ["Reprendre", "camera", () => this.take(page)],
                 ["Supprimer", "delete", () => this.removePage()],
-            ].map(([label, iconName, onclick]) => el("button.tool", { type: "button", onclick }, icon(iconName), label))));
+            ].map(tool => toolButton(...tool))));
         thumbs.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" });
     }
 
@@ -227,15 +203,7 @@ class Scan {
         }
 
         this.dialog.close();
-        toast(result.name ? "« " + result.name + " » est enregistré." : "Le scan est enregistré.");
-        if (!result.dir) {
-            return;
-        }
-        if (result.dir === currentDir()) {
-            load();
-        } else {
-            go(home.common.files === result.dir ? { page: "common" } : { page: "dir", id: result.dir });
-        }
+        result.dir ? showSaved(result) : toast("Le scan est enregistré.");
     }
 
     progress({ page, pages }) {

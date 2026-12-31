@@ -56,6 +56,7 @@ type App struct {
 	common  *common
 	opened  *opened
 	scanner *scanner
+	pdf     *pdfEditor
 
 	handlers map[string]func(json.RawMessage) (any, error)
 
@@ -96,6 +97,7 @@ func NewApp(dir string, host Host, docs Documents) (*App, error) {
 	a.common = newCommon(a)
 	a.opened = newOpened(a)
 	a.scanner = &scanner{app: a, dir: filepath.Join(dir, "scan")}
+	a.pdf = newPDFEditor(a)
 	a.addHandlers()
 	if a.attached {
 		return a, nil
@@ -704,6 +706,8 @@ func (a *App) load(ctx context.Context, path string, id string) (*Resource, erro
 		return a.smallImage(ctx, id, photoSize)
 	case "/scan":
 		return a.scanner.picture(id)
+	case "/pdf":
+		return a.pdf.picture(id)
 	case "/":
 		path = "/index.html"
 	}
@@ -866,6 +870,11 @@ func (a *App) addHandlers() {
 		"scan.save":   with(func(p struct{ Name string }) (any, error) { return a.scanner.save(p.Name) }),
 		"scan.export": with(func(p struct{ Name string }) (any, error) { return a.scanner.export(p.Name) }),
 		"scan.cancel": with(func(none) (any, error) { return nil, a.scanner.clear() }),
+		"pdf.open":    with(func(p idsArgs) (any, error) { return a.pdf.load(p.IDs) }),
+		"pdf.add":     with(func(p idArgs) (any, error) { return a.pdf.add(p.ID) }),
+		"pdf.addScan": with(func(p idArgs) (any, error) { return a.pdf.addScan(p.ID) }),
+		"pdf.save":    with(func(p pdfSave) (any, error) { return a.pdf.save(p) }),
+		"pdf.close":   with(func(p idArgs) (any, error) { return nil, a.pdf.close(p.ID) }),
 		"created":     with(func(p idArgs) (any, error) { return listCreated(p.ID) }),
 		"mkdir": with(func(p nameArgs) (any, error) {
 			if err := checkNewName(p.ID, p.Name, ""); err != nil {

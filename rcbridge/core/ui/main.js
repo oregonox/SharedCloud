@@ -77,6 +77,8 @@ function tapped(item) {
         pressed(item);
     } else if (isImage(item) || isText(item)) {
         preview(item);
+    } else if (canShowPDF(item)) {
+        showPDF([item.id], item.name);
     } else {
         openItem(item);
     }
@@ -412,7 +414,7 @@ $("clear").append(icon("close"));
 $("search").prepend(icon("search"));
 $("back").addEventListener("click", () => selection.size && compact.matches ? clearSelection() : goBack());
 $("add").addEventListener("click", () => openMenu(0, 0, [
-    onPhone() && ["Scanner un document", "camera", scanDocument],
+    onPhone() && ["Scanner un document", "camera", () => scanDocument()],
     ["Ajouter des fichiers", "file", addFiles],
     ["Nouveau dossier", "folder", createFolder],
 ]));

@@ -101,6 +101,7 @@ class SharedCore private constructor(private val context: Context) : Host {
     private val documents = SharedDocuments(context)
     // Every picture of a cloud needs to be downloaded and decoded, so don't load too many at once.
     private val pictures = Semaphore(MAX_PICTURES)
+    private val pdfPages = PdfPages()
     private val handler = Handler(Looper.getMainLooper())
 
     lateinit var app: App
@@ -223,6 +224,7 @@ class SharedCore private constructor(private val context: Context) : Host {
             .put("platform", "android")
             .put("version", BuildConfig.VERSION_NAME)
             .put("pictures", true)
+            .put("pdf", true)
             .put("places", places)
             .put("access", PhoneAccess.hasAll(context))
             .put("wifiOnly", prefs.commonWifiOnly)
@@ -335,6 +337,21 @@ class SharedCore private constructor(private val context: Context) : Host {
                 val target = OpenedFileProvider.uri(context, File(args.getString("path")))
                 return screen().takePhoto(target).toString()
             }
+            "pdfInfo" -> {
+                val info = pdfPages.info(args.getString("path"))
+                return JSONObject()
+                    .put("count", info.count)
+                    .put("width", info.width)
+                    .put("height", info.height)
+                    .toString()
+            }
+            "pdfPage" -> pdfPages.draw(
+                args.getString("path"),
+                args.getInt("page"),
+                args.getInt("width"),
+                File(args.getString("target")),
+            )
+            "pdfClose" -> pdfPages.close()
             "accessAll" -> screen().changeAccess()
             "addFolder" -> screen().addFolder()
             "removeFolder" -> PhoneAccess.folders(context)

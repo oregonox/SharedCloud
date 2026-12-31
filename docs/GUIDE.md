@@ -158,6 +158,28 @@ Le mois vient de la date de modification du fichier, qui n'est pas toujours cell
 - **Sans connexion** : si l'enregistrement dans le cloud échoue, **Enregistrer ailleurs…** permet de garder le PDF sur le téléphone.
 - Le texte du PDF est une image : il ne peut pas être copié ni recherché.
 
+### Lire, modifier et signer un PDF
+
+Sur le téléphone, touchez un PDF : il s'affiche dans MesDrives, même s'il est dans un dossier chiffré. Touchez une page pour l'agrandir. L'icône **Ouvrir avec…**, en haut, l'ouvre dans une autre appli.
+
+Pour le changer, touchez **Modifier**, puis une ou plusieurs pages :
+
+- **Tourner** : un quart de tour à chaque appui.
+- **Déplacer** : au début, à la fin, ou à la position de votre choix.
+- **Supprimer** : la flèche en haut annule le dernier changement.
+- **Ajouter** : un autre PDF, une image, ou une feuille à scanner. Les pages arrivent après la page choisie, sinon à la fin.
+- **Signer** (une seule page choisie) : dessinez votre signature avec le doigt, placez-la, puis touchez **Signer**. Le rond bleu change sa taille.
+
+Touchez enfin **Enregistrer**. **Créer une copie** garde l'original ; **Remplacer l'original** est définitif.
+
+**Réunir plusieurs PDF ou images** : appui long sur le premier, touchez les autres, puis **Plus d'actions** (trois points) et **Réunir en un PDF**.
+
+- **Signature** : c'est un dessin, pas une signature électronique certifiée. Certains documents officiels demandent un service certifié.
+- **La garder** : si vous cochez la case, votre signature reste dans l'appli pour la prochaine fois. Pour l'oublier : **Changer de signature**, décochez la case et dessinez-en une nouvelle.
+- **Vie privée** : tout se fait dans le téléphone. Les copies de travail sont effacées à la fermeture du PDF.
+- **Limites** : le texte existant ne peut pas être réécrit. Un PDF protégé par un mot de passe ne s'ouvre pas ici, et celui dont l'auteur interdit les changements peut seulement être lu. Au-delà de 150 Mo, l'enregistrement est refusé.
+- **Si l'appli se ferme** avant l'enregistrement, les changements du PDF sont perdus, mais l'original reste intact.
+
 ### Les favoris
 
 - **Ajouter** : appui long sur un fichier ou un dossier, **Plus d'actions** (trois points), puis **Ajouter aux favoris**. Une étoile apparaît sur son icône.

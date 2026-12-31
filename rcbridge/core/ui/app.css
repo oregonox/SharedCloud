@@ -421,8 +421,8 @@ ul.plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; max
 .stage { overflow: hidden; touch-action: none; display: grid; min-height: 0; }
 .stage img { min-height: 0; }
 
-dialog.scan[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
-.scan .stage { position: relative; }
+dialog.screen[open] { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+.screen .stage { position: relative; }
 .scan .stage.loading { opacity: .4; }
 .scan .corners img { position: absolute; pointer-events: none; }
 .corners svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -436,13 +436,13 @@ dialog.scan[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
 .loupe::before, .loupe::after { content: ""; position: absolute; background: #4f7dff; left: 50%; top: 50%; }
 .loupe::before { width: 26px; height: 2px; margin: -1px -13px; }
 .loupe::after { width: 2px; height: 26px; margin: -13px -1px; }
-.scan .tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px 16px 16px; min-width: 0; }
-.scan .tools p { margin: 0; text-align: center; }
-.scan .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
-.scan .buttons .text { min-height: 44px; }
-.scan .buttons .tool { flex: 1 0 0; flex-direction: column; gap: 4px; min-height: 56px; padding: 0 4px; border-radius: 14px; font-size: 12.5px; font-weight: 500; }
-.scan .tool svg { width: 24px; height: 24px; }
-.scan header .main { margin-right: 8px; min-height: 42px; border-radius: 21px; padding: 0 20px; flex: none; }
+.screen .tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px 16px 16px; min-width: 0; }
+.screen .tools p { margin: 0; text-align: center; }
+.screen .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+.screen .buttons .text { min-height: 44px; }
+.screen .buttons .tool { flex: 1 0 0; flex-direction: column; gap: 4px; min-height: 56px; padding: 0 4px; border-radius: 14px; font-size: 12.5px; font-weight: 500; }
+.screen .tool svg { width: 24px; height: 24px; }
+.screen header .main { margin-right: 8px; min-height: 42px; border-radius: 21px; padding: 0 20px; flex: none; }
 .modes { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
 .modes::-webkit-scrollbar, .pages::-webkit-scrollbar { display: none; }
 .modes .chip { min-height: 38px; border-radius: 10px; flex: 1 0 auto; }
@@ -452,13 +452,38 @@ dialog.scan[open] { grid-template-rows: auto minmax(0, 1fr) auto; }
 .pages button img { width: 100%; height: 100%; object-fit: contain; }
 .pages button span { position: absolute; right: 3px; bottom: 3px; min-width: 18px; padding: 0 4px; border-radius: 6px; background: #1a1b21cc; color: #ffffff; font-size: 11px; line-height: 17px; text-align: center; }
 .scan .pages button.more { flex-direction: column; gap: 2px; font-size: 12px; border-style: dashed; background: none; color: var(--accent); }
+
+/* The size of a page is only known after it was loaded. */
+.sheet { position: relative; background: #ffffff; }
+.paper { position: absolute; left: 50%; top: 50%; }
+.paper img, .paper svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: fill !important; }
+.strokes path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.sheets { overflow: hidden auto; padding: 4px 12px 24px; display: grid; gap: 12px; align-content: start; }
+.sheets .sheet { width: 100%; max-width: 900px; margin-inline: auto; box-shadow: 0 1px 4px #1a1b2133; }
+.pdf .stage { place-items: center; container-type: size; }
+.pdf .counter { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 5px 14px; border-radius: 14px; background: #1a1b21cc; color: #ffffff; font-size: 13px; pointer-events: none; }
+.pdf-grid { overflow: hidden auto; padding: 6px 14px 18px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); grid-auto-rows: max-content; align-content: start; }
+.screen .pdf-grid button { display: grid; grid-template: auto auto / minmax(0, 1fr); justify-items: center; gap: 4px; padding: 6px 6px 4px; min-width: 0; height: auto; border-radius: 12px; border: 2px solid transparent; background: var(--card); font-size: 12.5px; font-weight: 500; }
+.screen .pdf-grid button[aria-pressed=true] { border-color: var(--accent); background: var(--tonal); color: var(--on-tonal); }
+.pdf-grid .fit { position: relative; width: 100%; aspect-ratio: 3 / 4; }
+.sheet.fitted { width: var(--fit); max-width: none; }
+.pdf-grid .sheet { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: var(--small); box-shadow: 0 0 0 1px var(--line); }
+.screen .pdf-grid button.more { min-height: 150px; grid-template: auto auto / auto; justify-content: center; align-content: center; justify-items: center; border: 2px dashed var(--line); background: none; color: var(--accent); }
+.pad { background: #ffffff; border: 1px solid var(--line); border-radius: 14px; width: 100%; height: min(220px, 45dvh); touch-action: none; display: block; }
+.mark { position: absolute; touch-action: none; outline: 1.5px dashed #4f7dff; outline-offset: 6px; cursor: move; }
+.mark svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.mark .grip { position: absolute; right: -24px; bottom: -24px; width: 34px; height: 34px; border-radius: 50%; background: #4f7dff; border: 3px solid #ffffff; box-shadow: var(--shadow); }
+.choices { display: grid; gap: 10px; }
+.choices button { min-height: 52px; justify-content: flex-start; gap: 14px; }
+.swatches { display: flex; gap: 10px; margin: 12px 0; }
+
 @media (max-height: 520px) and (orientation: landscape) {
-    dialog.scan[open] { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 372px; }
-    .scan header { grid-column: 1 / -1; }
-    .scan .tools { overflow-y: auto; align-content: center; }
+    dialog.screen:has(> .tools:not([hidden]))[open] { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 372px; }
+    .screen header { grid-column: 1 / -1; }
+    .screen .tools { overflow-y: auto; align-content: center; }
 }
-.scan .cover { position: absolute; inset: 0; display: grid; place-items: center; background: #00000055; z-index: 1; }
-.scan .cover .waiting { padding: 16px 22px; border-radius: 16px; background: var(--raised); box-shadow: var(--shadow); }
+.screen .cover { position: absolute; inset: 0; display: grid; place-items: center; background: #00000055; z-index: 1; }
+.screen .cover .waiting { padding: 16px 22px; border-radius: 16px; background: var(--raised); box-shadow: var(--shadow); }
 
 #add { position: fixed; right: 20px; bottom: 20px; width: 60px; height: 60px; padding: 0; border-radius: 18px; background: var(--tonal); color: var(--on-tonal); box-shadow: 0 3px 10px #1a1b2140; z-index: 2; }
 #add:hover { background: var(--tonal) !important; }

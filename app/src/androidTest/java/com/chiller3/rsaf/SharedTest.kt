@@ -18,6 +18,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.LocaleList
@@ -216,7 +217,13 @@ class SharedTest {
         locate(text) == null
     }
 
-    private fun touch(text: String, duration: Long, inside: String = "body") {
+    /** The finger can be moved to other places, which are relative to where it started. */
+    private fun touch(
+        text: String,
+        duration: Long,
+        inside: String = "body",
+        moves: List<Pair<Float, Float>> = emptyList(),
+    ) {
         waitFor(text, inside)
         // Wait for the end of animations.
         Thread.sleep(400)
@@ -226,17 +233,21 @@ class SharedTest {
         onMain { webView.getLocationOnScreen(location) }
 
         val start = SystemClock.uptimeMillis()
-        fun send(action: Int, time: Long) = MotionEvent.obtain(
-            start, time, action, location[0] + x, location[1] + y, 0,
+        fun send(action: Int, time: Long, move: Pair<Float, Float>) = MotionEvent.obtain(
+            start, time, action, location[0] + x + move.first, location[1] + y + move.second, 0,
         ).let {
             it.source = InputDevice.SOURCE_TOUCHSCREEN
             assertTrue(instrumentation.uiAutomation.injectInputEvent(it, true))
             it.recycle()
         }
 
-        send(MotionEvent.ACTION_DOWN, start)
+        send(MotionEvent.ACTION_DOWN, start, 0f to 0f)
         Thread.sleep(duration)
-        send(MotionEvent.ACTION_UP, SystemClock.uptimeMillis())
+        for (move in moves) {
+            send(MotionEvent.ACTION_MOVE, SystemClock.uptimeMillis(), move)
+            Thread.sleep(40)
+        }
+        send(MotionEvent.ACTION_UP, SystemClock.uptimeMillis(), moves.lastOrNull() ?: (0f to 0f))
         Thread.sleep(300)
     }
 
@@ -371,9 +382,12 @@ class SharedTest {
         back()
         waitFor("Achats")
 
-        // Other files are opened with other apps.
+        // Files that can't be shown are opened with other apps.
         tap("Contrat.pdf")
-        val view = apps.next()
+        waitFor("Ce PDF ne peut pas être lu. Il est peut-être abîmé ou protégé par un mot de passe.")
+        tap("Ouvrir avec…")
+        @Suppress("DEPRECATION")
+        val view = apps.next().getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
         assertEquals(Intent.ACTION_VIEW, view.action)
         assertEquals("application/pdf", view.type)
         assertEquals(CloudStore.uri("$CLOUD:Contrat.pdf"), view.data)
@@ -551,6 +565,110 @@ class SharedTest {
                     // The paper is white now.
                     assertEquals(Color.WHITE, bitmap.getPixel(560, 800))
                 }
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    private fun createPDF(file: File) {
+        val document = PdfDocument()
+        try {
+            for (number in 1..3) {
+                val page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, number).create())
+                val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 40f }
+                page.canvas.drawText("Page $number du contrat", 60f, 90f, text)
+                text.textSize = 14f
+                for (line in 1..20) {
+                    page.canvas.drawText("Article $line : un texte pour essayer.", 60f, 130f + 22 * line, text)
+                }
+                document.finishPage(page)
+            }
+            file.outputStream().use(document::writeTo)
+        } finally {
+            document.close()
+        }
+    }
+
+    @Test
+    fun usePDF() = useOtherApps { apps ->
+        fun waitForPages() = waitUntil("pages") {
+            js("""(() => {
+                const images = [...document.querySelectorAll('.pdf .sheet img')];
+                return images.length > 0 && images.some(i => i.naturalWidth > 0);
+            })()""") == "true"
+        }
+        createPDF(File(cloudDir, "Contrat.pdf"))
+        apps.picked = Intent().setData(CloudStore.uri("$CLOUD:Contrat.pdf"))
+
+        start()
+        waitFor(VAULT)
+        tapPlace(VAULT)
+        waitFor("Ce dossier est vide.")
+        tap("Ajouter")
+        tap("Ajouter des fichiers")
+        waitFor("Contrat.pdf")
+
+        tap("Contrat.pdf")
+        waitFor("1 / 3")
+        waitForPages()
+        screenshot("21-lire-pdf")
+
+        tap("Modifier")
+        tap("Page 3")
+        tap("Supprimer")
+        waitUntilGone("Page 3")
+        tap("Page 2")
+        tap("Tourner")
+        tap("Page 2")
+        tap("Page 1")
+        tap("Signer")
+        waitFor("Votre signature")
+        val density = appContext.resources.displayMetrics.density
+        touch("Signature", 40, moves = (0..40).map {
+            2.5f * it * density to (40 * Math.sin(it / 4.0)).toFloat() * density
+        })
+        screenshot("22-signature")
+        tap("Continuer")
+        waitFor("Placer la signature")
+        waitForPages()
+        screenshot("23-placer")
+        tap("Signer")
+        waitFor("1 page choisie")
+        waitForPages()
+        screenshot("24-pages-pdf")
+
+        tap("Enregistrer")
+        waitFor("Enregistrer le PDF")
+        screenshot("25-copie")
+        tap("Créer une copie")
+        waitFor("Contrat modifié.pdf")
+        waitUntil("document") {
+            RcloneRpc.listNames("$VAULT:").toSet() == setOf("Contrat.pdf", "Contrat modifié.pdf")
+        }
+        // Nothing that was encrypted may stay behind.
+        waitUntil("private copies") {
+            File(appContext.filesDir, "shared/pdf").walk().none { it.isFile }
+        }
+
+        val file = File(appContext.cacheDir, "contrat.pdf")
+        try {
+            appContext.contentResolver
+                .openInputStream(CloudStore.uri("$VAULT:Contrat modifié.pdf"))!!.use {
+                    file.outputStream().use(it::copyTo)
+                }
+            PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)).use {
+                assertEquals(2, it.pageCount)
+                it.openPage(0).use { page ->
+                    val bitmap = Bitmap.createBitmap(595, 842, Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(Color.WHITE)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    // There is only black text, except for the signature.
+                    val pixels = IntArray(595 * 842)
+                    bitmap.getPixels(pixels, 0, 595, 0, 0, 595, 842)
+                    assertTrue(pixels.count { Color.blue(it) > Color.red(it) + 60 } > 50)
+                }
+                it.openPage(1).use { page -> assertTrue(page.width > page.height) }
             }
         } finally {
             file.delete()

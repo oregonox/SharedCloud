@@ -4,10 +4,16 @@ go 1.26.0
 
 require (
 	github.com/FilenCloudDienste/filen-sdk-go v0.0.42
+	github.com/pdfcpu/pdfcpu v0.16.4
 	github.com/rclone/rclone v1.76.1
 	golang.org/x/image v0.49.0
 	golang.org/x/mobile v0.0.0-20261210021432-8278c22f72ca
 	golang.org/x/oauth2 v0.37.0
+)
+
+require (
+	github.com/hhrutter/tiff v1.0.7 // indirect
+	github.com/xdg-go/stringprep v1.0.4 // indirect
 )
 
 // https://github.com/chenxiaolong/RSAF/issues/268

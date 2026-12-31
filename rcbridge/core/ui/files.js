@@ -255,6 +255,7 @@ function selectionMenu() {
     const items = selectedItems();
     const single = items.length === 1 ? items[0] : null;
     openMenu(0, 0, [
+        mergeEntry(items),
         favoriteEntry(items),
         single && ["Renommer", "edit", renameSelection],
         items.some(item => !isLocal(item.id)) && ["Télécharger", "download", downloadSelection],

@@ -98,6 +98,7 @@ func (h *Host) Device() (string, error) {
 		"platform": h.Platform,
 		"version":  "test",
 		"pictures": h.Platform == "android",
+		"pdf":      h.Platform == "android",
 		"places":   h.places(),
 		"access":   h.Access,
 		"wifiOnly": h.wifiOnly,
@@ -222,6 +223,10 @@ func (h *Host) Call(method string, input string) (string, error) {
 	}
 	if err := json.Unmarshal([]byte(input), &p); err != nil {
 		return "", err
+	}
+
+	if strings.HasPrefix(method, "pdf") {
+		return drawPDF(method, input)
 	}
 
 	h.mutex.Lock()

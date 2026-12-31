@@ -6,7 +6,6 @@ package core
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -444,22 +443,10 @@ func (s *scanner) create(session *scanSession, name string) (string, error) {
 	return path, file.Close()
 }
 
-// Every system can use these names.
-func scanName(name string) (string, error) {
-	name = strings.TrimSpace(name)
-	if !strings.HasSuffix(strings.ToLower(name), ".pdf") {
-		name += ".pdf"
-	}
-	if strings.TrimSpace(name[:len(name)-len(".pdf")]) == "" || !isValidLocalName(name) {
-		return "", errName
-	}
-	return name, nil
-}
-
 // Save the document in the folder where the scan was started. The pages are
 // only deleted if that worked. Returns the ID of the file.
 func (s *scanner) save(name string) (any, error) {
-	name, err := scanName(name)
+	name, err := pdfName(name)
 	if err != nil {
 		return nil, err
 	}
@@ -477,23 +464,9 @@ func (s *scanner) save(name string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	transfer := newTransfer(transferRequest{
-		Sources:  []string{filepath.ToSlash(path)},
-		Target:   session.Target,
-		Conflict: keepBoth,
-	})
-	transfer.isUploading = s.app.host.IsUploading
-	result := transfer.run()
-	if len(result.Failures) > 0 {
-		return nil, errors.New(result.Failures[0].Message)
-	}
-	if result.Files != 1 || len(transfer.written) != 1 {
-		return nil, errNotFound
-	}
-	s.app.common.changed(session.Target)
-
-	var id string
-	for id = range transfer.written {
+	id, err := s.app.saveInto(path, session.Target, keepBoth)
+	if err != nil {
+		return nil, err
 	}
 	s.removeFiles()
 	return params{"id": id, "name": nameOf(id), "dir": session.Target}, nil
@@ -502,7 +475,7 @@ func (s *scanner) save(name string) (any, error) {
 // Let the user choose another place, for example if the cloud can't be reached.
 // Returns whether that worked.
 func (s *scanner) export(name string) (any, error) {
-	name, err := scanName(name)
+	name, err := pdfName(name)
 	if err != nil {
 		return nil, err
 	}
@@ -521,4 +494,20 @@ func (s *scanner) export(name string) (any, error) {
 		err = s.clear()
 	}
 	return saved, err
+}
+
+// Write the document to a path without deleting the pages.
+func (s *scanner) moveTo(path string) error {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+
+	session, err := s.read()
+	if err != nil {
+		return err
+	}
+	created, err := s.create(session, "scan.pdf")
+	if err != nil {
+		return err
+	}
+	return os.Rename(created, path)
 }
