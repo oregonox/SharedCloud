@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,6 +29,7 @@ import (
 
 const (
 	errPDF          = clearError("Ce PDF ne peut pas être lu. Il est peut-être abîmé ou protégé par un mot de passe.")
+	errPDFPassword  = clearError("Ce mot de passe n'est pas le bon.")
 	errPDFProtected = clearError("L'auteur de ce PDF a interdit de le modifier.")
 	errPDFLarge     = clearError("Ce document est trop grand pour être modifié sur le téléphone.")
 	errPDFChanged   = clearError("L'original a changé depuis que vous l'avez ouvert. Enregistrez plutôt une copie.")
@@ -51,6 +51,12 @@ type pdfFile struct {
 	Height float64 `json:"height"`
 	// Certificates only match the original.
 	Certified bool `json:"certified"`
+	// In bytes.
+	Size int64 `json:"size"`
+
+	// What the author allows if only the password for reading is known.
+	restricted  bool
+	permissions int
 }
 
 type pdfDocument struct {
@@ -59,6 +65,14 @@ type pdfDocument struct {
 	id    string
 	stat  Item
 	files []*pdfFile
+	// What the user puts on the pages.
+	images []*pdfImage
+
+	// These are protected by their own mutex because passwords take a while.
+	adding  sync.Mutex
+	waiting []string
+	locked  string
+	added   []*pdfFile
 }
 
 type pdfEditor struct {
@@ -76,22 +90,12 @@ func newPDFEditor(app *App) *pdfEditor {
 	return e
 }
 
-// A line that was drawn by the user. All positions are relative to the size of
-// the page: from 0 to 1, starting at the top left of the page as it is shown
-// before turning it.
-type pdfStroke struct {
-	Points [][2]float64 `json:"points"`
-	// Relative to the width of the page.
-	Width float64    `json:"width"`
-	Color [3]float64 `json:"color"`
-}
-
 type pdfPage struct {
 	File int `json:"file"`
 	// Starts at 0.
-	Page    int         `json:"page"`
-	Turns   int         `json:"turns"`
-	Strokes []pdfStroke `json:"strokes"`
+	Page  int       `json:"page"`
+	Turns int       `json:"turns"`
+	Marks []pdfMark `json:"marks"`
 }
 
 func (e *pdfEditor) get(doc string) (*pdfDocument, error) {
@@ -105,7 +109,8 @@ func (e *pdfEditor) get(doc string) (*pdfDocument, error) {
 
 func isPDF(name string) bool { return extension(name) == "pdf" }
 
-// Load documents and images as a single document.
+// Load documents and images as a single document. Returns either all files or
+// which one needs a password, see unlock.
 func (e *pdfEditor) load(ids []string) (any, error) {
 	if len(ids) == 0 {
 		return nil, errCancelled
@@ -114,29 +119,27 @@ func (e *pdfEditor) load(ids []string) (any, error) {
 	e.last++
 	doc := strconv.Itoa(e.last)
 	document := &pdfDocument{dir: filepath.Join(e.dir, doc)}
-	e.mutex.Unlock()
-
-	if err := os.MkdirAll(document.dir, 0o700); err != nil {
-		return nil, err
-	}
-	if len(ids) == 1 && isPDF(nameOf(ids[0])) {
-		document.id = ids[0]
-		var err error
-		if document.stat, err = newTransfer(transferRequest{}).stat(ids[0]); err != nil {
-			os.RemoveAll(document.dir)
-			return nil, err
-		}
-	}
-	files, err := e.addFiles(document, ids)
-	if err != nil {
-		os.RemoveAll(document.dir)
-		return nil, err
-	}
-
-	e.mutex.Lock()
 	e.open[doc] = document
 	e.mutex.Unlock()
-	return params{"doc": doc, "files": files}, nil
+
+	result, err := func() (params, error) {
+		if err := os.MkdirAll(document.dir, 0o700); err != nil {
+			return nil, err
+		}
+		if len(ids) == 1 && isPDF(nameOf(ids[0])) {
+			document.id = ids[0]
+			var err error
+			if document.stat, err = newTransfer(transferRequest{}).stat(ids[0]); err != nil {
+				return nil, err
+			}
+		}
+		return e.addFiles(document, ids)
+	}()
+	if err != nil {
+		return nil, errors.Join(err, e.close(doc))
+	}
+	result["doc"] = doc
+	return result, nil
 }
 
 func (e *pdfEditor) close(doc string) error {
@@ -158,30 +161,89 @@ func (e *pdfEditor) files(document *pdfDocument) []*pdfFile {
 	return slices.Clone(document.files)
 }
 
-func (e *pdfEditor) addFiles(document *pdfDocument, ids []string) ([]*pdfFile, error) {
-	files := []*pdfFile{}
-	for _, id := range ids {
-		path := e.newPath(document, "pdf")
+// Files are only added together. If one of them needs a password, nothing is
+// added before it is known.
+func (e *pdfEditor) addFiles(document *pdfDocument, ids []string) (params, error) {
+	document.adding.Lock()
+	defer document.adding.Unlock()
+	document.waiting, document.locked, document.added = ids, "", []*pdfFile{}
+	return e.continueAdding(document, "")
+}
+
+func (e *pdfEditor) unlock(doc string, password string) (any, error) {
+	document, err := e.get(doc)
+	if err != nil {
+		return nil, err
+	}
+	document.adding.Lock()
+	defer document.adding.Unlock()
+	if document.locked == "" {
+		return nil, errNotFound
+	}
+	return e.continueAdding(document, password)
+}
+
+func (e *pdfEditor) continueAdding(document *pdfDocument, password string) (params, error) {
+	for len(document.waiting) > 0 {
+		id := document.waiting[0]
+		var file *pdfFile
 		var err error
-		if isPDF(nameOf(id)) {
-			err = e.app.fetch(id, path)
+		if document.locked != "" {
+			file, err = e.app.decryptPDF(document.locked, e.newPath(document, "pdf"), password)
+			if errors.Is(err, errPDFPassword) {
+				return params{"locked": nameOf(id), "wrong": true}, nil
+			}
 		} else {
-			err = e.app.imageToPDF(id, path)
+			path := e.newPath(document, "pdf")
+			if isPDF(nameOf(id)) {
+				err = e.app.fetch(id, path)
+			} else {
+				err = e.app.imageToPDF(id, path)
+			}
+			if err == nil {
+				file, err = e.app.inspectPDF(path)
+			}
+			if errors.Is(err, errPDF) {
+				if _, readErr := readPDF(path, ""); errors.Is(readErr, errPDFPassword) {
+					document.locked = path
+					return params{"locked": nameOf(id), "wrong": false}, nil
+				}
+			}
 		}
 		if err != nil {
 			return nil, err
 		}
-		file, err := e.app.inspectPDF(path)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, file)
+		document.waiting, document.locked = document.waiting[1:], ""
+		document.added = append(document.added, file)
 	}
 
 	e.mutex.Lock()
-	document.files = append(document.files, files...)
+	document.files = append(document.files, document.added...)
 	e.mutex.Unlock()
-	return files, nil
+	return params{"files": document.added}, nil
+}
+
+// Create a copy that the system can show. It is deleted together with all others.
+func (a *App) decryptPDF(path string, target string, password string) (*pdfFile, error) {
+	if password == "" {
+		return nil, errPDFPassword
+	}
+	document, err := readPDF(path, password)
+	if err != nil {
+		return nil, err
+	}
+	// Whoever has the main password may do everything.
+	restricted, permissions := document.OwnerPW == "", document.E.P
+	document.Cmd = model.DECRYPT
+	if err := writePDF(document, target); err != nil {
+		return nil, err
+	}
+	file, err := a.inspectPDF(target)
+	if err != nil {
+		return nil, err
+	}
+	file.restricted, file.permissions = restricted, permissions
+	return file, os.Remove(path)
 }
 
 // The file doesn't exist yet.
@@ -228,7 +290,7 @@ func (e *pdfEditor) addScan(doc string) (any, error) {
 	e.mutex.Lock()
 	document.files = append(document.files, file)
 	e.mutex.Unlock()
-	return []*pdfFile{file}, e.app.scanner.clear()
+	return params{"files": []*pdfFile{file}}, e.app.scanner.clear()
 }
 
 // Copy any file to a private one.
@@ -250,24 +312,10 @@ func (a *App) fetch(id string, path string) error {
 }
 
 func (a *App) imageToPDF(id string, path string) error {
-	data, err := readImage(context.Background(), id)
+	page, err := a.readPicture(id, scanPhotoSize)
 	if err != nil {
-		return tooLarge(err)
+		return err
 	}
-	source, err := decodeImage(data)
-	if err != nil {
-		// Android knows more types.
-		picture, pictureErr := a.picture(id, pictureSize)
-		if pictureErr != nil {
-			return clearError("« " + nameOf(id) + " » ne peut pas être ajouté : ce n'est ni un PDF ni une image lisible.")
-		}
-		data = picture.Data
-		if source, err = decodeImage(data); err != nil {
-			return err
-		}
-	}
-	size := max(source.Bounds().Dx(), source.Bounds().Dy())
-	page := upright(source, orientation(data), min(1, float64(scanPhotoSize)/float64(size)))
 	makeOpaque(page.Pix)
 
 	var output bytes.Buffer
@@ -316,6 +364,11 @@ func (a *App) inspectPDF(path string) (*pdfFile, error) {
 		return nil, err
 	}
 	defer in.Close()
+	info, err := in.Stat()
+	if err != nil {
+		return nil, err
+	}
+	file.Size = info.Size()
 	file.Certified, err = contains(in, []byte("/ByteRange"))
 	return file, err
 }
@@ -340,6 +393,9 @@ func contains(in io.Reader, text []byte) (bool, error) {
 // Get the picture of a page: "<document>/<file>/<page>/<width>".
 func (e *pdfEditor) picture(name string) (*Resource, error) {
 	doc, rest, _ := strings.Cut(name, "/")
+	if number, ok := strings.CutPrefix(rest, "image/"); ok {
+		return e.image(doc, number)
+	}
 	var file, page, width int
 	if n, err := fmt.Sscanf(rest, "%d/%d/%d", &file, &page, &width); n != 3 || err != nil {
 		return nil, errNotFound
@@ -368,6 +424,22 @@ func (e *pdfEditor) picture(name string) (*Resource, error) {
 	return &Resource{"image/jpeg", data}, err
 }
 
+func (e *pdfEditor) image(doc string, number string) (*Resource, error) {
+	document, err := e.get(doc)
+	if err != nil {
+		return nil, err
+	}
+	e.mutex.Lock()
+	images := document.images
+	e.mutex.Unlock()
+	i, err := strconv.Atoi(number)
+	if err != nil || i < 1 || i > len(images) {
+		return nil, errNotFound
+	}
+	data, err := os.ReadFile(images[i-1].path)
+	return &Resource{images[i-1].kind, data}, err
+}
+
 type pdfSave struct {
 	Doc   string
 	Name  string
@@ -376,6 +448,10 @@ type pdfSave struct {
 	Replace bool
 	// Where a new file is created.
 	Target string
+	// Make the images smaller.
+	Shrink bool
+	// Everybody needs it for opening the new file.
+	Password string
 }
 
 func (e *pdfEditor) save(p pdfSave) (any, error) {
@@ -397,7 +473,7 @@ func (e *pdfEditor) save(p pdfSave) (any, error) {
 		return nil, errNotFound
 	}
 
-	path, err := e.create(document, p.Pages)
+	path, err := e.create(document, p)
 	if err != nil {
 		return nil, err
 	}
@@ -422,13 +498,17 @@ func (e *pdfEditor) save(p pdfSave) (any, error) {
 			return nil, errPDFChanged
 		}
 	}
+	info, err := os.Stat(named)
+	if err != nil {
+		return nil, err
+	}
 	e.app.host.Working("transfer", true)
 	defer e.app.host.Working("transfer", false)
 	id, err := e.app.saveInto(named, target, conflict)
 	if err != nil {
 		return nil, err
 	}
-	return params{"id": id, "name": nameOf(id), "dir": target}, nil
+	return params{"id": id, "name": nameOf(id), "dir": target, "size": info.Size()}, nil
 }
 
 // Save a finished file in a folder. Returns its ID.
@@ -476,26 +556,68 @@ const (
 	pdfMayAssemble = 1 << 10
 )
 
-func readPDF(path string, permissions int) (*model.Context, error) {
+// The password may be the one for reading or for changing the document.
+func readPDF(path string, password string) (*model.Context, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > maxPDFSize {
+		return nil, errPDFLarge
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	conf := pdfConfiguration()
-	conf.Cmd = model.LISTINFO
-	document, err := api.ReadValidateAndOptimize(context.Background(), bytes.NewReader(data), conf, nil)
-	if err != nil {
-		return nil, errPDF
-	}
-	if document.E != nil && document.E.P&permissions == 0 {
+	return guarded(func() (*model.Context, error) {
+		conf := pdfConfiguration()
+		conf.Cmd = model.LISTINFO
+		conf.OwnerPW = password
+		document, err := api.ReadValidateAndOptimize(context.Background(), bytes.NewReader(data), conf, nil)
+		if errors.Is(err, pdfcpu.ErrWrongPassword) && password != "" {
+			conf = pdfConfiguration()
+			conf.Cmd = model.LISTINFO
+			conf.UserPW = password
+			document, err = api.ReadValidateAndOptimize(context.Background(), bytes.NewReader(data), conf, nil)
+		}
+		if errors.Is(err, pdfcpu.ErrWrongPassword) {
+			return nil, errPDFPassword
+		} else if err != nil {
+			return nil, errPDF
+		}
+		return document, nil
+	})
+}
+
+func writePDF(document *model.Context, path string) error {
+	_, err := guarded(func() (any, error) {
+		out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			return nil, err
+		}
+		return nil, errors.Join(api.WriteContext(context.Background(), document, out), out.Close())
+	})
+	return err
+}
+
+// Read a document for changing it.
+func (f *pdfFile) read(permissions int) (*model.Context, error) {
+	if f.restricted && f.permissions&permissions == 0 {
 		return nil, errPDFProtected
 	}
-	return document, nil
+	document, err := readPDF(f.path, "")
+	if err == nil && document.E != nil && document.E.P&permissions == 0 {
+		return nil, errPDFProtected
+	}
+	return document, err
 }
 
 // Write a new document with these pages. Returns its path.
-func (e *pdfEditor) create(document *pdfDocument, pages []pdfPage) (string, error) {
-	files := e.files(document)
+func (e *pdfEditor) create(document *pdfDocument, p pdfSave) (string, error) {
+	pages := p.Pages
+	e.mutex.Lock()
+	files, images := slices.Clone(document.files), slices.Clone(document.images)
+	e.mutex.Unlock()
 	if len(pages) == 0 {
 		return "", errPDFEmpty
 	}
@@ -521,24 +643,34 @@ func (e *pdfEditor) create(document *pdfDocument, pages []pdfPage) (string, erro
 		return "", errPDFLarge
 	}
 
-	result, err := guarded(func() (*model.Context, error) { return assemble(files, pages) })
+	result, err := guarded(func() (*model.Context, error) {
+		result, err := assemble(files, images, pages)
+		if err == nil && p.Shrink {
+			shrinkPDFImages(result)
+		}
+		return result, err
+	})
 	if err != nil {
 		return "", err
 	}
+	if p.Password != "" && result.E != nil {
+		// The author has already protected it in another way.
+		return "", errPDFProtected
+	}
+
 	path := e.newPath(document, "pdf")
-	_, err = guarded(func() (any, error) {
-		out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if err != nil {
-			return nil, err
-		}
-		return nil, errors.Join(api.WriteContext(context.Background(), result, out), out.Close())
-	})
+	err = writePDF(result, path)
 	if err == nil {
 		// Never replace a document with something that can't be read.
 		var written *pdfFile
 		if written, err = e.app.inspectPDF(path); err == nil && written.Count != len(pages) {
 			err = errPDF
 		}
+	}
+	if err == nil && p.Password != "" {
+		plain := path
+		path = e.newPath(document, "pdf")
+		err = errors.Join(encryptPDF(plain, path, p.Password), os.Remove(plain))
 	}
 	if err != nil {
 		os.Remove(path)
@@ -547,7 +679,23 @@ func (e *pdfEditor) create(document *pdfDocument, pages []pdfPage) (string, erro
 	return path, nil
 }
 
-func assemble(files []*pdfFile, pages []pdfPage) (*model.Context, error) {
+// Protect a document with AES-256, which other programs know too.
+func encryptPDF(path string, target string, password string) error {
+	_, err := guarded(func() (any, error) {
+		conf := pdfConfiguration()
+		conf.UserPW, conf.OwnerPW = password, password
+		conf.Permissions = model.PermissionsAll
+		return nil, api.EncryptFile(context.Background(), path, target, conf)
+	})
+	if err != nil {
+		return err
+	}
+	// The password must work.
+	_, err = readPDF(target, password)
+	return err
+}
+
+func assemble(files []*pdfFile, images []*pdfImage, pages []pdfPage) (*model.Context, error) {
 	ctx := context.Background()
 	first := pages[0].File
 
@@ -563,7 +711,7 @@ func assemble(files []*pdfFile, pages []pdfPage) (*model.Context, error) {
 	var result *model.Context
 	var err error
 	if isSame {
-		if result, err = readPDF(files[first].path, permissions); err != nil {
+		if result, err = files[first].read(permissions); err != nil {
 			return nil, err
 		}
 	} else if result, err = collect(files, pages); err != nil {
@@ -573,8 +721,9 @@ func assemble(files []*pdfFile, pages []pdfPage) (*model.Context, error) {
 		return nil, errPDF
 	}
 
+	painter := &pdfPainter{document: result, images: images, added: map[int]types.Object{}}
 	for i, page := range pages {
-		if page.Turns%4 == 0 && len(page.Strokes) == 0 {
+		if page.Turns%4 == 0 && len(page.Marks) == 0 {
 			continue
 		}
 		dict, _, inherited, err := result.PageDict(ctx, i+1, false)
@@ -582,15 +731,8 @@ func assemble(files []*pdfFile, pages []pdfPage) (*model.Context, error) {
 			return nil, err
 		}
 		rotation := ((inherited.Rotate%360 + 360) % 360) / 90
-		if len(page.Strokes) > 0 {
-			box := inherited.MediaBox
-			if inherited.CropBox != nil {
-				box = inherited.CropBox
-			}
-			if box == nil {
-				return nil, errPDF
-			}
-			if err := drawOnPage(result, dict, drawStrokes(page.Strokes, box, rotation)); err != nil {
+		if len(page.Marks) > 0 {
+			if err := painter.paint(dict, inherited, page.Marks, rotation); err != nil {
 				return nil, err
 			}
 		}
@@ -624,7 +766,7 @@ func collect(files []*pdfFile, pages []pdfPage) (*model.Context, error) {
 		if len(numbers) == 0 {
 			continue
 		}
-		source, err := readPDF(file.path, pdfMayModify|pdfMayAssemble)
+		source, err := file.read(pdfMayModify | pdfMayAssemble)
 		if err != nil {
 			return nil, err
 		}
@@ -652,106 +794,6 @@ func collect(files []*pdfFile, pages []pdfPage) (*model.Context, error) {
 	tree["Kids"] = sorted
 	result.PageCount = len(pages)
 	return result, nil
-}
-
-// Add something above everything else. What is already there may have changed the
-// coordinates, so that has to be undone first.
-func drawOnPage(document *model.Context, page types.Dict, content []byte) error {
-	stream := func(data []byte) (types.Object, error) {
-		ref, err := document.StreamDictIndRef(data)
-		if err != nil {
-			return nil, err
-		}
-		return *ref, nil
-	}
-	start, err := stream([]byte("q\n"))
-	if err != nil {
-		return err
-	}
-	end, err := stream(append([]byte("\nQ\n"), content...))
-	if err != nil {
-		return err
-	}
-
-	contents := types.Array{start}
-	if old, ok := page.Find("Contents"); ok {
-		object, err := document.Dereference(old)
-		if err != nil {
-			return err
-		}
-		if list, ok := object.(types.Array); ok {
-			contents = append(contents, list...)
-		} else if object != nil {
-			contents = append(contents, old)
-		}
-	}
-	page["Contents"] = append(contents, end)
-	return nil
-}
-
-// Turn lines into the commands of PDF files. The page is shown rotated clockwise
-// by this many steps of 90 degrees.
-func drawStrokes(strokes []pdfStroke, box *types.Rectangle, rotation int) []byte {
-	shownWidth := box.Width()
-	if rotation%2 == 1 {
-		shownWidth = box.Height()
-	}
-	place := func(p [2]float64) (float64, float64) {
-		x, y := p[0], p[1]
-		switch rotation {
-		case 1:
-			x, y = y, 1-x
-		case 2:
-			x, y = 1-x, 1-y
-		case 3:
-			x, y = 1-y, x
-		}
-		return box.LL.X + x*box.Width(), box.UR.Y - y*box.Height()
-	}
-	unit := func(value float64) float64 {
-		if math.IsNaN(value) {
-			return 0
-		}
-		return min(1, max(0, value))
-	}
-
-	var out bytes.Buffer
-	out.WriteString("q 1 J 1 j\n")
-	for _, stroke := range strokes {
-		if len(stroke.Points) == 0 {
-			continue
-		}
-		fmt.Fprintf(&out, "%.3f %.3f %.3f RG %.3f w\n",
-			unit(stroke.Color[0]), unit(stroke.Color[1]), unit(stroke.Color[2]), unit(stroke.Width)*shownWidth)
-
-		x, y := place(stroke.Points[0])
-		fmt.Fprintf(&out, "%.2f %.2f m\n", x, y)
-		startX, startY := x, y
-		for i := 1; i < len(stroke.Points); i++ {
-			nextX, nextY := place(stroke.Points[i])
-			if i == len(stroke.Points)-1 {
-				fmt.Fprintf(&out, "%.2f %.2f l\n", nextX, nextY)
-				break
-			}
-			// Every point only bends the line, which looks smoother.
-			middleX, middleY := (x+nextX)/2, (y+nextY)/2
-			if i > 1 {
-				fmt.Fprintf(&out, "%.2f %.2f %.2f %.2f %.2f %.2f c\n",
-					startX+(x-startX)*2/3, startY+(y-startY)*2/3,
-					middleX+(x-middleX)*2/3, middleY+(y-middleY)*2/3, middleX, middleY)
-			} else {
-				fmt.Fprintf(&out, "%.2f %.2f l\n", middleX, middleY)
-			}
-			startX, startY, x, y = middleX, middleY, nextX, nextY
-		}
-		if len(stroke.Points) == 1 {
-			// A dot.
-			fmt.Fprintf(&out, "%.2f %.2f l\n", x, y)
-		}
-		out.WriteString("S\n")
-	}
-	out.WriteString("Q\n")
-	return out.Bytes()
 }
 
 // Every system can use these names.

@@ -20,8 +20,8 @@ function mergeEntry(items) {
 }
 
 // Show a file that was created and tell the user about it.
-function showSaved({ id, name, dir }) {
-    toast("« " + (name ?? nameOf(id)) + " » est enregistré.");
+function showSaved({ id, name, dir }, more = "") {
+    toast("« " + (name ?? nameOf(id)) + " » est enregistré." + more, more ? 7000 : undefined);
     if (dir === currentDir()) {
         load();
     } else {
@@ -31,37 +31,21 @@ function showSaved({ id, name, dir }) {
 
 const showPDF = (ids, name) => new PDFScreen(ids, name).open();
 
-const BLACK = [0.07, 0.07, 0.1];
-const BLUE = [0.05, 0.16, 0.55];
-const cssColor = color => "rgb(" + color.map(part => Math.round(part * 255)).join(" ") + ")";
-
-function svgElement(tag, attributes, ...children) {
-    const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
-    Object.entries(attributes).forEach(([key, value]) => element.setAttribute(key, value));
-    element.append(...children);
-    return element;
-}
-
-// Every point only bends the line, which looks smoother. The same is done when
-// saving.
-function strokePath(points) {
-    const at = ([x, y]) => x.toFixed(2) + " " + y.toFixed(2);
-    const middle = i => [(points[i - 1][0] + points[i][0]) / 2, (points[i - 1][1] + points[i][1]) / 2];
-    let path = "M" + at(points[0]);
-    for (let i = 1; i < points.length - 1; i++) {
-        path += i === 1 ? "L" + at(middle(1)) : "Q" + at(points[i - 1]) + " " + at(middle(i));
+// Ask for the password of a document. Returns nothing if the user gives up.
+async function askPDFPassword(name, isWrong) {
+    const dialog = new Dialog();
+    const password = field("Mot de passe", { type: "password" });
+    dialog.show("PDF protégé", [
+        el("p", {}, "« " + name + " » a son propre mot de passe."),
+        password.element,
+    ], [
+        button("text", "Annuler", () => dialog.close()),
+        button("main", "Ouvrir", () => password.input.value ? dialog.close(password.input.value) : dialog.fail("Écrivez le mot de passe.")),
+    ]);
+    if (isWrong) {
+        dialog.fail("Ce mot de passe n'est pas le bon.");
     }
-    return path + "L" + at(points.at(-1));
-}
-
-// Strokes are relative to the width and the height of the box.
-function drawStrokes(strokes, width, height) {
-    return svgElement("svg", { class: "strokes", viewBox: "0 0 " + width + " " + height, preserveAspectRatio: "none", "aria-hidden": "true" },
-        ...strokes.map(stroke => svgElement("path", {
-            d: strokePath(stroke.points.map(([x, y]) => [x * width, y * height])),
-            stroke: cssColor(stroke.color),
-            "stroke-width": stroke.width * width,
-        })));
+    return dialog.done;
 }
 
 class PDFScreen extends Screen {
@@ -96,11 +80,15 @@ class PDFScreen extends Screen {
         this.openWith = openWith;
         this.fill(this.name, close, openWith, el("div.empty", {}, el("div.waiting", {}, el("span.spinner"), "Ouverture…")));
         try {
-            const { doc, files } = await call("pdf.open", { ids: this.ids });
-            this.doc = doc;
+            const result = await call("pdf.open", { ids: this.ids });
+            this.doc = result.doc;
             if (this.closed) {
-                await call("pdf.close", { id: doc });
+                await call("pdf.close", { id: this.doc });
                 return;
+            }
+            const files = await this.unlock(result);
+            if (!files) {
+                return close();
             }
             this.pages = this.addFiles(files);
         } catch (error) {
@@ -110,12 +98,27 @@ class PDFScreen extends Screen {
         this.isSingle ? this.showPages() : this.showGrid();
     }
 
+    // Ask for passwords until all files can be read.
+    async unlock(result) {
+        while (result?.locked) {
+            const password = await askPDFPassword(result.locked, result.wrong);
+            if (!password || this.closed) {
+                return null;
+            }
+            result = await call("pdf.unlock", { id: this.doc, password });
+            if (!result.locked) {
+                this.password = password;
+            }
+        }
+        return result?.files;
+    }
+
     // Get the pages of new files.
     addFiles(files) {
         return files.flatMap(file => {
             const index = this.files.push(file) - 1;
             return Array.from({ length: file.count }, (_, page) => ({
-                key: index + "/" + page, file: index, page, turns: 0, strokes: [],
+                key: index + "/" + page, file: index, page, turns: 0, marks: [],
                 size: { width: file.width, height: file.height, known: page === 0 },
             }));
         });
@@ -137,10 +140,8 @@ class PDFScreen extends Screen {
             paper.style.width = turned ? 100 / shown + "%" : "100%";
             paper.style.height = turned ? 100 * shown + "%" : "100%";
             paper.style.transform = "translate(-50%, -50%) rotate(" + page.turns * 90 + "deg)";
-            paper.querySelector("svg")?.remove();
-            if (page.strokes.length) {
-                paper.append(drawStrokes(page.strokes, 1000, 1000 / ratio));
-            }
+            paper.querySelectorAll("svg").forEach(old => old.remove());
+            paper.append(...drawMarks(page.marks, this.doc, ratio));
         };
         resize();
         image.onload = () => {
@@ -201,7 +202,8 @@ class PDFScreen extends Screen {
         }
         const sheet = this.sheet(page, 2400, false);
         sheet.classList.add("fitted");
-        this.fill("Page " + (index + 1) + " sur " + this.pages.length, () => this.showPages(index), null,
+        this.fill("Page " + (index + 1) + " sur " + this.pages.length, () => this.showPages(index),
+            button("main", "Annoter", () => new Annotator(this, index)),
             zoomable(sheet, offset => this.showPage(index + offset)));
         return true;
     }
@@ -212,10 +214,14 @@ class PDFScreen extends Screen {
         return this.history.length > 0 || !this.isSingle;
     }
 
-    change(pages, selected = this.selected) {
+    commit(pages, selected) {
         this.history.push({ pages: this.pages, selected: this.selected });
         this.pages = pages;
         this.selected = new Set(selected);
+    }
+
+    change(pages, selected = this.selected) {
+        this.commit(pages, selected);
         this.showGrid();
     }
 
@@ -259,14 +265,14 @@ class PDFScreen extends Screen {
                 button("main", "Enregistrer", () => this.save()),
             ].filter(Boolean),
             grid,
-            !some && el("p.soft", {}, "Touchez une ou plusieurs pages, puis choisissez quoi faire."),
+            !some && el("p.soft", {}, "Touchez une page. Annoter sert à écrire, cocher, surligner, dessiner, signer ou ajouter une image."),
             el("div.buttons", {},
                 toolButton("Tourner", "turn", () => this.change(this.pages.map(page =>
                     selected.has(page.key) ? { ...page, turns: (page.turns + 1) % 4 } : page)), !some),
                 toolButton("Déplacer", "move", () => this.move(), !some || selected.size === this.pages.length),
-                toolButton("Signer", "edit", () => this.sign(), selected.size !== 1),
+                toolButton("Annoter", "edit", () =>
+                    new Annotator(this, this.pages.findIndex(page => selected.has(page.key))), selected.size !== 1),
                 toolButton("Supprimer", "delete", () => this.remove(), !some)));
-        this.dialog.element.querySelector("header .main").disabled = !this.isChanged;
         grid.append(...this.pages.map((page, i) => {
             const sheet = this.sheet(page, 320);
             return el("button", {
@@ -331,90 +337,11 @@ class PDFScreen extends Screen {
         };
         if (choice === "file") {
             let files = [];
-            await this.run("Un instant…", async () => files = await call("pdf.add", { id: this.doc }));
+            await this.run("Un instant…", async () => files = await this.unlock(await call("pdf.add", { id: this.doc })) ?? []);
             insert(files);
         } else if (choice === "scan") {
-            scanDocument(this.target, async () => insert(await call("pdf.addScan", { id: this.doc })));
+            scanDocument(this.target, async () => insert((await call("pdf.addScan", { id: this.doc })).files));
         }
-    }
-
-    // Signing.
-
-    async sign() {
-        const page = this.pages.find(page => this.selected.has(page.key));
-        const signature = home.prefs.signature ?? await drawSignature();
-        if (signature) {
-            this.placeSignature(page, signature);
-        }
-    }
-
-    placeSignature(page, signature) {
-        const sheet = this.sheet(page, 1600, false);
-        sheet.classList.add("fitted");
-        const mark = el("div.mark", {}, drawStrokes(signature.strokes, 1000, 1000 / signature.ratio), el("div.grip"));
-        sheet.append(mark);
-        // Relative to the page as it is shown.
-        const place = { x: 0.52, y: null, width: 0.36 };
-        const height = () => place.width / signature.ratio * sheet.clientWidth / sheet.clientHeight;
-        const draw = () => {
-            // It must stay on the page.
-            const limit = Math.min(1, place.width / height());
-            // Where signatures usually are.
-            place.y ??= 0.94 - height();
-            place.width = Math.max(0.08, Math.min(limit, place.width));
-            place.x = Math.max(0, Math.min(1 - place.width, place.x));
-            place.y = Math.max(0, Math.min(1 - height(), place.y));
-            Object.assign(mark.style, {
-                left: 100 * place.x + "%", top: 100 * place.y + "%",
-                width: 100 * place.width + "%", height: 100 * height() + "%",
-            });
-        };
-        let drag = null;
-        sheet.addEventListener("pointerdown", event => {
-            if (!drag && mark.contains(event.target)) {
-                sheet.setPointerCapture(event.pointerId);
-                drag = { id: event.pointerId, x: event.clientX, y: event.clientY, start: { ...place }, resize: event.target.matches(".grip") };
-            }
-        });
-        sheet.addEventListener("pointermove", event => {
-            if (drag?.id !== event.pointerId) {
-                return;
-            }
-            const dx = (event.clientX - drag.x) / sheet.clientWidth;
-            const dy = (event.clientY - drag.y) / sheet.clientHeight;
-            if (drag.resize) {
-                place.width = Math.min(drag.start.width + dx, 1 - place.x);
-            } else {
-                place.x = drag.start.x + dx;
-                place.y = drag.start.y + dy;
-            }
-            draw();
-        });
-        const end = event => {
-            if (drag?.id === event.pointerId) {
-                drag = null;
-            }
-        };
-        sheet.addEventListener("pointerup", end);
-        sheet.addEventListener("pointercancel", end);
-
-        this.fill("Placer la signature", () => this.showGrid(), button("main", "Signer", () => {
-            const strokes = signature.strokes.map(stroke => ({
-                color: stroke.color,
-                width: stroke.width * place.width * (page.turns % 2 ? page.size.height / page.size.width : 1),
-                points: stroke.points.map(([x, y]) => {
-                    const [u, v] = [place.x + x * place.width, place.y + y * height()];
-                    return [[u, v], [v, 1 - u], [1 - u, 1 - v], [1 - v, u]][page.turns];
-                }),
-            }));
-            this.change(this.pages.map(other => other === page ? { ...page, strokes: [...page.strokes, ...strokes] } : other));
-        }), el("div.stage", {}, sheet),
-        el("p.soft", {}, "Faites glisser la signature. Le rond bleu change sa taille."),
-        el("div.buttons", {}, button("text", "Changer de signature", async () => {
-            const other = await drawSignature();
-            other && this.placeSignature(page, other);
-        }, "edit")));
-        new ResizeObserver(draw).observe(sheet);
     }
 
     // Saving.
@@ -428,27 +355,59 @@ class PDFScreen extends Screen {
         const dialog = new Dialog();
         const name = field("Nom de la copie", { value: this.name.replace(/\.pdf$/i, "") + (this.isSingle ? " modifié" : "") });
         name.element.firstChild.textContent = this.isSingle ? "Nom de la copie" : "Nom";
+        const shrink = el("input", { type: "checkbox" });
+        const known = this.isSingle && this.password || "";
+        const protect = el("input", { type: "checkbox", checked: !!known, onchange: () => {
+            secrets.hidden = !protect.checked;
+            protect.checked && password.input.focus();
+        } });
+        const password = field("Mot de passe", { type: "password", value: known }, "Au moins 8 caractères.");
+        const again = field("Confirmez le mot de passe", { type: "password", value: known });
+        const secrets = el("div.secrets", { hidden: !known }, password.element, again.element,
+            el("p.soft", {}, "Si vous l'oubliez, ce PDF ne pourra plus être ouvert, même par vous. Ne l'envoyez pas dans le même message que le PDF."));
+
+        const isReady = () => {
+            if (protect.checked && password.input.value !== known && password.input.value.length < 8) {
+                dialog.fail("Le mot de passe doit avoir au moins 8 caractères.");
+            } else if (protect.checked && !password.input.value) {
+                dialog.fail("Choisissez un mot de passe.");
+            } else if (protect.checked && password.input.value !== again.input.value) {
+                dialog.fail("Les deux mots de passe sont différents.");
+            } else {
+                return true;
+            }
+        };
         const save = replace => dialog.run(async () => dialog.close(await call("pdf.save", {
             doc: this.doc, name: name.input.value, target, replace,
-            pages: this.pages.map(({ file, page, turns, strokes }) => ({ file, page, turns, strokes })),
+            shrink: shrink.checked, password: protect.checked ? password.input.value : "",
+            pages: this.pages.map(({ file, page, turns, marks }) => ({
+                file, page, turns,
+                marks: marks.map(({ box, strokes, highlight, text, color, image }) => ({ box, strokes, highlight, text, color, image })),
+            })),
         })));
         const certified = this.pages.some(page => this.files[page.file].certified);
         dialog.show("Enregistrer le PDF", [
             name.element,
+            el("label.check", {}, shrink, "Réduire la taille (images un peu moins nettes)"),
+            el("label.check", {}, protect, "Protéger par un mot de passe"),
+            secrets,
             certified && el("p.soft", {}, "Ce PDF contient une signature électronique certifiée. Elle ne sera plus valable dans la version modifiée : gardez l'original."),
         ], [
             button("text", "Annuler", () => dialog.close()),
             this.isSingle && button("text", "Remplacer l'original", async () => {
-                if (await confirmDialog("Remplacer l'original ?", "« " + this.name + " » sera remplacé par la version modifiée. Vous ne pourrez pas revenir en arrière.", "Remplacer")) {
+                if (isReady() && await confirmDialog("Remplacer l'original ?", "« " + this.name + " » sera remplacé par la version modifiée. Vous ne pourrez pas revenir en arrière.", "Remplacer")) {
                     save(true);
                 }
             }),
-            button("main", this.isSingle ? "Créer une copie" : "Enregistrer", () => save(false)),
+            button("main", this.isSingle ? "Créer une copie" : "Enregistrer", () => isReady() && save(false)),
         ].filter(Boolean));
         const result = await dialog.done;
         if (result) {
+            const before = this.files.reduce((sum, file) => sum + file.size, 0);
             this.dialog.close();
-            showSaved(result);
+            showSaved(result, !shrink.checked ? "" : result.size < before * 0.95
+                ? " Taille : " + formatSize(result.size) + " au lieu de " + formatSize(before) + "."
+                : " Sa taille ne peut presque pas être réduite.");
         }
     }
 }
@@ -456,12 +415,12 @@ class PDFScreen extends Screen {
 // Let the user draw a signature. The strokes are relative to its size.
 async function drawSignature() {
     const dialog = new Dialog();
-    let color = BLUE;
+    let color = INKS[1][1];
     let lines = [];
     const thickness = 2.6;
-    const pad = svgElement("svg", { class: "pad strokes", role: "img", "aria-label": "Signature" });
+    const pad = svgElement("svg", { class: "pad", role: "img", "aria-label": "Signature" });
     const draw = () => pad.replaceChildren(...lines.map(points => svgElement("path", {
-        d: strokePath(points), stroke: cssColor(color), "stroke-width": thickness,
+        class: "stroke", d: strokePath(points), stroke: cssColor(color), "stroke-width": thickness,
     })));
     let current = null;
     const add = event => {
@@ -496,14 +455,10 @@ async function drawSignature() {
     pad.addEventListener("pointerup", end);
     pad.addEventListener("pointercancel", end);
 
-    const colors = [[BLUE, "Bleu"], [BLACK, "Noir"]].map(([value, label]) => el("button.chip", {
-        type: "button", "aria-pressed": value === color,
-        onclick: event => {
-            color = value;
-            colors.forEach(chip => chip.setAttribute("aria-pressed", chip === event.currentTarget));
-            draw();
-        },
-    }, label));
+    const colors = swatches(INKS, color, value => {
+        color = value;
+        draw();
+    });
     const keep = el("input", { type: "checkbox", checked: !!home.prefs.signature });
     dialog.show("Votre signature", [
         pad,

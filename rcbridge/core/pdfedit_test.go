@@ -10,6 +10,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -112,14 +113,14 @@ func TestPDF(t *testing.T) {
 	a.noError(png.Encode(&encoded, picture))
 	c := a.write(a.pc+"/c.png", encoded.String())
 	a.host.Next = func() []string { return []string{b, c} }
-	expect(t, len(a.mustCall("pdf.add", params{"id": doc}).([]any)), 2)
+	expect(t, len(a.mustCall("pdf.add", params{"id": doc}).(map[string]any)["files"].([]any)), 2)
 	expect(t, save("réuni", page(1, 1, 0), page(0, 1, 0), page(2, 0, 0), page(1, 0, 0), page(0, 0, 1)), "700 300 600 100 200@90")
 
 	// The pages that were scanned.
 	a.mustCall("scan.start", params{"id": "Un:"})
 	a.noError(os.WriteFile(a.scanner.cameraPath(), scenePhoto(t, 0, 600, 800), 0o600))
 	a.mustCall("scan", params{})
-	expect(t, a.mustCall("pdf.addScan", params{"id": doc}).([]any)[0].(map[string]any)["count"], 1)
+	expect(t, a.mustCall("pdf.addScan", params{"id": doc}).(map[string]any)["files"].([]any)[0].(map[string]any)["count"], 1)
 	expect(t, a.mustCall("scan", params{}), nil)
 	expect(t, save("scan", page(0, 0, 0), page(3, 0, 0)), "200 566")
 
@@ -145,7 +146,8 @@ func TestPDF(t *testing.T) {
 	}
 	doc, _ = open(id)
 	input["doc"] = doc
-	expect(t, a.mustCall("pdf.save", input), params{"id": id, "name": "a.pdf", "dir": "Un:"})
+	replaced := a.mustCall("pdf.save", input).(map[string]any)
+	expect(t, []any{replaced["id"], replaced["name"], replaced["dir"]}, []any{id, "a.pdf", "Un:"})
 	expect(t, describePDF(t, read(id)), "100")
 	a.mustCall("pdf.close", params{"id": doc})
 	if left, _ := os.ReadDir(filepath.Join(a.dir, "pdf")); len(left) > 0 {
@@ -168,9 +170,16 @@ func TestPDF(t *testing.T) {
 	conf := model.NewStatelessConfiguration()
 	conf.UserPW, conf.OwnerPW = "secret", "secret"
 	a.noError(api.EncryptFile(context.Background(), b, a.pc+"/chiffré.pdf", conf))
-	if _, message := a.call("pdf.open", params{"ids": []string{a.pc + "/chiffré.pdf"}}); message != string(errPDF) {
-		t.Fatal(message)
+	locked := a.mustCall("pdf.open", params{"ids": []string{b, a.pc + "/chiffré.pdf"}}).(map[string]any)
+	expect(t, []any{locked["locked"], locked["wrong"], locked["files"]}, []any{"chiffré.pdf", false, nil})
+	doc = locked["doc"].(string)
+	expect(t, a.mustCall("pdf.unlock", params{"id": doc, "password": "Secret"}), params{"locked": "chiffré.pdf", "wrong": true})
+	expect(t, len(a.mustCall("pdf.unlock", params{"id": doc, "password": "secret"}).(map[string]any)["files"].([]any)), 2)
+	expect(t, save("ouvert", page(1, 1, 0), page(0, 0, 0)), "700 100")
+	if _, message := a.call("pdf.unlock", params{"id": doc, "password": "secret"}); message == "" {
+		t.Fatal("nothing is locked")
 	}
+	a.mustCall("pdf.close", params{"id": doc})
 	// Everybody can read this one, but the author doesn't want any changes.
 	conf = model.NewStatelessConfiguration()
 	conf.OwnerPW, conf.Permissions = "secret", model.PermissionsNone
@@ -186,7 +195,7 @@ func TestPDF(t *testing.T) {
 	a.noError(api.EncryptFile(context.Background(), b, a.pc+"/formulaire.pdf", conf))
 	doc, _ = open(a.pc + "/formulaire.pdf")
 	signed := page(0, 0, 0)
-	signed["strokes"] = []params{{"points": [][2]float64{{0.1, 0.1}, {0.2, 0.3}, {0.3, 0.1}}, "width": 0.01, "color": []int{0, 0, 0}}}
+	signed["marks"] = []params{{"box": [][2]float64{{0, 0}, {1, 0}, {0, 1}}, "strokes": []params{{"points": [][2]float64{{0.1, 0.1}, {0.2, 0.3}, {0.3, 0.1}}, "width": 0.01, "color": []int{0, 0, 0}}}}}
 	expect(t, save("signé", signed, page(0, 1, 0)), "100 700")
 	if _, message := a.call("pdf.save", params{"doc": doc, "name": "x", "target": "Un:", "pages": []params{page(0, 1, 0), page(0, 0, 0)}}); message != string(errPDFProtected) {
 		t.Fatal(message)
@@ -200,7 +209,10 @@ func TestPDFStrokes(t *testing.T) {
 		t.Log("pages can't be drawn here")
 	}
 	dir := t.TempDir()
-	stroke := pdfStroke{Points: [][2]float64{{0.2, 0.1}, {0.3, 0.1}, {0.4, 0.1}, {0.4, 0.15}}, Width: 0.02, Color: [3]float64{1, 0, 0}}
+	mark := pdfMark{
+		Box:     [3][2]float64{{0.2, 0.1}, {0.4, 0.1}, {0.2, 0.15}},
+		Strokes: []pdfStroke{{Points: [][2]float64{{0, 0}, {0.5, 0}, {1, 0}, {1, 1}}, Width: 0.1, Color: pdfColor{1, 0, 0}}},
+	}
 
 	for rotation := range 4 {
 		data := numberedPDF(t, 600)
@@ -222,10 +234,10 @@ func TestPDFStrokes(t *testing.T) {
 		}
 
 		for _, pages := range [][]pdfPage{
-			{{Strokes: []pdfStroke{stroke}}},
-			{{File: 0, Turns: 1, Strokes: []pdfStroke{stroke}}, {File: 1}},
+			{{Marks: []pdfMark{mark}}},
+			{{File: 0, Turns: 1, Marks: []pdfMark{mark}}, {File: 1}},
 		} {
-			result, err := assemble([]*pdfFile{{path: path, Count: 1}, {path: path, Count: 1}}, pages)
+			result, err := assemble([]*pdfFile{{path: path, Count: 1}, {path: path, Count: 1}}, nil, pages)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -273,6 +285,201 @@ func TestContains(t *testing.T) {
 			if err != nil || found != expected {
 				t.Error(size, len(input), found, err)
 			}
+		}
+	}
+}
+
+// Draw a page. Returns nothing if that isn't possible here.
+func drawTestPage(t *testing.T, path string, width int, options ...string) image.Image {
+	t.Helper()
+	if _, err := exec.LookPath("pdftoppm"); err != nil {
+		t.Log("pages can't be drawn here")
+		return nil
+	}
+	arguments := append([]string{"-png", "-singlefile", "-scale-to-x", fmt.Sprint(width), "-scale-to-y", "-1"}, options...)
+	if message, err := exec.Command("pdftoppm", append(arguments, path, path)...).CombinedOutput(); err != nil {
+		t.Fatal(string(message))
+	}
+	data, err := os.ReadFile(path + ".png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	picture, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return picture
+}
+
+func TestPDFMarks(t *testing.T) {
+	a := newTestAppFor(t, "android", map[string]string{"Un": fakeCloud})
+	white := image.NewGray(image.Rect(0, 0, 1000, 1414))
+	for i := range white.Pix {
+		white.Pix[i] = 255
+	}
+	// A black line.
+	for x := range 1000 {
+		for y := 700; y < 720; y++ {
+			white.SetGray(x, y, color.Gray{})
+		}
+	}
+	var data bytes.Buffer
+	pdf := newPDF(&data)
+	for range 2 {
+		a.noError(pdf.addPage(white))
+	}
+	a.noError(pdf.close())
+	doc := a.mustCall("pdf.open", params{"ids": []string{a.write(a.pc+"/a.pdf", data.String())}}).(map[string]any)["doc"].(string)
+
+	// The left half is transparent.
+	stamp := image.NewNRGBA(image.Rect(0, 0, 200, 100))
+	for x := 100; x < 200; x++ {
+		for y := range 100 {
+			stamp.SetNRGBA(x, y, color.NRGBA{G: 255, A: 255})
+		}
+	}
+	var encoded bytes.Buffer
+	a.noError(png.Encode(&encoded, stamp))
+	picture := a.write(a.pc+"/tampon.png", encoded.String())
+	a.host.Next = func() []string { return nil }
+	expect(t, a.mustCall("pdf.image", params{"id": doc}), nil)
+	a.host.Next = func() []string { return []string{picture} }
+	expect(t, a.mustCall("pdf.image", params{"id": doc}), params{"image": 1, "width": 200, "height": 100})
+	resource, err := a.Load("/pdf", doc+"/image/1")
+	a.noError(err)
+	expect(t, resource.Type, "image/png")
+	for _, number := range []string{"0", "2", "x"} {
+		if _, err := a.Load("/pdf", doc+"/image/"+number); err == nil {
+			t.Fatal(number)
+		}
+	}
+
+	text := a.mustCall("pdf.text", params{"text": "Évelyne Çelik, 12 € œuvre\n№ 5"}).(map[string]any)
+	expect(t, text["height"], 2.5)
+	if !strings.HasPrefix(text["path"].(string), "M") || text["width"].(float64) < 8 || text["width"].(float64) > 16 {
+		t.Fatal(text)
+	}
+	for _, wrong := range []string{"", " \n ", "日本", "🙂", strings.Repeat("x", 6000)} {
+		if _, message := a.call("pdf.text", params{"text": wrong}); message == "" {
+			t.Fatal(wrong)
+		}
+	}
+
+	box := func(x, y, width, height float64) [][2]float64 {
+		return [][2]float64{{x, y}, {x + width, y}, {x, y + height}}
+	}
+	marks := []params{
+		{"box": box(0.1, 0.1, 0.4, 0.1), "image": 1},
+		{"box": box(0.1, 0.3, 0.2, 0.1), "text": "I", "color": []int{0, 0, 1}},
+		{"box": box(0.1, 0.45, 0.8, 0.1), "highlight": true, "strokes": []params{
+			{"points": [][2]float64{{0, 0.5}, {1, 0.5}}, "width": 0.1, "color": []int{1, 1, 0}}}},
+	}
+	page := params{"file": 0, "page": 0, "marks": marks}
+	save := func(name string, options params) (string, map[string]any) {
+		t.Helper()
+		input := params{"doc": doc, "name": name, "target": a.pc, "pages": []params{page, {"file": 0, "page": 1, "marks": marks[:1]}}}
+		for key, value := range options {
+			input[key] = value
+		}
+		result := a.mustCall("pdf.save", input).(map[string]any)
+		return result["id"].(string), result
+	}
+	path, _ := save("signé", nil)
+	if drawn := drawTestPage(t, path, 500); drawn != nil {
+		at := func(x, y float64) string {
+			r, g, b, _ := drawn.At(int(x*500), int(y*float64(drawn.Bounds().Dy()))).RGBA()
+			return fmt.Sprintf("%d%d%d", (r+0x4000)>>15, (g+0x4000)>>15, (b+0x4000)>>15)
+		}
+		// The colors are white, green, blue, yellow, and the line below the yellow.
+		expect(t, []string{at(0.2, 0.15), at(0.4, 0.15), at(0.2, 0.35), at(0.5, 0.48), at(0.5, 0.502), at(0.5, 0.6)},
+			[]string{"222", "020", "002", "220", "000", "222"})
+	}
+
+	// The password is needed for opening it again, and can be changed.
+	path, _ = save("secret", params{"password": "mot de passe é"})
+	content, err := os.ReadFile(path)
+	a.noError(err)
+	if !bytes.Contains(content, []byte("/Encrypt")) {
+		t.Fatal("not encrypted")
+	}
+	result := a.mustCall("pdf.open", params{"ids": []string{path}}).(map[string]any)
+	expect(t, result["locked"], "secret.pdf")
+	doc = result["doc"].(string)
+	expect(t, len(a.mustCall("pdf.unlock", params{"id": doc, "password": "mot de passe é"}).(map[string]any)["files"].([]any)), 1)
+	a.mustCall("pdf.save", params{"doc": doc, "replace": true, "password": "autre", "pages": []params{{"file": 0, "page": 1}}})
+	if _, err := readPDF(path, "mot de passe é"); err != errPDFPassword {
+		t.Fatal(err)
+	}
+	document, err := readPDF(path, "autre")
+	a.noError(err)
+	expect(t, document.PageCount, 1)
+
+	for _, wrong := range []params{{"image": 2}, {"image": -1}, {"box": box(1e9, 0, 1, 1), "text": "x"}, {"text": "日"}} {
+		if _, message := a.call("pdf.save", params{"doc": doc, "name": "x", "target": a.pc, "pages": []params{{"file": 0, "page": 0, "marks": []params{wrong}}}}); message == "" {
+			t.Fatal(wrong)
+		}
+	}
+}
+
+func TestShrinkPDF(t *testing.T) {
+	a := newTestAppFor(t, "android", map[string]string{"Un": fakeCloud})
+	// Something like a photo.
+	photo := func(width, height int) *image.RGBA {
+		picture := image.NewRGBA(image.Rect(0, 0, width, height))
+		for y := range height {
+			for x := range width {
+				picture.SetRGBA(x, y, color.RGBA{uint8(x*255/width) ^ uint8(x*y%23), uint8(y * 255 / height), uint8(x * y % 61), 255})
+			}
+		}
+		return picture
+	}
+	source := photo(2400, 3000)
+	gray := image.NewGray(source.Rect)
+	for i := range gray.Pix {
+		gray.Pix[i] = source.Pix[4*i]
+	}
+	bits := toInk(gray)
+	var data bytes.Buffer
+	pdf := newPDF(&data)
+	for _, page := range []image.Image{source, gray, bits} {
+		a.noError(pdf.addPage(page))
+	}
+	a.noError(pdf.close())
+	path := a.write(a.pc+"/grand.pdf", data.String())
+
+	doc := a.mustCall("pdf.open", params{"ids": []string{path}}).(map[string]any)["doc"].(string)
+	pages := []params{{"file": 0, "page": 0}, {"file": 0, "page": 1}, {"file": 0, "page": 2}}
+	result := a.mustCall("pdf.save", params{"doc": doc, "name": "petit", "target": a.pc, "pages": pages, "shrink": true}).(map[string]any)
+	small := result["id"].(string)
+	info, err := os.Stat(small)
+	a.noError(err)
+	expect(t, result["size"], info.Size())
+	if int(info.Size()) > data.Len()/2 {
+		t.Fatal(data.Len(), info.Size())
+	}
+
+	document, err := readPDF(small, "")
+	a.noError(err)
+	widths := map[int]int{}
+	for _, entry := range document.Table {
+		if stream, ok := entry.Object.(types.StreamDict); ok && stream.Image() {
+			widths[*stream.IntEntry("Width")]++
+		}
+	}
+	// Black and white images are already as small as possible.
+	expect(t, widths, map[int]int{1400: 2, 2400: 1})
+	before, after := drawTestPage(t, path, 300), drawTestPage(t, small, 300)
+	if before != nil {
+		sum := 0.0
+		for y := range before.Bounds().Dy() {
+			for x := range 300 {
+				_, g1, _, _ := before.At(x, y).RGBA()
+				_, g2, _, _ := after.At(x, y).RGBA()
+				sum += math.Abs(float64(g1)-float64(g2)) / 0xffff
+			}
+		}
+		if average := sum / float64(300*before.Bounds().Dy()); average > 0.02 {
+			t.Fatal("the page looks different", average)
 		}
 	}
 }

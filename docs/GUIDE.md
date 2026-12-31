@@ -168,16 +168,30 @@ Pour le changer, touchez **Modifier**, puis une ou plusieurs pages :
 - **Déplacer** : au début, à la fin, ou à la position de votre choix.
 - **Supprimer** : la flèche en haut annule le dernier changement.
 - **Ajouter** : un autre PDF, une image, ou une feuille à scanner. Les pages arrivent après la page choisie, sinon à la fin.
-- **Signer** (une seule page choisie) : dessinez votre signature avec le doigt, placez-la, puis touchez **Signer**. Le rond bleu change sa taille.
+- **Annoter** (une seule page choisie) : ouvre la page en grand, avec les outils ci-dessous.
 
-Touchez enfin **Enregistrer**. **Créer une copie** garde l'original ; **Remplacer l'original** est définitif.
+| Outil | Ce qu'il fait |
+|---|---|
+| **Texte** | Écrit sur la page, par exemple dans un formulaire. **Date du jour** ajoute la date. |
+| **Cocher** | Pose une coche ou une croix là où vous touchez. |
+| **Surligner** | Glissez le doigt sur le texte : il reste lisible dessous. |
+| **Dessiner** | Trait fin ou épais, pour entourer ou faire une flèche. |
+| **Signer** | Dessinez votre signature avec le doigt, puis placez-la. |
+| **Image** | Ajoute un tampon, un logo ou une photo. |
+
+Touchez un ajout pour le déplacer, changer sa taille avec le rond bleu, ou le supprimer. Si un outil est allumé, touchez-le d'abord pour l'éteindre. Deux doigts agrandissent la page, ce qui aide à viser juste. Un doigt glissé vers le côté passe à la page suivante. Terminez par **OK**.
+
+Touchez enfin **Enregistrer**. **Créer une copie** garde l'original ; **Remplacer l'original** est définitif. Deux options :
+
+- **Réduire la taille** : utile pour un envoi par mail. Les photos et les scans en couleur deviennent un peu moins nets. Un PDF qui ne contient que du texte ne change presque pas.
+- **Protéger par un mot de passe** : le PDF le demandera partout, dans MesDrives comme dans les autres applis. Si vous l'oubliez, le PDF est perdu. Donnez-le par un autre moyen que le message qui contient le PDF.
 
 **Réunir plusieurs PDF ou images** : appui long sur le premier, touchez les autres, puis **Plus d'actions** (trois points) et **Réunir en un PDF**.
 
 - **Signature** : c'est un dessin, pas une signature électronique certifiée. Certains documents officiels demandent un service certifié.
-- **La garder** : si vous cochez la case, votre signature reste dans l'appli pour la prochaine fois. Pour l'oublier : **Changer de signature**, décochez la case et dessinez-en une nouvelle.
+- **La garder** : si vous cochez la case, votre signature reste dans l'appli pour la prochaine fois. Pour l'oublier : touchez la signature sur la page, puis **Changer**, décochez la case et dessinez-en une nouvelle.
 - **Vie privée** : tout se fait dans le téléphone. Les copies de travail sont effacées à la fermeture du PDF.
-- **Limites** : le texte existant ne peut pas être réécrit. Un PDF protégé par un mot de passe ne s'ouvre pas ici, et celui dont l'auteur interdit les changements peut seulement être lu. Au-delà de 150 Mo, l'enregistrement est refusé.
+- **Limites** : le texte existant ne peut pas être réécrit, et le texte ajouté ne peut pas être copié ni recherché. Un ajout ne cache pas vraiment ce qui est dessous : ne l'utilisez pas pour masquer une information. Un PDF dont l'auteur interdit les changements peut seulement être lu. Au-delà de 150 Mo, l'enregistrement est refusé.
 - **Si l'appli se ferme** avant l'enregistrement, les changements du PDF sont perdus, mais l'original reste intact.
 
 ### Les favoris

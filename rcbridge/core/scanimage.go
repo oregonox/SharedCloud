@@ -469,6 +469,42 @@ func (q corners) isValid() bool {
 	return true
 }
 
+// How much higher than wide the page really is. Sides that are farther away or
+// that aren't seen from exactly above look shorter in the photo.
+//
+// See "Whiteboard scanning and image enhancement" by Zhang and He. The focal
+// length isn't calculated from the corners like there because small mistakes would
+// change it a lot, and it is nearly the same for the main camera of all phones.
+func pageRatio(p corners, w float64, h float64) float64 {
+	focal := 0.6 * math.Hypot(w, h)
+	type vector [3]float64
+	cross := func(a, b vector) vector {
+		return vector{a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]}
+	}
+	dot := func(a, b vector) float64 { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2] }
+	var m [4]vector
+	for i := range p {
+		m[i] = vector{(p[i].X - w/2) / focal, (p[i].Y - h/2) / focal, 1}
+	}
+	// The directions of the upper and left side in the room.
+	diagonal := cross(m[0], m[2])
+	k1 := dot(diagonal, m[3]) / dot(cross(m[1], m[2]), m[3])
+	k3 := dot(diagonal, m[1]) / dot(cross(m[3], m[2]), m[1])
+	var right, down vector
+	for i := range 3 {
+		right[i], down[i] = k1*m[1][i]-m[0][i], k3*m[3][i]-m[0][i]
+	}
+	ratio := math.Sqrt(dot(down, down) / dot(right, right))
+
+	side := func(a, b int) float64 { return math.Hypot(p[a].X-p[b].X, p[a].Y-p[b].Y) }
+	seen := (side(0, 3) + side(1, 2)) / (side(0, 1) + side(3, 2))
+	if !(ratio > seen/2.5 && ratio < seen*2.5) {
+		// The photo wasn't taken like that.
+		return seen
+	}
+	return ratio
+}
+
 // Cut out the page as if it was photographed from exactly above.
 func straighten(photo *image.RGBA, q corners) *image.RGBA {
 	w, h := float64(photo.Rect.Dx()), float64(photo.Rect.Dy())
@@ -478,11 +514,18 @@ func straighten(photo *image.RGBA, q corners) *image.RGBA {
 	}
 	side := func(a, b int) float64 { return math.Hypot(p[a].X-p[b].X, p[a].Y-p[b].Y) }
 	width, height := max(side(0, 1), side(3, 2)), max(side(0, 3), side(1, 2))
-	// The angle of the camera changes the ratio. This is almost always A4.
-	if ratio := height / width; ratio > 1.29 && ratio < 1.56 {
-		height = width * a4Ratio
-	} else if ratio > 1/1.56 && ratio < 1/1.29 {
-		width = height * a4Ratio
+	ratio := pageRatio(p, w, h)
+	// The rest is not exact, but this is almost always A4.
+	if ratio > 1.33 && ratio < 1.53 {
+		ratio = a4Ratio
+	} else if ratio > 1/1.53 && ratio < 1/1.33 {
+		ratio = 1 / a4Ratio
+	}
+	// Don't lose details in any direction.
+	if height < width*ratio {
+		height = width * ratio
+	} else {
+		width = height / ratio
 	}
 	scale := min(1, maxPageSize/max(width, height))
 	tw, th := max(8, int(width*scale)), max(8, int(height*scale))

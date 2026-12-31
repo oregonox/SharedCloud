@@ -623,6 +623,7 @@ class SharedTest {
                 return images.length > 0 && images.some(i => i.naturalWidth > 0);
             })()""") == "true"
         }
+        val density = appContext.resources.displayMetrics.density
         createPDF(File(cloudDir, "Contrat.pdf"))
         apps.picked = Intent().setData(CloudStore.uri("$CLOUD:Contrat.pdf"))
 
@@ -647,18 +648,27 @@ class SharedTest {
         tap("Tourner")
         tap("Page 2")
         tap("Page 1")
+        tap("Annoter")
+        waitFor("Page 1 sur 2")
+        waitForPages()
+        tap("Texte")
+        waitFor("Écrire sur la page")
+        js("document.querySelector('dialog textarea').value = 'Lu et approuvé, Évelyne'")
+        tap("Rouge")
+        tap("Placer")
+        waitFor("Supprimer")
+        tap("Surligner")
+        touch("Annotations", 40, moves = (0..20).map { 4f * it * density to 0f })
         tap("Signer")
         waitFor("Votre signature")
-        val density = appContext.resources.displayMetrics.density
         touch("Signature", 40, moves = (0..40).map {
             2.5f * it * density to (40 * Math.sin(it / 4.0)).toFloat() * density
         })
         screenshot("22-signature")
         tap("Continuer")
-        waitFor("Placer la signature")
-        waitForPages()
-        screenshot("23-placer")
-        tap("Signer")
+        waitFor("Changer")
+        screenshot("23-annoter")
+        tap("OK")
         waitFor("1 page choisie")
         waitForPages()
         screenshot("24-pages-pdf")
@@ -692,12 +702,34 @@ class SharedTest {
                     val pixels = IntArray(595 * 842)
                     bitmap.getPixels(pixels, 0, 595, 0, 0, 595, 842)
                     assertTrue(pixels.count { Color.blue(it) > Color.red(it) + 60 } > 50)
+                    assertTrue(pixels.count { Color.red(it) > Color.green(it) + 60 && Color.blue(it) < 120 } > 50)
+                    // The highlighter.
+                    assertTrue(pixels.count { Color.green(it) > Color.blue(it) + 100 } > 200)
                 }
                 it.openPage(1).use { page -> assertTrue(page.width > page.height) }
             }
         } finally {
             file.delete()
         }
+
+        // Protect it with a password and open it again.
+        tap("Contrat modifié.pdf")
+        waitFor("1 / 2")
+        tap("Modifier")
+        tap("Enregistrer")
+        tap("Protéger par un mot de passe")
+        js("""document.querySelectorAll('dialog input[type=password]')
+            .forEach(input => input.value = 'un mot de passe')""")
+        js("document.querySelector('dialog:last-of-type input').value = 'Secret'")
+        tap("Créer une copie")
+        waitFor("Secret.pdf")
+        tap("Secret.pdf")
+        waitFor("PDF protégé")
+        js("document.querySelector('dialog input[type=password]').value = 'un mot de passe'")
+        tap("Ouvrir")
+        waitFor("1 / 2")
+        waitForPages()
+        screenshot("26-mot-de-passe")
     }
 
     @Test

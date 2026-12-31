@@ -874,8 +874,17 @@ func (a *App) addHandlers() {
 		"pdf.add":     with(func(p idArgs) (any, error) { return a.pdf.add(p.ID) }),
 		"pdf.addScan": with(func(p idArgs) (any, error) { return a.pdf.addScan(p.ID) }),
 		"pdf.save":    with(func(p pdfSave) (any, error) { return a.pdf.save(p) }),
-		"pdf.close":   with(func(p idArgs) (any, error) { return nil, a.pdf.close(p.ID) }),
-		"created":     with(func(p idArgs) (any, error) { return listCreated(p.ID) }),
+		"pdf.unlock":  with(func(p struct{ ID, Password string }) (any, error) { return a.pdf.unlock(p.ID, p.Password) }),
+		"pdf.image":   with(func(p idArgs) (any, error) { return a.pdf.addImage(p.ID) }),
+		"pdf.text": with(func(p struct{ Text string }) (any, error) {
+			outline, err := newOutline(p.Text)
+			if err != nil {
+				return nil, err
+			}
+			return params{"path": outline.svg(), "width": outline.width, "height": outline.height}, nil
+		}),
+		"pdf.close": with(func(p idArgs) (any, error) { return nil, a.pdf.close(p.ID) }),
+		"created":   with(func(p idArgs) (any, error) { return listCreated(p.ID) }),
 		"mkdir": with(func(p nameArgs) (any, error) {
 			if err := checkNewName(p.ID, p.Name, ""); err != nil {
 				return nil, err

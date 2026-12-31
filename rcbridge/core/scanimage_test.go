@@ -163,3 +163,46 @@ func TestDetectPage(t *testing.T) {
 		detectPage(image.NewRGBA(image.Rect(0, 0, size[0], size[1])))
 	}
 }
+
+func TestPageRatio(t *testing.T) {
+	const width, height = 3000.0, 4000.0
+	// Photograph a sheet that is tilted around a line in this direction.
+	project := func(sheetWidth, sheetHeight, tilt, direction, focal float64) corners {
+		kx, ky := math.Cos(direction), math.Sin(direction)
+		var p corners
+		for i, corner := range [4][2]float64{{-1, -1}, {1, -1}, {1, 1}, {-1, 1}} {
+			x, y := corner[0]*sheetWidth/2, corner[1]*sheetHeight/2
+			along := kx*x + ky*y
+			px := x*math.Cos(tilt) + kx*along*(1-math.Cos(tilt))
+			py := y*math.Cos(tilt) + ky*along*(1-math.Cos(tilt))
+			z := 420 + (kx*y-ky*x)*math.Sin(tilt)
+			scale := focal * math.Hypot(width, height) / z
+			p[i] = point{width/2 + px*scale, height/2 + py*scale}
+		}
+		return p
+	}
+	for _, sheet := range [][2]float64{{210, 297}, {297, 210}, {80, 200}, {150, 150}} {
+		for _, tilt := range []float64{0, 0.2, 0.5, 0.75} {
+			for direction := 0.0; direction < 6; direction += 0.5 {
+				expected := sheet[1] / sheet[0]
+				ratio := pageRatio(project(sheet[0], sheet[1], tilt, direction, 0.6), width, height)
+				if math.Abs(ratio/expected-1) > 1e-6 {
+					t.Fatal(sheet, tilt, direction, ratio)
+				}
+				// Other cameras are close enough.
+				ratio = pageRatio(project(sheet[0], sheet[1], tilt, direction, 0.53), width, height)
+				if math.Abs(ratio/expected-1) > 0.07 {
+					t.Fatal(sheet, tilt, direction, ratio)
+				}
+			}
+		}
+	}
+	// The whole photo.
+	if ratio := pageRatio(corners{{0, 0}, {width, 0}, {width, height}, {0, height}}, width, height); math.Abs(ratio-height/width) > 1e-9 {
+		t.Fatal(ratio)
+	}
+	// The corners of the photo in the test for Android.
+	if ratio := pageRatio(corners{{520, 480}, {2500, 560}, {2760, 3500}, {260, 3420}}, width, height); ratio < 1.33 || ratio > 1.5 {
+		t.Fatal(ratio)
+	}
+}
