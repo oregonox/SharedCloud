@@ -20,11 +20,14 @@ const FOLDER_ICONS = { desktop: "desktop", documents: "file", downloads: "downlo
 // Asking the clouds for all creation dates would take too long.
 const MAX_CREATED_DIRS = 50;
 
+// How long to wait for a cloud before showing what is kept on the device.
+const KEPT_DELAY = 2500;
+
 // Phones need too long for showing thousands of rows at once.
 const ROWS_AT_ONCE = 200;
 
-let home = { places: [], hidden: [], favorites: [], contents: [], prefs: {}, common: { clouds: [] }, device: {} };
-// What is shown: { page: "common" | "all" | "favorites" | "photos" | "dir" | "settings", id }.
+let home = { places: [], hidden: [], favorites: [], contents: [], offline: [], prefs: {}, common: { clouds: [] }, device: {} };
+// What is shown: { page: "common" | "all" | "favorites" | "offline" | "photos" | "dir" | "settings", id }.
 let view = { page: "all" };
 let past = [];
 let listing = { items: [], failures: [], loading: false, places: new Set() };
@@ -149,6 +152,8 @@ function renderSidebar() {
     // They are added in the menu of a file, so there is no need for an empty page.
     const favorites = (home.favorites.length > 0 || view.page === "favorites")
         && entry("Favoris", "star", { page: "favorites" });
+    const kept = (home.offline.length > 0 || view.page === "offline")
+        && entry("Hors connexion", "offline", { page: "offline" });
     const allPhotos = entry("Photos", "image", { page: "photos" });
     const place = (p, className) => entry(p.name, placeIcon(p), { page: "dir", id: p.id }, className);
 
@@ -164,6 +169,7 @@ function renderSidebar() {
             entry("Tout", "all", { page: "all" }),
             allPhotos,
             favorites,
+            kept,
             home.places.filter(isDevicePlace).map(p => place(p)),
             vaults.map(p => place(p)),
             clouds.map(p => place(p)),
@@ -179,6 +185,7 @@ function renderSidebar() {
             entry("Tout", "folder", { page: "all" }),
             allPhotos,
             favorites,
+            kept,
             clouds.length + vaults.length > 0 && el("h2", {}, "Clouds"),
             clouds.flatMap(c => [place(c), ...vaults.filter(v => vaultCloud(v) === c.name).map(v => place(v, ".nested"))]),
             orphans.map(v => place(v)),
@@ -233,6 +240,7 @@ function viewMenu() {
         dir && ["Nouveau dossier", "folder", createFolder],
         !home.common.active && ["Dossier chiffré dans tous mes clouds", "lock", setupCommon],
         favoriteDirEntry(),
+        offlineDirEntry(),
         gridEntry(),
         shown.some(item => !item.isPlace) && ["Tout sélectionner", "copy", selectAll],
         [home.prefs.hidden ? "Masquer les fichiers cachés" : "Afficher les fichiers cachés", "eye", toggleHidden],
@@ -257,6 +265,7 @@ function selectionMenu() {
     openMenu(0, 0, [
         mergeEntry(items),
         favoriteEntry(items),
+        offlineEntry(items),
         single && ["Renommer", "edit", renameSelection],
         items.some(item => !isLocal(item.id)) && ["Télécharger", "download", downloadSelection],
         onPhone() && items.every(item => !item.dir) && ["Partager", "share", shareSelection],
@@ -264,7 +273,7 @@ function selectionMenu() {
             clearSelection();
             openItem(single, { choose: true });
         }],
-        single && (searching || ["favorites", "photos"].includes(view.page)) && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: single.parent })],
+        single && (searching || ["favorites", "offline", "photos"].includes(view.page)) && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: single.parent })],
         ["Tout sélectionner", "copy", selectAll],
     ]);
 }
@@ -302,6 +311,8 @@ function renderCrumbs() {
         add("Tout", refresh);
     } else if (view.page === "favorites") {
         add("Favoris", refresh);
+    } else if (view.page === "offline") {
+        add("Hors connexion", refresh);
     } else if (view.page === "photos") {
         add("Photos", refresh);
     } else {
@@ -414,6 +425,9 @@ async function load(forget = false) {
     if (view.page === "favorites") {
         return loadFavorites(own, forget);
     }
+    if (view.page === "offline") {
+        return loadOffline(own, forget);
+    }
     if (view.page === "photos") {
         return loadPhotos(own, forget);
     }
@@ -456,15 +470,28 @@ async function load(forget = false) {
         publish();
     }
 
+    const parts = (place, items) => items.filter(visible).map(item => ({ ...item, parent: place.id, place }));
     await Promise.all(opened.map(async place => {
+        const showKept = async () => {
+            const items = await keptItems(place.id);
+            if (own === generation && !loaded.has(place.id) && items.length) {
+                loaded.set(place.id, parts(place, items));
+                return true;
+            }
+        };
+        // Without a connection, it takes long until it is certain that there is none.
+        const timer = setTimeout(async () => await showKept() && publish(), KEPT_DELAY);
         try {
             const items = await call("list", { id: place.id, forget });
             if (own !== generation) {
                 return;
             }
-            loaded.set(place.id, items.filter(visible).map(item => ({ ...item, parent: place.id, place })));
+            loaded.set(place.id, parts(place, items));
         } catch (error) {
-            failures.push({ name: place.name, message: error.message });
+            const hasKept = await showKept() || loaded.has(place.id);
+            failures.push({ name: place.name, message: error.message + (hasKept ? " Seuls les fichiers gardés hors connexion sont affichés." : "") });
+        } finally {
+            clearTimeout(timer);
         }
         if (own === generation) {
             pending--;
@@ -775,6 +802,7 @@ function hints() {
                 render();
             }), button("", "Choisir", accessDialog)));
     }
+    cards.push(...[backupHint(), offlineHint()].filter(Boolean));
     if (view.page === "common") {
         const [text, bad] = commonSummary();
         cards.push(el("div.card" + (bad ? ".bad" : ""), { id: "common-card" }, icon("sync"), el("p", {}, text),
@@ -783,7 +811,7 @@ function hints() {
     return cards;
 }
 
-const showsOrigin = () => searching || view.page === "all" || view.page === "favorites";
+const showsOrigin = () => searching || ["all", "favorites", "offline"].includes(view.page);
 
 function originCell(item) {
     if (item.isPlace) {
@@ -829,7 +857,8 @@ function thumbnail(item, path = "/thumbnail") {
 
 const rowIcon = item => el("span.thumb", {},
     hasThumbnail(item) && !item.missing ? thumbnail(item) : icon(itemIcon(item)),
-    isFavorite(item) && el("span.star", { title: "Favori" }, icon("star")));
+    isFavorite(item) && el("span.star", { title: "Favori" }, icon("star")),
+    offlineBadge(item));
 
 // There is no space for columns on small screens.
 function compactRow(item, index, date) {
@@ -884,7 +913,7 @@ function cellFor(item, index) {
         draggable: !item.isPlace && !touch.matches,
     },
     el("span.picture", {}, picture && !item.missing ? thumbnail(item, "/photo") : icon(itemIcon(item)),
-        isFavorite(item) && el("span.star", { title: "Favori" }, icon("star"))),
+        isFavorite(item) && el("span.star", { title: "Favori" }, icon("star")), offlineBadge(item)),
     !onPhotos() && el("span.name" + (item.hidden ? ".hidden-file" : ""), {}, item.name));
     if (!onPhotos() || index > 0 && monthOf(shown[index - 1]) === monthOf(item)) {
         return cell;
@@ -926,7 +955,8 @@ function renderFiles() {
     } else if (!shown.length && !(view.page === "common" && !currentDir())) {
         parts.push(el("div.empty", {}, onPhotos() ? "Aucune photo trouvée." : !searching ? listing.failures.length ? "" : view.page === "favorites"
             ? "Aucun favori. " + (compact.matches ? "Appuyez longuement sur un fichier ou un dossier, puis sur les trois points"
-                : "Faites un clic droit sur un fichier ou un dossier") + " : « Ajouter aux favoris »." : "Ce dossier est vide."
+                : "Faites un clic droit sur un fichier ou un dossier") + " : « Ajouter aux favoris »."
+            : view.page === "offline" ? "Aucun fichier n'est gardé hors connexion." : "Ce dossier est vide."
             : searching.query ? "Aucun fichier trouvé." : "Tapez une partie du nom. Les accents et les majuscules ne comptent pas."));
     }
     if (searching?.omitted > 0) {
@@ -1033,6 +1063,8 @@ async function openItem(item, options = {}) {
             if (await confirmDialog("Lancer ce programme ?", ["« " + item.name + " » n'est pas un simple document : il peut modifier votre PC. Ne l'ouvrez que si vous savez d'où il vient."], "Lancer")) {
                 await openItem(item, { ...options, confirmed: true });
             }
+        } else if (result?.offline) {
+            toast("Le cloud ne répond pas : voici la copie gardée sur " + thisDevice() + ". Vos changements n'y seront pas enregistrés.", 8000);
         } else if (result?.readOnly) {
             toast("Document Google ouvert en copie : les changements ne seront pas renvoyés dans le cloud.", 8000);
         }
@@ -1175,7 +1207,7 @@ function zoomable(image, step) {
     return stage;
 }
 
-function nameDialog(title, value, action, isDir) {
+function nameDialog(title, value, action, isDir, dir = currentDir()) {
     const dialog = new Dialog();
     const name = field("Nom", { value });
     dialog.show(title, name.element, [
@@ -1183,7 +1215,7 @@ function nameDialog(title, value, action, isDir) {
         button("main", action === "create" ? "Créer" : "Renommer", () => dialog.run(async () => {
             const text = name.input.value.trim();
             if (text !== value) {
-                await (action === "create" ? call("mkdir", { id: currentDir(), name: text }) : action(text));
+                await (action === "create" ? call("mkdir", { id: dir, name: text }) : action(text));
             }
             dialog.close(text);
         })),
@@ -1218,7 +1250,7 @@ async function changed() {
     if (photos) {
         photos.time = 0;
     }
-    if (home.favorites.length) {
+    if (home.favorites.length || home.offline.length) {
         // They may have another name now or be gone.
         await attempt(refreshHome);
     }
@@ -1238,6 +1270,10 @@ async function deleteSelection() {
     if (view.page === "favorites" && !searching) {
         lines.push("Cela supprime vraiment " + plural(items.length, "l'élément", "les éléments")
             + ", pas seulement le favori. Pour garder " + plural(items.length, "l'élément", "les éléments") + ", choisissez plutôt « Retirer des favoris ».");
+    }
+    if (view.page === "offline" && !searching) {
+        lines.push("Cela supprime vraiment " + plural(items.length, "l'élément", "les éléments")
+            + " du cloud. Pour retirer seulement la copie de " + thisDevice() + ", choisissez plutôt « Ne plus garder hors connexion ».");
     }
     if (items.some(item => isLocal(item.id))) {
         lines.push(onPhone() ? "Les fichiers du téléphone sont supprimés définitivement."
@@ -1451,11 +1487,11 @@ async function transferred({ move, result, changed, queued }) {
     if (photos) {
         photos.time = 0;
     }
-    if (move && home.favorites.length) {
+    if (move && (home.favorites.length || home.offline.length)) {
         await attempt(refreshHome);
     }
     const dir = currentDir();
-    if (onPhotos() ? !queued : searching || view.page === "favorites" ? move : view.page === "all" ? changed.some(id => isRoot(id) || placeOf(id)?.id === id) : changed.includes(dir)) {
+    if (onPhotos() ? !queued : searching || ["favorites", "offline"].includes(view.page) ? move : view.page === "all" ? changed.some(id => isRoot(id) || placeOf(id)?.id === id) : changed.includes(dir)) {
         searching ? startSearch(searching.everywhere) : load();
     }
 }

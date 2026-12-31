@@ -294,14 +294,7 @@ func (c *contents) moved(from string, to string) {
 	if !c.concerns(from) && !c.concerns(to) {
 		return
 	}
-	rename := func(id string) string {
-		if sameID(id, from) {
-			return to
-		} else if isInside(id, from) {
-			return childID(to, id[len(childID(from, "")):])
-		}
-		return id
-	}
+	rename := func(id string) string { return renamedID(id, from, to) }
 	c.app.state.change(func(s *stateData) {
 		folders := []string{}
 		for _, folder := range s.Contents {
@@ -419,12 +412,6 @@ func (c *contents) wait() {
 	}
 }
 
-// Whether downloading is free. Only phones know that.
-func (c *contents) isUnmetered() bool {
-	output, err := c.app.host.Call("unmetered", "{}")
-	return err != nil || output != "false"
-}
-
 func (c *contents) setStatus(change func(*contentStatus)) {
 	c.mutex.Lock()
 	change(&c.status)
@@ -494,7 +481,7 @@ func (c *contents) run() {
 	folders = c.folders()
 
 	waiting := false
-	if !c.isUnmetered() {
+	if !c.app.isUnmetered() {
 		folders = slices.DeleteFunc(slices.Clone(folders), func(id string) bool {
 			waiting = waiting || !isLocal(id)
 			return !isLocal(id)
@@ -614,7 +601,7 @@ func (c *contents) readAll(todo []Item, isCurrent func() bool) bool {
 			incomplete.Store(true)
 			break
 		}
-		if !isLocal(item.ID) && (metered.Load() || !c.isUnmetered()) {
+		if !isLocal(item.ID) && (metered.Load() || !c.app.isUnmetered()) {
 			if !metered.Swap(true) {
 				c.setStatus(func(s *contentStatus) { s.Waiting = true })
 			}
@@ -801,14 +788,27 @@ func (c *contents) search(query string, places []string, hidden bool) (*contentR
 func (a *App) moved(from string, to string) {
 	a.favoritesMoved(from, to)
 	a.contents.moved(from, to)
+	a.backup.moved(from, to)
+	a.offline.moved(from, to)
 }
 
 func (a *App) deleted(id string) {
 	a.favoritesDeleted(id)
 	a.contents.deleted(id)
+	a.backup.deleted(id)
+	a.offline.deleted(id)
+}
+
+// The files are still there, but nobody can open them here anymore.
+func (a *App) disconnected(remote string) {
+	a.contents.deleted(remote + ":")
+	// Encrypted folders in it.
+	a.contents.restart()
+	a.offline.deleted(remote + ":")
 }
 
 func (a *App) changed(ids ...string) {
 	a.common.changed(ids...)
 	a.contents.changed(ids...)
+	a.offline.changed(ids...)
 }

@@ -263,4 +263,9 @@
     <string name="shared_error_busy">Another choice is still open.</string>
     <string name="shared_error_no_camera">No camera app was found on this phone.</string>
     <string name="shared_error_start">MesDrives could not be started. Close the app and open it again.</string>
+    <string name="shared_receive_label">Save in MesDrives</string>
+    <string name="shared_backup_title">Backing up photos</string>
+    <string name="shared_offline_title">Downloading offline files</string>
+    <string name="shared_error_classic">This only works with the new interface. You can choose it in the settings of MesDrives.</string>
+    <string name="shared_error_receive">MesDrives has no access to this file.</string>
 </resources>

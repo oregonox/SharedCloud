@@ -272,4 +272,9 @@
     <string name="shared_error_busy">Un autre choix est encore ouvert.</string>
     <string name="shared_error_no_camera">Aucune appli d\'appareil photo n\'a été trouvée sur ce téléphone.</string>
     <string name="shared_error_start">MesDrives n\'a pas pu démarrer. Fermez l\'appli, puis rouvrez-la.</string>
+    <string name="shared_receive_label">Enregistrer dans MesDrives</string>
+    <string name="shared_backup_title">Sauvegarde des photos</string>
+    <string name="shared_offline_title">Téléchargement des fichiers hors connexion</string>
+    <string name="shared_error_classic">Cela fonctionne seulement avec le nouvel affichage. Choisissez-le dans les réglages de MesDrives.</string>
+    <string name="shared_error_receive">MesDrives n\'a pas accès à ce fichier.</string>
 </resources>

@@ -21,6 +21,9 @@ Ce qui change par rapport à RSAF :
 * explorateur de fichiers intégré : téléphone, clouds et dossiers chiffrés, avec copie et déplacement de l'un à l'autre ;
 * dossier commun gardé à l'identique dans tous les clouds, chiffré par l'appli sur Google Drive et kDrive ;
 * page de toutes les photos, mois par mois, et affichage de chaque dossier en grandes vignettes ;
+* sauvegarde automatique des nouvelles photos vers un cloud ou un dossier chiffré ;
+* fichiers et dossiers gardés hors connexion, dans des copies chiffrées sur l'appareil ;
+* enregistrement de ce que les autres applis partagent, directement dans un dossier, même chiffré (téléphone) ;
 * scanner de documents : photo, redressement automatique, PDF de plusieurs pages enregistré directement dans un dossier, même chiffré (téléphone) ;
 * PDF : lecture, pages à tourner, déplacer, supprimer ou réunir, texte, coches, surligneur, dessin, signature, images, mot de passe et réduction de la taille (téléphone) ;
 * favoris, pour retrouver ensemble des fichiers et dossiers de tous les clouds ;

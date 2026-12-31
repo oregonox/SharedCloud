@@ -38,7 +38,7 @@ type pdfImage struct {
 
 // Read any image that the app or the system knows.
 func (a *App) readPicture(id string, size int) (*image.RGBA, error) {
-	data, err := readImage(context.Background(), id)
+	data, err := a.readImage(context.Background(), id)
 	if err != nil {
 		return nil, tooLarge(err)
 	}

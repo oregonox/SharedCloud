@@ -39,6 +39,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.Semaphore
 
@@ -49,7 +50,7 @@ interface SharedScreen {
 
     fun hideFromScreenshots(hide: Boolean)
 
-    fun openFile(uri: Uri, mimeType: String, choose: Boolean)
+    fun openFile(uri: Uri, mimeType: String, choose: Boolean, writable: Boolean)
 
     fun shareFiles(uris: List<Uri>, mimeType: String)
 
@@ -168,6 +169,12 @@ class SharedCore private constructor(private val context: Context) : Host {
                         totalBytes = progress.getLong("totalBytes"),
                     ))
                 }
+                "backup", "offline" -> {
+                    val status = JSONObject(data)
+                    if (status.getBoolean("running")) {
+                        SharedService.publishBackground(status.getInt("done"), status.getInt("todo"))
+                    }
+                }
                 "transferred" -> {
                     val state = JSONObject(data)
                     val failures = state.getJSONObject("result").getJSONArray("failures").length()
@@ -199,7 +206,12 @@ class SharedCore private constructor(private val context: Context) : Host {
 
     override fun working(kind: String, active: Boolean) = SharedService.setWorking(
         context,
-        if (kind == "connect") SharedWork.CONNECT else SharedWork.TRANSFER,
+        when (kind) {
+            "connect" -> SharedWork.CONNECT
+            "backup" -> SharedWork.BACKUP
+            "offline" -> SharedWork.OFFLINE
+            else -> SharedWork.TRANSFER
+        },
         active,
     )
 
@@ -229,6 +241,7 @@ class SharedCore private constructor(private val context: Context) : Host {
             .put("places", places)
             .put("access", PhoneAccess.hasAll(context))
             .put("wifiOnly", prefs.commonWifiOnly)
+            .put("zone", TimeZone.getDefault().id)
             .toString()
     }
 
@@ -248,6 +261,10 @@ class SharedCore private constructor(private val context: Context) : Host {
             return OpenedFileProvider.uri(context, File(id))
         }
 
+        if (app.needsCopy(id)) {
+            return downloadedUri(id)
+        }
+
         val uri = CloudStore.uri(id)
         val projection = arrayOf(DocumentsContract.Document.COLUMN_SIZE)
         val size = context.contentResolver.query(uri, projection, null, null, null)?.use {
@@ -259,6 +276,11 @@ class SharedCore private constructor(private val context: Context) : Host {
 
         // Android refuses to read anything if the size is unknown, which is the case for Google
         // Docs.
+        return downloadedUri(id)
+    }
+
+    /** Other apps can't change this file in the cloud. */
+    private fun downloadedUri(id: String): Uri {
         val dir = File(FilesViewModel.openedDir(context), UUID.randomUUID().toString())
         if (!dir.mkdirs()) {
             throw IOException(context.getString(R.string.files_error_no_access))
@@ -301,17 +323,39 @@ class SharedCore private constructor(private val context: Context) : Host {
     private fun screen(): SharedScreen =
         screen ?: throw IOException(context.getString(R.string.shared_error_hidden))
 
-    override fun open(id: String, path: String, choose: Boolean) =
-        screen().openFile(shareableUri(id), item(id).mimeType, choose)
+    override fun open(id: String, path: String, choose: Boolean) {
+        val uri = shareableUri(id)
+        val isDownloaded = !isLocal(id) && uri.authority != BuildConfig.DOCUMENTS_AUTHORITY
+        // Changes would get lost.
+        screen().openFile(uri, item(id).mimeType, choose, !isDownloaded)
+    }
 
     override fun openURL(url: String) = screen().openUrl(url)
 
     override fun pick(title: String, multiple: Boolean): String {
         val uris = screen().pickFiles(multiple)
-        if (uris.isNotEmpty() && !SharedService.isWorking) {
+        releasePicked(uris)
+        return JSONArray(uris.map(documents::addPicked)).toString()
+    }
+
+    private fun releasePicked(newer: List<Uri>) {
+        if (newer.isNotEmpty() && !SharedService.isWorking) {
             documents.releasePicked()
         }
-        return JSONArray(uris.map(documents::addPicked)).toString()
+    }
+
+    /** Get the IDs of files from another app. Files that can't be read are left out. */
+    fun receive(uris: List<Uri>): List<String> {
+        releasePicked(uris)
+        return uris.mapNotNull {
+            try {
+                documents.addPicked(it)
+            } catch (e: Exception) {
+                // Other apps can throw anything.
+                Log.w(TAG, "Failed to receive a file", e)
+                null
+            }
+        }
     }
 
     override fun save(path: String, title: String, name: String): Boolean {
@@ -358,6 +402,12 @@ class SharedCore private constructor(private val context: Context) : Host {
                 return (connectivity.activeNetwork != null
                         && !connectivity.isActiveNetworkMetered).toString()
             }
+            "background" -> BackgroundJob.arrange(
+                context,
+                photos = args.getBoolean("photos"),
+                files = args.getBoolean("files"),
+                metered = args.getBoolean("metered"),
+            )
             "accessAll" -> screen().changeAccess()
             "addFolder" -> screen().addFolder()
             "removeFolder" -> PhoneAccess.folders(context)

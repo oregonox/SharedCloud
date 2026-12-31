@@ -145,6 +145,7 @@ function folderMenu(x, y) {
         dir && ["Ajouter des fichiers", "file", addFiles],
         dir && clipboard && ["Coller", "copy", paste, "Ctrl+V"],
         favoriteDirEntry(),
+        offlineDirEntry(),
         dir && isLocal(dir) && !onPhone() && ["Afficher dans l'Explorateur", "open", () => attempt(() => call("show", { id: dir }))],
         ["Actualiser", "refresh", refresh, "F5"],
     ]);
@@ -160,7 +161,7 @@ function itemMenu(item, x, y) {
         single && ["Ouvrir", "open", () => openItem(item), "Entrée"],
         single && (isImage(item) || isText(item)) && ["Aperçu", "eye", () => preview(item), "Espace"],
         single && !item.dir && ["Ouvrir avec…", "open", () => openItem(item, { choose: true })],
-        single && (searching || ["favorites", "photos"].includes(view.page)) && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: item.parent })],
+        single && (searching || ["favorites", "offline", "photos"].includes(view.page)) && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: item.parent })],
         single && isLocal(item.id) && !onPhone() && ["Afficher dans l'Explorateur", "open", () => attempt(() => call("show", { id: item.id }))],
         single && "-",
         ["Couper", "cut", () => copySelection(true), "Ctrl+X"],
@@ -168,6 +169,7 @@ function itemMenu(item, x, y) {
         items.some(i => !isLocal(i.id)) && [onPhone() ? "Télécharger" : "Télécharger sur le PC", "download", downloadSelection],
         "-",
         favoriteEntry(items),
+        offlineEntry(items),
         single && ["Renommer", "edit", renameSelection, "F2"],
         ["Supprimer", "delete", deleteSelection, "warn"],
     ]);
@@ -430,6 +432,8 @@ listen({
     transferred,
     common: commonChanged,
     contents: contentsChanged,
+    backup: backupChanged,
+    offline: offlineChanged,
     search: () => onPhotos() ? findPhotos() : findFiles(),
     auth: authEvent,
     scanning: data => scan?.progress(data),
@@ -449,7 +453,7 @@ listen({
 // Files may have been changed by other apps in the meantime.
 async function appResumed() {
     await attempt(refreshHome);
-    call("contents.check").catch(() => {});
+    call("resumed").catch(() => {});
     if (!inDialog() && !menu && !searching) {
         load();
     }

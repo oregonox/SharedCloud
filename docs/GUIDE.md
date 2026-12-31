@@ -142,6 +142,34 @@ Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifi
 
 Le mois vient de la date de modification du fichier, qui n'est pas toujours celle de la prise de vue. Les photos des clouds sont téléchargées pour être affichées : sans Wi-Fi, cela utilise votre forfait mobile. Les vignettes ne sont pas enregistrées sur l'appareil.
 
+### Sauvegarder les photos automatiquement
+
+1. **Paramètres** → **Photos et fichiers** → **Sauvegarde des photos** → **Activer**.
+2. Vérifiez le dossier des photos : `DCIM` est celui de l'appareil photo. **Ajouter un dossier** permet d'en choisir d'autres.
+3. **Choisir un dossier** : le cloud ou le dossier chiffré qui recevra les copies. **Nouveau dossier** en crée un.
+4. Choisissez **Toutes les photos** ou **Seulement les nouvelles**, puis touchez **Activer** en bas.
+
+- **Quand ?** Quelques minutes après une nouvelle photo, même si l'appli est fermée. Android choisit le moment exact et peut attendre plus longtemps pour économiser la batterie. Ouvrir MesDrives lance la copie tout de suite.
+- **Connexion** : seulement en Wi-Fi, sauf si vous cochez **Copier aussi avec les données mobiles**.
+- **Rangement** : un dossier par mois, par exemple `2026-12`, selon la date de modification du fichier.
+- **Rien n'est supprimé** : supprimer une photo du téléphone ne supprime pas sa copie, et l'inverse. Une copie supprimée du cloud n'est pas renvoyée.
+- **Si les photos n'arrivent pas** : retournez dans **Sauvegarde des photos**, le problème y est écrit. Certains téléphones bloquent les applis en arrière-plan : dans les réglages d'Android, mettez la batterie de MesDrives sur **Sans restriction**.
+
+Avant d'effacer des photos du téléphone, vérifiez toujours que leurs copies s'ouvrent.
+
+### Enregistrer depuis une autre appli
+
+Dans un mail, la galerie ou le navigateur, touchez **Partager**, puis **MesDrives**. Choisissez le dossier, même chiffré, puis **Enregistrer ici**. Le dernier dossier utilisé est proposé la fois suivante. Un texte ou un lien est enregistré dans un petit fichier texte.
+
+### Lire des fichiers sans Internet
+
+Appuyez longuement sur un fichier ou un dossier d'un cloud, touchez les trois points, puis **Garder hors connexion**. Une petite flèche apparaît sur son icône. Tout est réuni dans **Hors connexion**, en haut.
+
+- **Mises à jour** : la copie suit les changements du cloud, en Wi-Fi sauf réglage contraire. Un fichier ajouté dans un dossier gardé est téléchargé aussi.
+- **Sans Internet** : vous pouvez lire ces fichiers, pas les modifier. Ce que vous changez dans une autre appli n'est pas renvoyé dans le cloud.
+- **Vie privée** : les copies sont chiffrées dans la mémoire privée de l'appli.
+- **Place** : MesDrives s'arrête avant de remplir l'appareil. **Paramètres** → **Fichiers hors connexion** montre la taille de chaque copie et permet de les retirer. Cela ne supprime rien dans le cloud.
+
 ### Scanner un document
 
 1. Ouvrez le dossier où ranger le document, même un dossier chiffré.
@@ -294,6 +322,9 @@ Utilisez d'abord des fichiers sans importance.
 - [ ] Dossier commun : le créer, y copier un fichier, attendre « À jour », puis vérifier sur chaque site web que le dossier `MesDrives` est apparu.
 - [ ] Dossier commun : supprimer ce fichier et vérifier que les copies se mettent à jour.
 - [ ] Recherche : chercher **Partout** un fichier de chaque cloud, puis ouvrir le dossier qui le contient.
+- [ ] Sauvegarde des photos : l'activer vers un dossier d'essai, prendre une photo, fermer l'appli, et la retrouver dans le cloud plus tard.
+- [ ] Partager une photo depuis la galerie vers MesDrives, dans un dossier chiffré.
+- [ ] Garder un fichier hors connexion, attendre « à jour », passer en mode avion, puis l'ouvrir.
 - [ ] Recherche dans le contenu : choisir un petit dossier, puis chercher un mot écrit dans un de ses PDF.
 - [ ] Tri par date de création dans chaque cloud : « Créé le… » apparaît sous les fichiers.
 - [ ] « Verrouiller maintenant » : les fichiers ne sont plus accessibles dans l'appli Fichiers.

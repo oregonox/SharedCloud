@@ -149,9 +149,15 @@ func (o *opened) get(doc string) (string, bool, error) {
 	o.work.Lock()
 	defer o.work.Unlock()
 
-	info, err := rcbridge.RbDocFileInfo(context.Background(), doc)
-	if err != nil {
-		return "", false, err
+	// Only if the cloud doesn't answer. The next time, this is replaced by the
+	// file of the cloud.
+	useCopy := o.app.NeedsCopy(doc)
+	info := &rcbridge.RbFileInfo{Size: -1}
+	if !useCopy {
+		var err error
+		if info, err = rcbridge.RbDocFileInfo(context.Background(), doc); err != nil {
+			return "", false, err
+		}
 	}
 
 	for _, file := range o.snapshot() {
@@ -163,9 +169,9 @@ func (o *opened) get(doc string) (string, bool, error) {
 			continue
 		}
 		// Use it again, especially if it has changes.
-		if file.isChanged() || info.Size == file.CloudSize && info.ModTime == file.CloudModified {
+		if file.isChanged() || useCopy || info.Size == file.CloudSize && info.ModTime == file.CloudModified {
 			file.inUse = true
-			return file.Path, true, nil
+			return file.Path, file.CloudSize >= 0, nil
 		}
 		if os.Remove(file.Path) != nil {
 			return "", false, clearError("Une ancienne version de ce fichier est encore ouverte. Fermez-la, puis réessayez.")
@@ -179,17 +185,16 @@ func (o *opened) get(doc string) (string, bool, error) {
 	}
 	path := filepath.Join(dir, toLocalName(nameOf(doc)))
 
-	transfer := rcbridge.RbNewTransfer()
-	defer transfer.Cancel()
-	if err := transfer.DownloadFile(doc, path); err != nil {
+	if err := o.app.Download(doc, path); err != nil {
 		os.RemoveAll(dir)
 		return "", false, err
 	}
 
 	file := &openedFile{Doc: doc, Path: path, CloudSize: info.Size, CloudModified: info.ModTime, inUse: true}
 	// The size of Google Docs is unknown because they are converted, which only
-	// works in one direction.
+	// works in one direction. Copies can't be sent back either.
 	editable := info.Size >= 0
+	var err error
 	if editable && info.ModTime > 0 {
 		setModified(path, info.ModTime)
 	} else if !editable {

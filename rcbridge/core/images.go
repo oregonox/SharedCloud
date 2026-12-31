@@ -37,7 +37,7 @@ func (a *App) smallImage(ctx context.Context, id string, size int) (*Resource, e
 		return nil, ctx.Err()
 	}
 
-	data, err := readImage(ctx, id)
+	data, err := a.readImage(ctx, id)
 	if err != nil {
 		return nil, err
 	}

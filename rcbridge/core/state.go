@@ -24,8 +24,12 @@ type stateData struct {
 	Prefs     map[string]any `json:"prefs"`
 	Favorites []favorite     `json:"favorites"`
 	// Folders whose documents can be searched, see contents.go.
-	Contents []string    `json:"contents"`
-	Common   commonState `json:"common"`
+	Contents []string `json:"contents"`
+	// Files and folders that are kept on the device, see offline.go.
+	Offline       []favorite  `json:"offline"`
+	OfflineMobile bool        `json:"offlineMobile"`
+	Backup        backupState `json:"backup"`
+	Common        commonState `json:"common"`
 }
 
 func newCommonState() commonState {
@@ -65,6 +69,8 @@ func (s *state) get() stateData {
 	data.Prefs = maps.Clone(data.Prefs)
 	data.Favorites = slices.Clone(data.Favorites)
 	data.Contents = slices.Clone(data.Contents)
+	data.Offline = slices.Clone(data.Offline)
+	data.Backup.Sources = slices.Clone(data.Backup.Sources)
 	data.Common.Success = maps.Clone(data.Common.Success)
 	data.Common.Errors = maps.Clone(data.Common.Errors)
 	return data

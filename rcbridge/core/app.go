@@ -59,6 +59,8 @@ type App struct {
 	pdf     *pdfEditor
 
 	contents *contents
+	backup   *backup
+	offline  *offline
 
 	handlers map[string]func(json.RawMessage) (any, error)
 
@@ -101,6 +103,8 @@ func NewApp(dir string, host Host, docs Documents) (*App, error) {
 	a.scanner = &scanner{app: a, dir: filepath.Join(dir, "scan")}
 	a.pdf = newPDFEditor(a)
 	a.contents = newContents(a)
+	a.backup = newBackup(a)
+	a.offline = newOffline(a)
 	a.addHandlers()
 	if a.attached {
 		return a, nil
@@ -121,13 +125,55 @@ func NewApp(dir string, host Host, docs Documents) (*App, error) {
 func (a *App) Start() {
 	go a.runTransfers()
 	if a.broken == "" {
-		a.contents.start()
+		a.startReading()
 	}
 	if !a.attached && a.broken == "" {
 		a.opened.load()
 		go a.opened.loop()
 		go a.common.loop()
 	}
+}
+
+func (a *App) startReading() {
+	a.contents.start()
+	a.backup.worker.start()
+	a.offline.worker.start()
+	a.arrange()
+}
+
+// Tell the host what has to be done while the app is closed.
+func (a *App) arrange() {
+	s := a.state.get()
+	input, _ := json.Marshal(params{
+		"photos":  s.Backup.Enabled,
+		"files":   len(s.Offline) > 0,
+		"metered": s.Backup.Enabled && s.Backup.Mobile || len(s.Offline) > 0 && s.OfflineMobile,
+	})
+	// Not every system can do that.
+	a.host.Call("background", string(input))
+}
+
+// RunBackground does what was arranged and returns whether nothing is missing
+// anymore. This blocks for as long as it takes.
+func (a *App) RunBackground() bool {
+	if a.broken != "" {
+		return true
+	}
+	photos := a.backup.worker.runNow()
+	return a.offline.worker.runNow() && photos
+}
+
+// StopBackground interrupts RunBackground.
+func (a *App) StopBackground() {
+	a.backup.worker.stop()
+	a.offline.worker.stop()
+}
+
+// CancelBackground is for the user. It also prevents that this starts again
+// immediately.
+func (a *App) CancelBackground() {
+	a.backup.cancel()
+	a.offline.cancel()
 }
 
 // Stop ends everything that Start has started. This is only needed if the whole
@@ -144,6 +190,8 @@ func (a *App) Stop() {
 
 	a.setup.cancel()
 	a.contents.close()
+	a.backup.worker.close()
+	a.offline.worker.close()
 	syncs := !a.attached && a.broken == ""
 	if syncs {
 		a.common.close()
@@ -155,6 +203,8 @@ func (a *App) Stop() {
 			a.opened.close()
 		}
 		a.contents.wait()
+		a.backup.worker.wait()
+		a.offline.worker.wait()
 		close(done)
 	}()
 	// Everything continues the next time the app is opened.
@@ -257,7 +307,8 @@ func (a *App) reset() error {
 	}
 	a.broken = ""
 	a.contents.reset()
-	a.contents.start()
+	a.offline.reset()
+	a.startReading()
 	go a.opened.loop()
 	go a.common.loop()
 	return nil
@@ -349,6 +400,9 @@ type home struct {
 	Favorites []Item `json:"favorites"`
 	// The folders whose documents can be searched.
 	Contents []string `json:"contents"`
+	// What is kept on the device.
+	Offline []favorite    `json:"offline"`
+	Backup  *backupStatus `json:"backup"`
 }
 
 func (a *App) home() (*home, error) {
@@ -366,6 +420,8 @@ func (a *App) home() (*home, error) {
 
 		Favorites: []Item{},
 		Contents:  append([]string{}, a.contents.folders()...),
+		Offline:   append([]favorite{}, a.state.get().Offline...),
+		Backup:    a.backup.getStatus(),
 	}
 	if a.broken != "" {
 		return h, nil
@@ -502,9 +558,7 @@ func (a *App) deleteConnection(remote string) error {
 	if err == nil {
 		a.common.resetCloud(remote)
 		a.common.request()
-		a.contents.deleted(remote + ":")
-		// Encrypted folders in it.
-		a.contents.restart()
+		a.disconnected(remote)
 	}
 	return err
 }
@@ -635,7 +689,7 @@ func (a *App) open(id string, confirmed bool, chooseApp bool) (any, error) {
 		if isLocal(id) && !isDocument(id) {
 			path = id
 		}
-		return nil, a.host.Open(id, path, chooseApp)
+		return params{"offline": a.NeedsCopy(id)}, a.host.Open(id, path, chooseApp)
 	}
 	// Nobody should start a program by accident.
 	if isProgram(nameOf(id)) && !confirmed {
@@ -651,7 +705,7 @@ func (a *App) open(id string, confirmed bool, chooseApp bool) (any, error) {
 	} else if _, err := os.Stat(path); err != nil {
 		return nil, err
 	}
-	return params{"readOnly": !editable}, a.host.Open(id, path, chooseApp)
+	return params{"readOnly": !editable, "offline": !editable && a.NeedsCopy(id)}, a.host.Open(id, path, chooseApp)
 }
 
 // Download saves a file of a cloud to a new local file.
@@ -659,7 +713,13 @@ func (a *App) Download(id string, path string) error {
 	transfer := rcbridge.RbNewTransfer()
 	defer transfer.Cancel()
 
-	if err := transfer.DownloadFile(id, path); err != nil {
+	var err error
+	if a.offline.isUsable(id) {
+		err = a.offline.save(id, path)
+	} else {
+		err = transfer.DownloadFile(id, path)
+	}
+	if err != nil {
 		os.Remove(path)
 		return errors.New(friendly(err))
 	}
@@ -672,7 +732,7 @@ func (a *App) text(id string) (any, error) {
 	if isLocal(id) {
 		data, err = readLocal(id, maxTextSize)
 	} else {
-		data, err = rcbridge.RbDocRead(context.Background(), id, maxTextSize)
+		data, err = a.readCloud(context.Background(), id, maxTextSize)
 	}
 	if err != nil {
 		return nil, tooLarge(err)
@@ -754,20 +814,35 @@ func (a *App) image(ctx context.Context, id string) (*Resource, error) {
 		}
 	}
 
-	data, err := readImage(ctx, id)
+	data, err := a.readImage(ctx, id)
 	return &Resource{kind, data}, err
 }
 
-func readImage(ctx context.Context, id string) ([]byte, error) {
+func (a *App) readImage(ctx context.Context, id string) ([]byte, error) {
 	if isLocal(id) {
 		return readLocal(id, maxImageSize)
 	}
-	return rcbridge.RbDocRead(ctx, id, maxImageSize)
+	return a.readCloud(ctx, id, maxImageSize)
+}
+
+func (a *App) readCloud(ctx context.Context, id string, limit int64) ([]byte, error) {
+	if a.offline.isUsable(id) {
+		return a.offline.read(id, limit)
+	}
+	return rcbridge.RbDocRead(ctx, id, limit)
 }
 
 func (a *App) picture(id string, size int) (*Resource, error) {
 	if !a.pictures || a.broken != "" {
 		return nil, errNotFound
+	}
+	if !isLocal(id) && a.offline.isUsable(id) {
+		path, err := a.offline.temporary(id)
+		if err != nil {
+			return nil, err
+		}
+		defer os.Remove(path)
+		id = filepath.ToSlash(path)
 	}
 	data, err := a.host.Picture(id, size)
 	if err == nil && len(data) == 0 {
@@ -1011,10 +1086,6 @@ func (a *App) addHandlers() {
 		}) (any, error) {
 			return a.contents.set(p.ID, p.Add)
 		}),
-		"contents.check": with(func(none) (any, error) {
-			a.contents.check()
-			return nil, nil
-		}),
 		"contents.find": with(func(p struct {
 			Query  string
 			Places []string
@@ -1022,6 +1093,44 @@ func (a *App) addHandlers() {
 		}) (any, error) {
 			return a.contents.search(p.Query, p.Places, p.Hidden)
 		}),
+
+		"backup":     with(func(none) (any, error) { return a.backup.getStatus(), nil }),
+		"backup.set": with(func(p backupRequest) (any, error) { return a.backup.set(p) }),
+		"backup.run": with(func(none) (any, error) {
+			a.backup.request()
+			return nil, nil
+		}),
+		"backup.stop": with(func(none) (any, error) {
+			a.backup.cancel()
+			return nil, nil
+		}),
+		"offline": with(func(none) (any, error) { return a.offline.getStatus() }),
+		"offline.set": with(func(p struct {
+			Items []favorite
+			Add   bool
+		}) (any, error) {
+			return a.offline.set(p.Items, p.Add)
+		}),
+		"offline.mobile": with(func(p struct{ Enabled bool }) (any, error) { return a.offline.setMobile(p.Enabled) }),
+		"offline.list":   with(func(p idArgs) (any, error) { return a.offline.list(p.ID) }),
+		"offline.run": with(func(none) (any, error) {
+			a.offline.request()
+			return nil, nil
+		}),
+		"offline.stop": with(func(none) (any, error) {
+			a.offline.cancel()
+			return nil, nil
+		}),
+		// The user has opened the app again.
+		"resumed": with(func(none) (any, error) {
+			a.contents.check()
+			a.backup.worker.request()
+			if a.offline.worker.isOld(offlineFreshTime) {
+				a.offline.worker.request()
+			}
+			return nil, nil
+		}),
+		"received.text": with(func(p struct{ Name, Text string }) (any, error) { return a.receiveText(p.Name, p.Text) }),
 
 		"usage": with(func(p struct{ Name string }) (any, error) { return getUsage(p.Name) }),
 		"connection.rename": with(func(p struct{ From, To string }) (any, error) {

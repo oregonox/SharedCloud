@@ -19,12 +19,17 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import com.chiller3.rsaf.Notifications
+import com.chiller3.rsaf.R
 import com.chiller3.rsaf.files.TransferProgress
 
 enum class SharedWork {
     TRANSFER,
     /** The user signs in with the browser. */
     CONNECT,
+    /** The photos of the phone are copied. */
+    BACKUP,
+    /** Files are downloaded for using them without a connection. */
+    OFFLINE,
 }
 
 /** Lets the shared code finish what it is doing when the app is not visible. */
@@ -33,6 +38,7 @@ class SharedService : Service() {
         private val TAG = SharedService::class.java.simpleName
 
         private const val ACTION_CANCEL = "cancel"
+        private const val ACTION_CANCEL_BACKGROUND = "cancel_background"
 
         private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1000L
         private const val WAKE_LOCK_RENEW_MS = 60 * 1000L
@@ -43,11 +49,17 @@ class SharedService : Service() {
         // Only modified on the main thread.
         private val working = IntArray(SharedWork.entries.size)
         private var progress: TransferProgress? = null
+        /** How many files were copied without the user doing anything, and how many there are. */
+        private var backgroundProgress = Pair(0, 0)
         private var service: SharedService? = null
 
         @Volatile
         var isWorking = false
             private set
+
+        /** Whether the work continues without the help of a job. */
+        val isServing: Boolean
+            get() = service != null
 
         fun setWorking(context: Context, work: SharedWork, active: Boolean) {
             if (active) {
@@ -83,14 +95,32 @@ class SharedService : Service() {
             }
         }
 
+        fun publishBackground(done: Int, todo: Int) {
+            handler.post {
+                backgroundProgress = Pair(done, todo)
+                service?.updateProgress()
+            }
+        }
+
         fun cancelIntent(context: Context) =
             Intent(context, SharedService::class.java).setAction(ACTION_CANCEL)
+
+        fun cancelBackgroundIntent(context: Context) =
+            Intent(context, SharedService::class.java).setAction(ACTION_CANCEL_BACKGROUND)
     }
 
     private lateinit var notifications: Notifications
     private lateinit var wakeLock: PowerManager.WakeLock
     private var wakeLockTime = 0L
     private var updateTime = 0L
+
+    /** A single large file may take a long time without any news. */
+    private val renewWakeLock = object : Runnable {
+        override fun run() {
+            updateProgress()
+            handler.postDelayed(this, WAKE_LOCK_RENEW_MS)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -108,8 +138,9 @@ class SharedService : Service() {
         showNotification()
         service = this
 
-        if (intent?.action == ACTION_CANCEL) {
-            SharedCore.current?.app?.cancelTransfers()
+        when (intent?.action) {
+            ACTION_CANCEL -> SharedCore.current?.app?.cancelTransfers()
+            ACTION_CANCEL_BACKGROUND -> SharedCore.current?.app?.cancelBackground()
         }
         update()
 
@@ -122,6 +153,7 @@ class SharedService : Service() {
         if (service === this) {
             service = null
         }
+        handler.removeCallbacks(renewWakeLock)
         if (wakeLock.isHeld) {
             wakeLock.release()
         }
@@ -130,11 +162,13 @@ class SharedService : Service() {
     private fun update() {
         if (isWorking) {
             updateTime = 0
-            updateProgress()
+            handler.removeCallbacks(renewWakeLock)
+            renewWakeLock.run()
             return
         }
 
         service = null
+        handler.removeCallbacks(renewWakeLock)
         if (wakeLock.isHeld) {
             wakeLock.release()
         }
@@ -155,12 +189,28 @@ class SharedService : Service() {
         }
     }
 
-    private fun createNotification(): Notification =
-        if (working[SharedWork.TRANSFER.ordinal] == 0 && working[SharedWork.CONNECT.ordinal] > 0) {
+    private fun createNotification(): Notification {
+        fun isWorkingOn(work: SharedWork) = working[work.ordinal] > 0
+
+        return if (isWorkingOn(SharedWork.TRANSFER)) {
+            notifications.createTransferNotification(progress, cancelIntent(this))
+        } else if (isWorkingOn(SharedWork.CONNECT)) {
             notifications.createAuthorizeNotification()
+        } else if (isWorkingOn(SharedWork.BACKUP) || isWorkingOn(SharedWork.OFFLINE)) {
+            val [done, todo] = backgroundProgress
+            notifications.createTransferNotification(
+                TransferProgress("", done, todo, 0, 0),
+                cancelBackgroundIntent(this),
+                if (isWorkingOn(SharedWork.BACKUP)) {
+                    R.string.shared_backup_title
+                } else {
+                    R.string.shared_offline_title
+                },
+            )
         } else {
             notifications.createTransferNotification(progress, cancelIntent(this))
         }
+    }
 
     private fun showNotification() {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

@@ -83,6 +83,23 @@
             </intent-filter>
         </activity>
 
+        <!-- Other apps can save files here. The user chooses the folder. -->
+        <activity
+            android:name=".shared.ReceiveActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/shared_receive_label"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".settings.SettingsActivity"
             android:exported="false" />
@@ -102,6 +119,11 @@
         <service
             android:name=".shared.SharedService"
             android:foregroundServiceType="specialUse"
+            android:exported="false" />
+
+        <service
+            android:name=".shared.BackgroundJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
 
         <service

@@ -264,11 +264,11 @@ func TestContents(t *testing.T) {
 				expect(t, result.Total, total)
 			}
 			a.noError(os.RemoveAll(filepath.FromSlash(a.pc + "/Documents/.caché")))
-			a.mustCall("contents.check", params{})
+			a.mustCall("resumed", params{})
 			a.wait("removed", settled(1))
 
 			a.host.SetMetered(false)
-			a.mustCall("contents.check", params{})
+			a.mustCall("resumed", params{})
 			a.wait("cloud", settled(2))
 			s := status()
 			expect(t, []any{s["empty"], s["failed"], s["waiting"]}, []any{1, 1, false})

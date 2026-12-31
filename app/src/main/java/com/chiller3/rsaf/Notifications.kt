@@ -130,9 +130,10 @@ class Notifications(private val context: Context) {
     fun createTransferNotification(
         progress: TransferProgress?,
         cancelIntent: Intent = TransferService.cancelIntent(context),
+        titleId: Int = R.string.files_transfer_title,
     ): Notification =
         Notification.Builder(context, CHANNEL_ID_KEEP_ALIVE).run {
-            setContentTitle(context.getString(R.string.files_transfer_title))
+            setContentTitle(context.getString(titleId))
             setSmallIcon(R.drawable.ic_notifications)
             setOngoing(true)
             setOnlyAlertOnce(true)

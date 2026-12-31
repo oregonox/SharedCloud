@@ -43,6 +43,7 @@ import com.chiller3.rsaf.R
 import com.chiller3.rsaf.common.CommonSync
 import com.chiller3.rsaf.files.PhoneAccess
 import com.chiller3.rsaf.settings.SettingsActivity
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.IOException
@@ -104,6 +105,11 @@ class SharedPage(
         }
 
         private fun leave() {
+            if (SharedService.isWorking) {
+                // Closing the activity would also end the access to files from other apps.
+                activity.moveTaskToBack(true)
+                return
+            }
             isEnabled = false
             activity.onBackPressedDispatcher.onBackPressed()
             isEnabled = true
@@ -154,6 +160,28 @@ class SharedPage(
         }
         target = "appShow($place)"
         showTarget()
+    }
+
+    /** Another app wants to save something here. */
+    fun receive(uris: List<Uri>, text: String?, name: String?) {
+        executor.execute {
+            val files = try {
+                CommonSync.claim(activity)
+                SharedCore.get(activity).receive(uris)
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to receive files", e)
+                emptyList()
+            }
+            val received = JSONObject()
+                .put("files", JSONArray(files))
+                .put("failed", uris.size - files.size)
+                .put("text", text ?: "")
+                .put("name", name ?: "")
+            handler.post {
+                target = "appReceive($received)"
+                showTarget()
+            }
+        }
     }
 
     private fun showTarget() {
@@ -426,11 +454,13 @@ class SharedPage(
         }
     }
 
-    override fun openFile(uri: Uri, mimeType: String, choose: Boolean) {
+    override fun openFile(uri: Uri, mimeType: String, choose: Boolean, writable: Boolean) {
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, mimeType)
-            .addFlags(
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (writable) {
+            intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        }
 
         start(
             if (choose) Intent.createChooser(intent, null) else intent,

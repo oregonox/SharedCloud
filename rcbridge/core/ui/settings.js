@@ -44,6 +44,7 @@ function accessDialog() {
         button("tonal", "Choisir un dossier", () => change("device.addFolder"), "add"),
     ].flat(), [button("text", "Fermer", () => dialog.close())]);
     show();
+    return dialog.done;
 }
 
 function renderSettings() {
@@ -82,6 +83,10 @@ function renderSettings() {
                 ? entry("sync", "Dans tous mes clouds (dossier commun)", commonSummary()[0], button("text", "Détails", showCommon))
                 : entry("sync", "Dans tous mes clouds (dossier commun)", "Le même dossier, copié dans tous vos clouds. MesDrives le chiffre, sauf sur Filen qui le fait déjà.", button("tonal", "Créer", setupCommon)),
             entry("lock", "Dans un seul cloud", "Un dossier chiffré à part, sur Google Drive ou kDrive.", button("tonal", "Ajouter", () => setupVault()))),
+        group("Photos et fichiers",
+            entry("image", "Sauvegarde des photos", el("span", { id: "backup-summary" }, backupSummary()[0]),
+                button(home.backup?.enabled ? "text" : "tonal", home.backup?.enabled ? "Gérer" : "Activer", showBackup)),
+            entry("offline", "Fichiers hors connexion", el("span", { id: "offline-summary" }, offlineSummary()), button("text", "Gérer", showOffline))),
         group("Recherche",
             entry("search", "Chercher dans le contenu", el("span", { id: "contents-summary" }, contentSummary()),
                 button(home.contents.length ? "text" : "tonal", home.contents.length ? "Gérer" : "Choisir", showContents))),
@@ -101,6 +106,9 @@ function renderSettings() {
 
     if (home.contents.length && !contentStatus) {
         call("contents").then(contentsChanged, () => {});
+    }
+    if (home.offline.length && !offlineStatus) {
+        call("offline").then(offlineChanged, () => {});
     }
     for (const place of clouds) {
         if (!usages.has(place.name)) {

@@ -157,7 +157,7 @@ func TestScan(t *testing.T) {
 	for _, name := range []string{"Facture d'été.pdf", "Facture d'été (1).pdf"} {
 		result := a.mustCall("scan.save", params{"name": " Facture d'été "}).(map[string]any)
 		expect(t, result, params{"id": vault + name, "name": name, "dir": vault})
-		data, err := readImage(t.Context(), vault+name)
+		data, err := a.readImage(t.Context(), vault+name)
 		a.noError(err)
 		if strings.HasSuffix(name, "été.pdf") {
 			sizes := checkPDF(t, data)

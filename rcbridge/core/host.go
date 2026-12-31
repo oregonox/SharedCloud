@@ -10,6 +10,7 @@ import (
 	"embed"
 	"encoding/json"
 	"io/fs"
+	"time"
 )
 
 //go:embed ui
@@ -40,7 +41,7 @@ type Host interface {
 	// Event informs the interface about something. The data is JSON.
 	Event(name string, data string)
 	// Working is called when something starts or ends that must not be
-	// interrupted: "transfer" or "connect".
+	// interrupted: "transfer", "connect", "backup", or "offline".
 	Working(kind string, active bool)
 	// SyncWanted is called when the common folder has to be updated. Only hosts
 	// that have loaded the configuration by themselves have to call SyncCommon.
@@ -103,6 +104,17 @@ type device struct {
 	Places []place `json:"places"`
 	// Whether Host.Picture works.
 	Pictures bool `json:"pictures"`
+	// The name of the time zone, unless Go knows it.
+	Zone string `json:"zone"`
+}
+
+func (a *App) zone() *time.Location {
+	if d, _, err := a.device(); err == nil && d.Zone != "" {
+		if zone, err := time.LoadLocation(d.Zone); err == nil {
+			return zone
+		}
+	}
+	return time.Local
 }
 
 func (a *App) device() (device, json.RawMessage, error) {

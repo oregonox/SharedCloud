@@ -99,10 +99,17 @@ function showContents() {
     attempt(async () => contentsChanged(await call("contents")));
 }
 
-// Resolves with the ID of the folder, or with nothing.
-function chooseFolder(title, action) {
-    const dialog = new Dialog();
-    const places = [commonPlace(), ...home.places].filter(Boolean);
+let folderDialog = null;
+
+// Resolves with the ID of the folder, or with nothing. places decides which ones
+// can be chosen, and start is the folder that is shown first.
+function chooseFolder(title, action, { places: isAllowed = () => true, start = currentDir(), canCreate = false } = {}) {
+    const dialog = folderDialog = new Dialog();
+    dialog.onclose = () => folderDialog = null;
+    const places = [commonPlace(), ...home.places].filter(place => place && isAllowed(place));
+    if (start && !places.some(place => place.id === placeOf(start)?.id)) {
+        start = null;
+    }
     let current = 0;
     const rows = (items, onclick) => el("div.choices.folders", {}, items.map(item => el("button.choice", { type: "button", onclick: () => onclick(item) },
         icon(item.kind ? placeIcon(item) : "folder"), el("span.grow", {}, item.name), icon("chevron"))));
@@ -116,7 +123,11 @@ function chooseFolder(title, action) {
         dialog.show(title, [
             id && el("p", {}, el("b", {}, pathText(id))),
             list,
-        ], [
+            id && canCreate && button("text", "Nouveau dossier", async () => {
+                const name = await nameDialog("Nouveau dossier", "", "create", true, id);
+                name && show(childOf(id, name));
+            }, "add"),
+        ].filter(Boolean), [
             button("text", id ? "Retour" : "Annuler", up),
             id && button("main", action, () => dialog.close(id)),
         ].filter(Boolean));
@@ -135,7 +146,7 @@ function chooseFolder(title, action) {
         }
         own === current && list.replaceChildren(content);
     };
-    show(currentDir());
+    show(start);
     return dialog.done;
 }
 

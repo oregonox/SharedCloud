@@ -10,6 +10,7 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.app.LocaleManager
 import android.app.UiAutomation
+import android.app.job.JobScheduler
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -808,6 +809,163 @@ class SharedTest {
         js("showContents()")
         tap("Retirer")
         waitUntil("deleted texts") { countTexts() == 0 }
+    }
+
+    /** Android decides when jobs run, so this doesn't wait for it. */
+    private fun runJob(id: Int) = shell("cmd jobscheduler run -f ${appContext.packageName} $id")
+
+    @Test
+    fun backUpPhotos() {
+        val camera = File(PhoneAccess.phoneRoot, "DCIM/shared-test")
+        camera.deleteRecursively()
+        assertTrue(camera.mkdirs())
+        val jobs = appContext.getSystemService(JobScheduler::class.java)
+        fun takePhoto(name: String) = File(camera, name).let {
+            createImage(it)
+            // Newer files may not be complete yet.
+            it.setLastModified(System.currentTimeMillis() - 60_000)
+        }
+        fun copies() = RcloneRpc.listNames("$VAULT:").flatMap { RcloneRpc.listNames("$VAULT:$it") }
+
+        try {
+            takePhoto("shared-1.jpg")
+            start()
+            waitFor(VAULT)
+            tap("Paramètres")
+            waitFor("Sauvegarde des photos")
+            js("document.querySelector('#backup-summary').closest('.entry').querySelector('button').click()")
+            waitFor("$PHONE / DCIM (appareil photo)")
+            screenshot("34-sauvegarde")
+            tap("Choisir un dossier")
+            tap(VAULT)
+            tap("Copier ici")
+            waitFor("Changer")
+            tap("Activer")
+            waitUntil("first copy") { "shared-1.jpg" in copies() }
+            waitUntil("status") { pageText()?.contains("À jour") == true }
+            screenshot("35-sauvegarde")
+            // The name must not be visible in the cloud.
+            assertFalse(cloudDir.walk().any { it.name.contains("shared-1") })
+
+            // This is what happens while the app is closed.
+            waitUntil("jobs") { jobs.getPendingJob(2) != null && jobs.getPendingJob(3) != null }
+            assertTrue(jobs.getPendingJob(2)!!.isPersisted)
+            assertEquals(2, jobs.getPendingJob(3)!!.triggerContentUris!!.size)
+            takePhoto("shared-2.jpg")
+            runJob(2)
+            waitUntil("second copy") { "shared-2.jpg" in copies() }
+            takePhoto("shared-3.jpg")
+            runJob(3)
+            waitUntil("third copy") { "shared-3.jpg" in copies() }
+            // It has to wait for the next photo.
+            waitUntil("next job") { jobs.getPendingJob(3) != null }
+
+            tap("Désactiver")
+            waitUntil("disabled") {
+                jobs.getPendingJob(2) == null && jobs.getPendingJob(3) == null
+            }
+            assertTrue(File(camera, "shared-1.jpg").exists())
+        } finally {
+            SharedCore.current?.app?.call("backup.set", """{"enabled": false}""")
+            camera.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun receiveFiles() {
+        val contentUri = CloudStore.uri("$CLOUD:Reçu.txt")
+        File(cloudDir, "Reçu.txt").writeText("reçu")
+        fun share(intent: Intent) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val activities = appContext.packageManager.queryIntentActivities(intent, 0)
+            val own = activities.single { it.activityInfo.packageName == appContext.packageName }
+            appContext.startActivity(
+                intent.setClassName(appContext.packageName, own.activityInfo.name))
+        }
+
+        // The app doesn't have to be open.
+        share(Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_STREAM, contentUri))
+        waitFor("Où enregistrer « Reçu.txt » ?")
+        screenshot("36-recevoir")
+        tap(VAULT)
+        tap("Enregistrer ici")
+        waitUntil("file") { RcloneRpc.listNames("$VAULT:") == listOf("Reçu.txt") }
+        waitFor("Reçu.txt")
+
+        // The last folder is suggested.
+        share(Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, "Un article")
+            .putExtra(Intent.EXTRA_TEXT, "https://example.org/"))
+        waitFor("Où enregistrer ce texte ?")
+        tap("Enregistrer ici")
+        waitFor("Un article.txt")
+        screenshot("37-recu")
+
+        share(Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*")
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(contentUri, contentUri)))
+        waitFor("Où enregistrer ces 2 fichiers ?")
+        back()
+        waitUntil("closed") { js("document.querySelector('dialog[open]')?.tagName ?? null") == null }
+    }
+
+    @Test
+    fun readOffline() = useOtherApps { apps ->
+        createImage(File(cloudDir, "Vacances.jpg"))
+        File(cloudDir, "Devis.odt").writeText("devis")
+        File(cloudDir, "Notes.txt").writeText("Sans connexion")
+
+        start()
+        waitFor(VAULT)
+        tapPlace(CLOUD)
+        waitUntilGone("Android")
+        for (name in arrayOf("Vacances.jpg", "Devis.odt", "Notes.txt")) {
+            if (name == "Vacances.jpg") hold(name) else tap(name)
+        }
+        tap("Plus d'actions")
+        tap("Garder hors connexion")
+        tapPlace("Hors connexion")
+        waitUntil("downloads") { pageText()?.contains("3 éléments · ") == true &&
+            pageText()?.contains("à jour") == true }
+        screenshot("38-hors-connexion")
+        val copies = File(appContext.filesDir, "shared/horsligne")
+        assertEquals(4, copies.listFiles()!!.size)
+        assertTrue(copies.walk().none { it.isFile && it.readText().contains("Sans connexion") })
+
+        // The cloud can't be reached anymore.
+        RcloneRpc.deleteRemote(CLOUD)
+        RcloneRpc.createRemote(CLOUD, "webdav", mapOf("url" to "http://127.0.0.1:9/"))
+        tap("Notes.txt")
+        waitUntil("text") { pageText()?.contains("Sans connexion") == true }
+        back()
+        tap("Vacances.jpg")
+        waitUntil("photo") {
+            js("[...document.querySelectorAll('.stage img')].some(i => i.naturalWidth > 0)") == "true"
+        }
+        back()
+        tap("Devis.odt")
+        val intent = apps.next()
+        assertEquals("${BuildConfig.APPLICATION_ID}.opened", intent.data!!.authority)
+        assertEquals(0, intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        appContext.contentResolver.openInputStream(intent.data!!)!!.use {
+            assertEquals("devis", it.readBytes().decodeToString())
+        }
+
+        tapPlace(CLOUD)
+        tap("Affichage")
+        tap("Actualiser")
+        waitUntil("message") {
+            pageText()?.contains("Seuls les fichiers gardés hors connexion sont affichés.") == true
+        }
+        waitFor("Devis.odt")
+        screenshot("39-sans-internet")
+
+        SharedCore.current!!.app.call(
+            "offline.set",
+            """{"add": false, "items": [{"id": "$CLOUD:Vacances.jpg"},
+                {"id": "$CLOUD:Devis.odt"}, {"id": "$CLOUD:Notes.txt"}]}""",
+        )
+        assertFalse(copies.exists())
     }
 
     @Test

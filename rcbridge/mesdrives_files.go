@@ -246,6 +246,26 @@ func (t *RbTransfer) Copy(sourceDoc string, targetDoc string, errOut *RbError) b
 	return true
 }
 
+// CopyTo copies a file to a fs that is not a part of the configuration. This
+// returns the size of the copy.
+func (t *RbTransfer) CopyTo(sourceDoc string, target fs.Fs, targetPath string) (size int64, err error) {
+	defer recoverAsError(&err)
+
+	sourceFs, sourcePath, err := getRootFsForDoc(sourceDoc)
+	if err != nil {
+		return 0, err
+	}
+	source, err := sourceFs.NewObject(t.ctx, sourcePath)
+	if err != nil {
+		return 0, err
+	}
+	object, err := operations.Copy(t.ctx, target, nil, targetPath, source)
+	if err != nil {
+		return 0, err
+	}
+	return object.Size(), nil
+}
+
 // Move a file or a directory within the same remote. The target must not exist.
 func (t *RbTransfer) Move(sourceDoc string, targetDoc string, errOut *RbError) bool {
 	return docCopyOrMove(t.ctx, sourceDoc, targetDoc, false, errOut)

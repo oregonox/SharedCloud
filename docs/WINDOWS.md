@@ -73,6 +73,8 @@ La colonne de gauche montre le dossier commun, vos clouds et les dossiers du PC.
 - **Ajouter** : faites glisser des fichiers depuis l'Explorateur, ou **Ajouter des fichiers**.
 - **Photos** : dans la colonne de gauche, **Photos** réunit toutes les images, mois par mois. Pour voir un seul dossier en grandes vignettes, utilisez le bouton **Affichage photo**, en haut à droite.
 - **Favoris** : clic droit sur un fichier ou un dossier, puis **Ajouter aux favoris**. Ils sont réunis dans **Favoris**, en haut de la colonne de gauche.
+- **Hors connexion** : clic droit sur un fichier ou un dossier d'un cloud, puis **Garder hors connexion**. Sans Internet, il s'ouvre en lecture seule. Les copies sont chiffrées sur le PC.
+- **Sauvegarde des photos** : dans les **Paramètres**, choisissez les dossiers du PC à copier et le cloud ou le dossier chiffré qui les reçoit. La copie se fait quand MesDrives est ouvert, et ne supprime jamais rien.
 - **Tout le reste** : clic droit.
 - **Rechercher** : en haut à droite, ou Ctrl+F. **Partout** cherche dans vos clouds et dans les dossiers habituels du PC. Pour chercher dans un disque entier, ouvrez-le d'abord. Pour chercher aussi dans le texte des documents, choisissez les dossiers à lire dans **Paramètres** → **Chercher dans le contenu**.
 - **Trier** : cliquez sur le nom d'une colonne, ou sur le bouton de tri.

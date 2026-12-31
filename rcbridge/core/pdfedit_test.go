@@ -63,7 +63,7 @@ func describePDF(t *testing.T, data []byte) string {
 func TestPDF(t *testing.T) {
 	a := newTestAppFor(t, "android", map[string]string{"Un": fakeCloud})
 	read := func(id string) []byte {
-		data, err := readImage(t.Context(), id)
+		data, err := a.readImage(t.Context(), id)
 		a.noError(err)
 		return data
 	}

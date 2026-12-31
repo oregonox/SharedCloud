@@ -42,6 +42,9 @@ type Host struct {
 	// How often the common folder should have been updated.
 	Wanted chan struct{}
 
+	// What has to be done while the app is closed.
+	Background string
+
 	mutex    sync.Mutex
 	working  map[string]int
 	wifiOnly bool
@@ -249,6 +252,8 @@ func (h *Host) Call(method string, input string) (string, error) {
 		h.Started <- "settings"
 	case "unmetered":
 		return strconv.FormatBool(!h.metered), nil
+	case "background":
+		h.Background = input
 	case "wifiOnly":
 		h.wifiOnly = p.Enabled
 	case "accessAll":
