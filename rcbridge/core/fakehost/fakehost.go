@@ -241,6 +241,16 @@ func (h *Host) Call(method string, input string) (string, error) {
 		for _, path := range h.Next() {
 			h.Docs.Add(path)
 		}
+	case "camera":
+		// The photo that was "taken" is what would be chosen next.
+		for _, path := range h.Next() {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return "", err
+			}
+			return "true", os.WriteFile(p.Path, data, 0o600)
+		}
+		return "false", nil
 	case "removeFolder":
 		h.Docs.remove(p.ID)
 	default:

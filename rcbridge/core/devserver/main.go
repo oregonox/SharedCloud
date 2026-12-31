@@ -69,6 +69,7 @@ func main() {
 	http.Handle("/image", app)
 	http.Handle("/thumbnail", app)
 	http.Handle("/photo", app)
+	http.Handle("/scan", app)
 	// The files can be changed without compiling this again.
 	if files := os.Getenv("MESDRIVES_TEST_UI"); files != "" {
 		http.Handle("/", http.FileServer(http.Dir(files)))

@@ -51,10 +51,11 @@ type App struct {
 	// Set if the configuration can't be read.
 	broken string
 
-	state  *state
-	setup  *setup
-	common *common
-	opened *opened
+	state   *state
+	setup   *setup
+	common  *common
+	opened  *opened
+	scanner *scanner
 
 	handlers map[string]func(json.RawMessage) (any, error)
 
@@ -94,6 +95,7 @@ func NewApp(dir string, host Host, docs Documents) (*App, error) {
 	a.setup = &setup{app: a}
 	a.common = newCommon(a)
 	a.opened = newOpened(a)
+	a.scanner = &scanner{app: a, dir: filepath.Join(dir, "scan")}
 	a.addHandlers()
 	if a.attached {
 		return a, nil
@@ -700,6 +702,8 @@ func (a *App) load(ctx context.Context, path string, id string) (*Resource, erro
 			return a.picture(id, photoSize)
 		}
 		return a.smallImage(ctx, id, photoSize)
+	case "/scan":
+		return a.scanner.picture(id)
 	case "/":
 		path = "/index.html"
 	}
@@ -854,7 +858,15 @@ func (a *App) addHandlers() {
 		}) (any, error) {
 			return a.setFavorites(p.Items, p.Add)
 		}),
-		"created": with(func(p idArgs) (any, error) { return listCreated(p.ID) }),
+		"scan":        with(func(none) (any, error) { return a.scanner.load() }),
+		"scan.start":  with(func(p idArgs) (any, error) { return a.scanner.start(p.ID) }),
+		"scan.photo":  with(func(p idArgs) (any, error) { return a.scanner.photo(p.ID) }),
+		"scan.change": with(func(p scanChange) (any, error) { return a.scanner.change(p) }),
+		"scan.remove": with(func(p idArgs) (any, error) { return a.scanner.remove(p.ID) }),
+		"scan.save":   with(func(p struct{ Name string }) (any, error) { return a.scanner.save(p.Name) }),
+		"scan.export": with(func(p struct{ Name string }) (any, error) { return a.scanner.export(p.Name) }),
+		"scan.cancel": with(func(none) (any, error) { return nil, a.scanner.clear() }),
+		"created":     with(func(p idArgs) (any, error) { return listCreated(p.ID) }),
 		"mkdir": with(func(p nameArgs) (any, error) {
 			if err := checkNewName(p.ID, p.Name, ""); err != nil {
 				return nil, err

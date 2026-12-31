@@ -61,6 +61,9 @@ interface SharedScreen {
     /** Let the user choose where to save something. */
     fun pickTarget(name: String): Uri?
 
+    /** Take a photo with the camera app. Returns false if the user doesn't want to. */
+    fun takePhoto(target: Uri): Boolean
+
     fun changeAccess()
 
     /** Let the user choose a folder that the app can use from now on. */
@@ -328,6 +331,10 @@ class SharedCore private constructor(private val context: Context) : Host {
         val args = JSONObject(input)
         when (method) {
             "settings" -> screen().openSettings()
+            "camera" -> {
+                val target = OpenedFileProvider.uri(context, File(args.getString("path")))
+                return screen().takePhoto(target).toString()
+            }
             "accessAll" -> screen().changeAccess()
             "addFolder" -> screen().addFolder()
             "removeFolder" -> PhoneAccess.folders(context)

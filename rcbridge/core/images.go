@@ -44,31 +44,28 @@ func (a *App) smallImage(ctx context.Context, id string, size int) (*Resource, e
 	return shrinkImage(data, size)
 }
 
-// The shorter side gets the size because the pictures are shown as squares.
-func shrinkImage(data []byte, size int) (*Resource, error) {
+func decodeImage(data []byte) (image.Image, error) {
 	config, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
-	width, height := config.Width, config.Height
-	if width <= 0 || height <= 0 || width > maxImagePixels/height {
+	if config.Width <= 0 || config.Height <= 0 || config.Width > maxImagePixels/config.Height {
 		return nil, errImage
 	}
 	source, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
+	return source, err
+}
 
-	scale := min(1, float64(size)/float64(min(width, height)))
-	// Panoramas would still be large.
-	scale = min(scale, float64(4*size)/float64(max(width, height)))
+// Scale an image and rotate it like its Exif data says. Cameras don't rotate the
+// photo, but only store how it has to be shown.
+func upright(source image.Image, orientation int, scale float64) *image.RGBA {
+	width, height := source.Bounds().Dx(), source.Bounds().Dy()
 	w, h := max(1, int(float64(width)*scale)), max(1, int(float64(height)*scale))
 	x, y := float64(w)/float64(width), float64(h)/float64(height)
 
-	// Cameras don't rotate the photo, but only store how it has to be shown.
 	var matrix f64.Aff3
 	fw, fh := float64(w), float64(h)
-	switch orientation(data) {
+	switch orientation {
 	case 2:
 		matrix = f64.Aff3{-x, 0, fw, 0, y, 0}
 	case 3:
@@ -92,7 +89,26 @@ func shrinkImage(data []byte, size int) (*Resource, error) {
 	matrix[5] -= matrix[3]*float64(origin.X) + matrix[4]*float64(origin.Y)
 
 	target := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.BiLinear.Transform(target, matrix, source, source.Bounds(), draw.Src, nil)
+	// This is much faster, but would skip pixels of the source otherwise.
+	if scale > 0.6 {
+		draw.ApproxBiLinear.Transform(target, matrix, source, source.Bounds(), draw.Src, nil)
+	} else {
+		draw.BiLinear.Transform(target, matrix, source, source.Bounds(), draw.Src, nil)
+	}
+	return target
+}
+
+// The shorter side gets the size because the pictures are shown as squares.
+func shrinkImage(data []byte, size int) (*Resource, error) {
+	source, err := decodeImage(data)
+	if err != nil {
+		return nil, err
+	}
+	width, height := source.Bounds().Dx(), source.Bounds().Dy()
+	scale := min(1, float64(size)/float64(min(width, height)))
+	// Panoramas would still be large.
+	scale = min(scale, float64(4*size)/float64(max(width, height)))
+	target := upright(source, orientation(data), scale)
 
 	var output bytes.Buffer
 	if opaque, ok := source.(interface{ Opaque() bool }); ok && opaque.Opaque() {

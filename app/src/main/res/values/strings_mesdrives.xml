@@ -261,5 +261,6 @@
     <string name="files_error_duplicate">This folder contains two items with the same name. Rename one of them with another app.</string>
     <string name="shared_error_hidden">Open MesDrives and try again.</string>
     <string name="shared_error_busy">Another choice is still open.</string>
+    <string name="shared_error_no_camera">No camera app was found on this phone.</string>
     <string name="shared_error_start">MesDrives could not be started. Close the app and open it again.</string>
 </resources>

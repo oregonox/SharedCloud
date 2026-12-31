@@ -8,6 +8,7 @@ package com.chiller3.rsaf.shared
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -347,9 +348,10 @@ class SharedPage(
                 future = null
             }
 
-        fun ask(input: I): O = request { ask(input, it) }
+        fun ask(input: I, errorId: Int = R.string.files_error_no_app): O =
+            request { ask(input, errorId, it) }
 
-        fun ask(input: I, answer: CompletableFuture<O>) {
+        private fun ask(input: I, errorId: Int, answer: CompletableFuture<O>) {
             if (future != null) {
                 throw IOException(activity.getString(R.string.shared_error_busy))
             }
@@ -358,14 +360,24 @@ class SharedPage(
                 launcher.launch(input)
             } catch (e: ActivityNotFoundException) {
                 future = null
-                throw IOException(activity.getString(R.string.files_error_no_app), e)
+                throw IOException(activity.getString(errorId), e)
             }
         }
+    }
+
+    /** The camera app is only allowed to write to this single file. */
+    private class TakePhoto : ActivityResultContracts.TakePicture() {
+        override fun createIntent(context: Context, input: Uri): Intent =
+            super.createIntent(context, input).apply {
+                clipData = ClipData.newRawUri(null, input)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
     }
 
     private val pickFile = Question(ActivityResultContracts.OpenDocument())
     private val pickFiles = Question(ActivityResultContracts.OpenMultipleDocuments())
     private val pickFolder = Question(ActivityResultContracts.OpenDocumentTree())
+    private val takePhoto = Question(TakePhoto())
     private val createFile =
         Question(ActivityResultContracts.CreateDocument("application/octet-stream"))
     private val openPage = Question(ActivityResultContracts.StartActivityForResult())
@@ -376,6 +388,9 @@ class SharedPage(
     } else {
         listOfNotNull(pickFile.ask(arrayOf("*/*")))
     }
+
+    override fun takePhoto(target: Uri): Boolean =
+        takePhoto.ask(target, R.string.shared_error_no_camera)
 
     override fun pickTarget(name: String): Uri? = createFile.ask(name)
 

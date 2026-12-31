@@ -412,6 +412,7 @@ $("clear").append(icon("close"));
 $("search").prepend(icon("search"));
 $("back").addEventListener("click", () => selection.size && compact.matches ? clearSelection() : goBack());
 $("add").addEventListener("click", () => openMenu(0, 0, [
+    onPhone() && ["Scanner un document", "camera", scanDocument],
     ["Ajouter des fichiers", "file", addFiles],
     ["Nouveau dossier", "folder", createFolder],
 ]));
@@ -427,6 +428,7 @@ listen({
     common: commonChanged,
     search: () => onPhotos() ? findPhotos() : findFiles(),
     auth: authEvent,
+    scanning: data => scan?.progress(data),
     saved: ({ name, dir, conflict, error }) => {
         if (error) {
             toast("« " + name + " » n'a pas pu être enregistré dans le cloud : " + error + " MesDrives réessaie toutes les minutes.", 12000);
@@ -459,4 +461,5 @@ window.runtime?.OnFileDrop?.((x, y, paths) => filesDropped(paths), false);
 attempt(async () => {
     home = await call("home");
     go(startPage(), false);
+    continueScan();
 });

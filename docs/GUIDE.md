@@ -142,6 +142,22 @@ Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifi
 
 Le mois vient de la date de modification du fichier, qui n'est pas toujours celle de la prise de vue. Les photos des clouds sont téléchargées pour être affichées : sans Wi-Fi, cela utilise votre forfait mobile. Les vignettes ne sont pas enregistrées sur l'appareil.
 
+### Scanner un document
+
+1. Ouvrez le dossier où ranger le document, même un dossier chiffré.
+2. Touchez **+**, puis **Scanner un document**.
+3. Prenez la photo, bien au-dessus de la feuille, puis validez-la dans l'appareil photo.
+4. L'appli entoure la feuille. Si un coin est mal placé, faites-le glisser : une loupe aide à être précis. Touchez **Continuer**.
+5. Choisissez l'aspect : **Couleur**, **Gris**, **Noir et blanc** ou **Photo** (sans retouche).
+6. Pour une autre page, touchez **+ Page**. Vous pouvez aussi **Tourner**, **Reprendre** ou **Supprimer** la page affichée.
+7. Touchez **Enregistrer**, donnez un nom : un seul PDF est créé dans le dossier.
+
+- **Meilleur résultat** : une feuille claire sur une table foncée, avec une bonne lumière. Sur une table blanche, il faut plus souvent corriger les coins.
+- **Vie privée** : tout se fait dans le téléphone. MesDrives efface ses photos dès que le PDF est enregistré ou le scan abandonné. L'appli d'appareil photo de certains téléphones peut garder sa propre copie dans la galerie : vérifiez-le si le document est confidentiel.
+- **Scan interrompu** : si l'appli se ferme avant l'enregistrement, elle vous propose de continuer à la prochaine ouverture.
+- **Sans connexion** : si l'enregistrement dans le cloud échoue, **Enregistrer ailleurs…** permet de garder le PDF sur le téléphone.
+- Le texte du PDF est une image : il ne peut pas être copié ni recherché.
+
 ### Les favoris
 
 - **Ajouter** : appui long sur un fichier ou un dossier, **Plus d'actions** (trois points), puis **Ajouter aux favoris**. Une étoile apparaît sur son icône.

@@ -6,5 +6,7 @@
 <paths>
     <!-- The shared storage and SD cards. -->
     <root-path name="storage" path="storage/" />
+    <!-- The camera app writes the photos of scanned documents. -->
+    <files-path name="scan" path="shared/scan/" />
     <cache-path name="opened" path="opened/" />
 </paths>

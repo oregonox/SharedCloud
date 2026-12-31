@@ -16,11 +16,15 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
 import android.os.LocaleList
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -292,11 +296,24 @@ class SharedTest {
         val started = LinkedBlockingQueue<Intent>()
         @Volatile
         var picked: Intent? = null
+        /** Writes a photo like the camera would do. */
+        @Volatile
+        var camera: ((Uri) -> Unit)? = null
 
         override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
             when (intent.action) {
                 Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_CREATE_DOCUMENT ->
                     Instrumentation.ActivityResult(Activity.RESULT_OK, picked)
+                MediaStore.ACTION_IMAGE_CAPTURE -> {
+                    @Suppress("DEPRECATION")
+                    val target = intent.getParcelableExtra<Uri>(MediaStore.EXTRA_OUTPUT)!!
+                    assertEquals(target, intent.clipData!!.getItemAt(0).uri)
+                    assertTrue(intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0)
+                    val camera = camera
+                    camera?.invoke(target)
+                    Instrumentation.ActivityResult(
+                        if (camera != null) Activity.RESULT_OK else Activity.RESULT_CANCELED, null)
+                }
                 Intent.ACTION_VIEW, Intent.ACTION_CHOOSER -> {
                     started.add(intent)
                     Instrumentation.ActivityResult(Activity.RESULT_OK, null)
@@ -434,6 +451,110 @@ class SharedTest {
             instrumentation.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
         }
         waitFor("Download")
+    }
+
+    /** A sheet of paper that isn't exactly below the camera. */
+    private fun takePhoto(target: Uri) {
+        val bitmap = Bitmap.createBitmap(3000, 4000, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.rgb(95, 70, 50))
+        canvas.setMatrix(Matrix().apply {
+            val sheet = floatArrayOf(0f, 0f, 210f, 0f, 210f, 297f, 0f, 297f)
+            val photo = floatArrayOf(520f, 480f, 2500f, 560f, 2760f, 3500f, 260f, 3420f)
+            setPolyToPoly(sheet, 0, photo, 0, 4)
+        })
+        canvas.drawRect(0f, 0f, 210f, 297f, Paint().apply { color = Color.rgb(228, 224, 212) })
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(40, 40, 60)
+            textSize = 14f
+        }
+        canvas.drawText("Facture d'électricité", 20f, 35f, text)
+        text.textSize = 7f
+        for (line in 0 until 20) {
+            canvas.drawText("Ligne ${line + 1} : un texte pour essayer le scanner.", 20f, 60f + 10 * line, text)
+        }
+        appContext.contentResolver.openOutputStream(target, "w")!!.use {
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)
+        }
+        bitmap.recycle()
+    }
+
+    @Test
+    fun useScanner() = useOtherApps { apps ->
+        val scans = File(appContext.filesDir, "shared/scan")
+        fun waitForPicture() = waitUntil("picture") {
+            js("""[...document.querySelectorAll('.scan .stage:not(.loading) img')]
+                .some(i => i.naturalWidth > 0)""") == "true"
+        }
+
+        start()
+        waitFor(VAULT)
+        tapPlace(VAULT)
+        waitFor("Ce dossier est vide.")
+
+        // Closing the camera without a photo does nothing.
+        tap("Ajouter")
+        tap("Scanner un document")
+        waitUntil("closed") { js("document.querySelector('dialog') == null") == "true" }
+
+        apps.camera = ::takePhoto
+        tap("Ajouter")
+        tap("Scanner un document")
+        waitFor("Ajuster les coins")
+        waitForPicture()
+        waitFor("Faites glisser les coins s'ils ne sont pas sur ceux de la feuille.")
+        screenshot("16-coins")
+        tap("Continuer")
+        waitFor("Scan : 1 page")
+        waitForPicture()
+        screenshot("17-scan")
+
+        tap("Page")
+        waitFor("Ajuster les coins")
+        tap("Continuer")
+        waitFor("Scan : page 2 sur 2")
+        tap("Noir et blanc")
+        waitForPicture()
+        screenshot("18-pages")
+
+        // Android may end the app before the document is saved.
+        assertTrue(scans.exists())
+        start()
+        waitFor("Scan : page 1 sur 2")
+        waitForPicture()
+
+        tap("Enregistrer")
+        waitFor("Enregistrer le scan")
+        screenshot("19-nom")
+        js("document.querySelector('dialog input').value = 'Facture'")
+        tap("Enregistrer")
+        waitFor("Facture.pdf")
+        screenshot("20-pdf")
+        waitUntil("document") { RcloneRpc.listNames("$VAULT:") == listOf("Facture.pdf") }
+        assertFalse(scans.exists())
+
+        // Android itself is able to show it.
+        val file = File(appContext.cacheDir, "facture.pdf")
+        try {
+            appContext.contentResolver.openInputStream(CloudStore.uri("$VAULT:Facture.pdf"))!!.use {
+                file.outputStream().use(it::copyTo)
+            }
+            PdfRenderer(ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)).use {
+                assertEquals(2, it.pageCount)
+                it.openPage(0).use { page ->
+                    // A4
+                    assertEquals(595, page.width)
+                    assertEquals(841, page.height)
+                    val bitmap = Bitmap.createBitmap(595, 841, Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(Color.RED)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    // The paper is white now.
+                    assertEquals(Color.WHITE, bitmap.getPixel(560, 800))
+                }
+            }
+        } finally {
+            file.delete()
+        }
     }
 
     @Test
