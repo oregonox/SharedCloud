@@ -450,11 +450,14 @@ async function load(forget = false) {
     const loaded = new Map();
     const failures = [];
     let pending = opened.length;
+    // Places whose real contents are not known yet.
+    const early = new Set();
     const publish = () => {
         listing = {
             items: [...placeItems, ...[...loaded.values()].flat()],
             failures,
             loading: pending > 0,
+            onlyKept: early.size > 0,
             places: new Set(places.map(p => p.id)),
         };
         const ids = new Set(listing.items.map(item => item.id));
@@ -480,14 +483,21 @@ async function load(forget = false) {
             }
         };
         // Without a connection, it takes long until it is certain that there is none.
-        const timer = setTimeout(async () => await showKept() && publish(), KEPT_DELAY);
+        const timer = setTimeout(async () => {
+            if (await showKept()) {
+                early.add(place.id);
+                publish();
+            }
+        }, KEPT_DELAY);
         try {
             const items = await call("list", { id: place.id, forget });
+            early.delete(place.id);
             if (own !== generation) {
                 return;
             }
             loaded.set(place.id, parts(place, items));
         } catch (error) {
+            early.delete(place.id);
             const hasKept = await showKept() || loaded.has(place.id);
             failures.push({ name: place.name, message: error.message + (hasKept ? " Seuls les fichiers gardés hors connexion sont affichés." : "") });
         } finally {
@@ -951,7 +961,8 @@ function renderFiles() {
             elementsFor(compact.matches ? shown.slice(0, rowLimit) : shown, 0)));
     }
     if (listing.loading) {
-        parts.push(el("div.empty", {}, el("div.waiting", {}, el("span.spinner"), searching ? "Recherche en cours…" : onPhotos() ? "Recherche des photos…" : "Chargement…")));
+        parts.push(el("div.empty", {}, el("div.waiting", {}, el("span.spinner"), searching ? "Recherche en cours…" : onPhotos() ? "Recherche des photos…"
+            : listing.onlyKept ? "Le cloud tarde à répondre. En attendant, seuls les fichiers gardés hors connexion sont affichés." : "Chargement…")));
     } else if (!shown.length && !(view.page === "common" && !currentDir())) {
         parts.push(el("div.empty", {}, onPhotos() ? "Aucune photo trouvée." : !searching ? listing.failures.length ? "" : view.page === "favorites"
             ? "Aucun favori. " + (compact.matches ? "Appuyez longuement sur un fichier ou un dossier, puis sur les trois points"

@@ -967,7 +967,7 @@ class SharedTest {
         tap("Affichage")
         tap("Actualiser")
         waitUntil("message") {
-            pageText()?.contains("Seuls les fichiers gardés hors connexion sont affichés.") == true
+            pageText()?.contains("les fichiers gardés hors connexion sont affichés.") == true
         }
         waitFor("Devis.odt")
         screenshot("39-sans-internet")
