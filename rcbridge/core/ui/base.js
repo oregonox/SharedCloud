@@ -143,7 +143,7 @@ function iconButton(label, iconName, onclick, kind = "") {
 }
 
 function button(kind, label, onclick, iconName) {
-    return el("button" + (kind ? "." + kind : ""), { type: "button", onclick }, iconName && icon(iconName), el("span.label", {}, label));
+    return el("button" + (kind ? "." + kind : ""), { type: "button", title: iconName ? label : undefined, onclick }, iconName && icon(iconName), el("span.label", {}, label));
 }
 
 function plural(count, one, many) {

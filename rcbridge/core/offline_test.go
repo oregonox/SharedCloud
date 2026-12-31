@@ -109,6 +109,15 @@ func TestOffline(t *testing.T) {
 	expect(t, names("Cloud:Voyage"), "Cartes billet secret.txt")
 	disconnect(false)
 
+	// It was reachable a moment ago.
+	a.offline.same["Cloud:seul.txt"] = time.Now()
+	a.offline.lost["Cloud"] = time.Time{}
+	expect(t, a.offline.check("Cloud:seul.txt", false), copySame)
+	expect(t, a.NeedsCopy("Cloud:seul.txt"), false)
+	a.offline.lost["Cloud"] = time.Now()
+	expect(t, a.NeedsCopy("Cloud:seul.txt"), true)
+	clear(a.offline.lost)
+
 	// Changes in the cloud win, also before they are downloaded.
 	expect(t, a.NeedsCopy("Cloud:seul.txt"), false)
 	a.write(cloud+"seul.txt", "autre version")
@@ -173,6 +182,37 @@ func TestOfflineOnWindows(t *testing.T) {
 	if exists(path) {
 		t.Fatal("still there")
 	}
+}
+
+func TestOfflinePDF(t *testing.T) {
+	a := newTestAppFor(t, "android", map[string]string{"Cloud": fakeCloud})
+	cloud := a.clouds + "/Cloud"
+	a.write(cloud+"/a.pdf", string(numberedPDF(t, 200, 300)))
+	a.mustCall("offline.set", params{"items": []favorite{{"Cloud:a.pdf", false}}, "add": true})
+	expect(t, a.RunBackground(), true)
+
+	a.noError(os.Rename(cloud, a.clouds+"/Weg"))
+	forget("Cloud:")
+	a.offline.lost["Cloud"] = time.Now().Add(time.Hour)
+	doc := a.mustCall("pdf.open", params{"ids": []string{"Cloud:a.pdf"}}).(map[string]any)["doc"]
+	a.noError(os.Rename(a.clouds+"/Weg", cloud))
+	clear(a.offline.lost)
+	forget("Cloud:")
+
+	// The connection is back, but the cloud may have a newer file.
+	input := params{"doc": doc, "replace": true, "pages": []params{{"file": 0, "page": 1, "turn": 0}}}
+	original, err := os.Stat(cloud + "/a.pdf")
+	a.noError(err)
+	a.noError(os.Chtimes(cloud+"/a.pdf", time.Now(), original.ModTime().Add(time.Minute)))
+	forget("Cloud:")
+	_, message := a.call("pdf.save", input)
+	expect(t, message, string(errPDFChanged))
+	a.noError(os.Chtimes(cloud+"/a.pdf", time.Now(), original.ModTime()))
+	forget("Cloud:")
+	a.mustCall("pdf.save", input)
+	data, err := os.ReadFile(cloud + "/a.pdf")
+	a.noError(err)
+	expect(t, describePDF(t, data), "300")
 }
 
 func TestReceivedText(t *testing.T) {

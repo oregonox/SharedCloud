@@ -283,7 +283,9 @@ const (
 	copyNeeded
 )
 
-func (o *offline) check(id string) copyState {
+// Reading a picture or a part of a file doesn't need to ask the cloud every time,
+// so a recent answer is enough unless it has to be certain.
+func (o *offline) check(id string, certain bool) copyState {
 	file, _, ok := o.find(id)
 	if !ok {
 		return copyUseless
@@ -295,7 +297,7 @@ func (o *offline) check(id string) copyState {
 	o.mutex.Unlock()
 	if isLost {
 		return copyNeeded
-	} else if isSame {
+	} else if isSame && !certain {
 		return copySame
 	}
 
@@ -320,11 +322,24 @@ func (o *offline) check(id string) copyState {
 }
 
 // Whether the copy can be shown instead of downloading the file.
-func (o *offline) isUsable(id string) bool { return o.check(id) != copyUseless }
+func (o *offline) isUsable(id string) bool { return o.check(id, false) != copyUseless }
 
 // NeedsCopy returns whether a file can only be opened by downloading it because
 // its cloud can't be reached. Changes can't be saved then.
-func (a *App) NeedsCopy(id string) bool { return a.offline.check(id) == copyNeeded }
+func (a *App) NeedsCopy(id string) bool { return a.offline.check(id, true) == copyNeeded }
+
+// What is known about a file that is about to be read. Saving it later fails if
+// the cloud has a newer one.
+func (a *App) statNow(id string) (Item, error) {
+	if a.NeedsCopy(id) {
+		if file, _, ok := a.offline.find(id); ok {
+			item := file.item()
+			item.Size = file.Size
+			return item, nil
+		}
+	}
+	return newTransfer(transferRequest{}).stat(id)
+}
 
 func (o *offline) read(id string, limit int64) ([]byte, error) {
 	file, store, ok := o.find(id)

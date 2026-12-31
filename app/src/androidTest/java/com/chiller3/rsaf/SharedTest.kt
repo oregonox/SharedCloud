@@ -905,6 +905,9 @@ class SharedTest {
         share(Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*")
             .putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(contentUri, contentUri)))
         waitFor("Où enregistrer ces 2 fichiers ?")
+        // To the list of all places first.
+        back()
+        waitFor(PHONE)
         back()
         waitUntil("closed") { js("document.querySelector('dialog[open]')?.tagName ?? null") == null }
     }

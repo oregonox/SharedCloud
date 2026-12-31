@@ -133,7 +133,7 @@ func (e *pdfEditor) load(ids []string) (any, error) {
 		if len(ids) == 1 && isPDF(nameOf(ids[0])) {
 			document.id = ids[0]
 			var err error
-			if document.stat, err = newTransfer(transferRequest{}).stat(ids[0]); err != nil {
+			if document.stat, err = e.app.statNow(ids[0]); err != nil {
 				return nil, err
 			}
 		}
