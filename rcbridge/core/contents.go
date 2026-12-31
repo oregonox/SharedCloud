@@ -729,9 +729,21 @@ func (c *contents) search(query string, places []string, hidden bool) (*contentR
 		return nil, err
 	}
 	gcm := c.gcm
+	docPlaces := map[string]string{}
 	var docs []contentDoc
 	for id, doc := range c.docs {
-		if doc.Text != "" && isInAny(id, places) && (hidden || !strings.Contains(id, "/.") && !strings.Contains(id, ":.")) {
+		if doc.Text == "" {
+			continue
+		}
+		place, ok := "", false
+		for _, dir := range places {
+			if isAt(id, dir) && (!ok || len(dir) > len(place)) {
+				place, ok = dir, true
+			}
+		}
+		// The place itself may be in a hidden folder.
+		if ok && (hidden || !strings.Contains("/"+id[min(len(place), len(id)):], "/.")) {
+			docPlaces[id] = place
 			docs = append(docs, doc)
 		}
 	}
@@ -772,17 +784,11 @@ func (c *contents) search(query string, places []string, hidden bool) (*contentR
 			result.Total--
 			continue
 		}
-		place := ""
-		for _, id := range places {
-			if isAt(doc.ID, id) && len(id) > len(place) {
-				place = id
-			}
-		}
 		name := nameOf(doc.ID)
 		result.Items = append(result.Items, foundContent{
 			foundItem: foundItem{
 				Item:   Item{ID: doc.ID, Name: name, Size: doc.Size, Modified: doc.Modified, Hidden: isHiddenName(name)},
-				Parent: parentID(doc.ID), Place: place,
+				Parent: parentID(doc.ID), Place: docPlaces[doc.ID],
 			},
 			Snippet: q.snippet(string(data)),
 		})

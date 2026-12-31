@@ -253,6 +253,20 @@ func TestContents(t *testing.T) {
 			a.wait("local", settled(1))
 			expect(t, find("assurance"), "PC>note.txt:[Assurance] de la voiture")
 
+			// Hidden files are only found on request, but the place itself may be hidden.
+			a.write(a.pc+"/Documents/.caché/note.txt", "assurance cachée")
+			a.mustCall("contents.set", params{"id": a.pc + "/Documents", "add": true})
+			a.wait("hidden", settled(2))
+			expect(t, find("cachée"), "")
+			for place, total := range map[string]int{a.pc + "/Documents/.caché": 1, a.pc + "/Documents": 0} {
+				result, err := a.contents.search("cachée", []string{place}, false)
+				a.noError(err)
+				expect(t, result.Total, total)
+			}
+			a.noError(os.RemoveAll(filepath.FromSlash(a.pc + "/Documents/.caché")))
+			a.mustCall("contents.check", params{})
+			a.wait("removed", settled(1))
+
 			a.host.SetMetered(false)
 			a.mustCall("contents.check", params{})
 			a.wait("cloud", settled(2))
