@@ -238,10 +238,16 @@ class SharedTest {
         inside: String = "body",
         moves: List<Pair<Float, Float>> = emptyList(),
     ) {
-        waitFor(text, inside)
-        // Wait for the end of animations.
-        Thread.sleep(400)
-        val [x, y] = waitFor(text, inside)
+        // Animations and the keyboard, which can take a while to appear, move everything.
+        var position = waitFor(text, inside)
+        var unchanged = 0
+        waitUntil("'$text' keeps moving") {
+            val previous = position
+            position = waitFor(text, inside)
+            unchanged = if (position == previous) unchanged + 1 else 0
+            unchanged >= 3
+        }
+        val [x, y] = position
         val webView = webView()!!
         val location = IntArray(2)
         onMain { webView.getLocationOnScreen(location) }
@@ -654,7 +660,11 @@ class SharedTest {
         tap("Texte")
         waitFor("Écrire sur la page")
         js("document.querySelector('dialog textarea').value = 'Lu et approuvé, Évelyne'")
-        tap("Rouge")
+        // The keyboard may still appear.
+        waitUntil("red") {
+            tap("Rouge")
+            js("document.querySelector('dialog [aria-label=Rouge]').ariaPressed") == "\"true\""
+        }
         tap("Placer")
         waitFor("Supprimer")
         tap("Surligner")
