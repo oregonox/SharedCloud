@@ -9,18 +9,25 @@
 const SCAN_MODES = [["color", "Couleur"], ["gray", "Gris"], ["ink", "Noir et blanc"], ["photo", "Photo"]];
 
 let scan = null;
+let isStarting = false;
 
 const scanImage = (page, kind = page.version) => "/scan?id=" + encodeURIComponent(page.id + "/" + kind);
 
 async function scanDocument(target = currentDir(), onpages = null) {
-    if (!target || scan) {
+    // Starting twice would delete the photo of the first one.
+    if (!target || scan || isStarting) {
         return;
     }
-    // Something may have been left over if Android has closed the app.
-    if (await attempt(() => call("scan.start", { id: target }))) {
-        scan = new Scan(onpages);
-        await scan.take();
+    isStarting = true;
+    try {
+        // Something may have been left over if Android has closed the app.
+        if (await attempt(() => call("scan.start", { id: target }))) {
+            scan = new Scan(onpages);
+        }
+    } finally {
+        isStarting = false;
     }
+    await scan?.take();
 }
 
 // Android may close the app while the camera is open.

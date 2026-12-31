@@ -210,8 +210,13 @@ class SharedTest {
             Thread.sleep(200)
         }
         screenshot("erreur")
-        throw AssertionError("'$text' not found in ${pageText()}")
+        throw AssertionError("'$text' not found in ${pageText()}\n${recentLogs()}")
     }
+
+    private fun recentLogs(): String = instrumentation.uiAutomation
+        .executeShellCommand("logcat -d -t 150 --pid=${android.os.Process.myPid()}")
+        .let { ParcelFileDescriptor.AutoCloseInputStream(it) }
+        .use { it.readBytes().decodeToString() }
 
     private fun waitUntilGone(text: String) = waitUntil("'$text' is still visible") {
         locate(text) == null
@@ -310,6 +315,8 @@ class SharedTest {
         /** Writes a photo like the camera would do. */
         @Volatile
         var camera: ((Uri) -> Unit)? = null
+        @Volatile
+        var cameraStarts = 0
 
         override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
             when (intent.action) {
@@ -320,6 +327,7 @@ class SharedTest {
                     val target = intent.getParcelableExtra<Uri>(MediaStore.EXTRA_OUTPUT)!!
                     assertEquals(target, intent.clipData!!.getItemAt(0).uri)
                     assertTrue(intent.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0)
+                    cameraStarts++
                     val camera = camera
                     camera?.invoke(target)
                     Instrumentation.ActivityResult(
@@ -509,6 +517,7 @@ class SharedTest {
         // Closing the camera without a photo does nothing.
         tap("Ajouter")
         tap("Scanner un document")
+        waitUntil("camera") { apps.cameraStarts == 1 }
         waitUntil("closed") { js("document.querySelector('dialog') == null") == "true" }
 
         apps.camera = ::takePhoto
