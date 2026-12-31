@@ -16,6 +16,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
 import android.os.ParcelFileDescriptor
@@ -754,6 +755,10 @@ class FilesTest {
                 node = node.parent
             }
             Thread.sleep(200)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                // What is known about the screen may be old.
+                instrumentation.uiAutomation.clearCache()
+            }
         }
 
         screenshot("0-erreur")

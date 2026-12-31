@@ -129,13 +129,16 @@ class SharedTest {
     // Everything below uses the app like a user does.
 
     private fun waitUntil(what: String, condition: () -> Boolean) {
+        val messages = mutableSetOf<String?>()
         repeat(100) {
             if (condition()) {
                 return
             }
+            messages.add(shownMessages())
             Thread.sleep(200)
         }
-        throw AssertionError("Timed out: $what")
+        screenshot("erreur")
+        throw AssertionError("Timed out: $what, messages: $messages")
     }
 
     private fun <T> onMain(block: () -> T): T {
@@ -202,15 +205,21 @@ class SharedTest {
         position.getDouble(0).toFloat() to position.getDouble(1).toFloat()
     }
 
+    /** Errors disappear before the test fails. */
+    private fun shownMessages() = js("document.getElementById('toasts')?.innerText || null")
+
     private fun pageText() = js("document.body.innerText")
 
     private fun waitFor(text: String, inside: String = "body"): Pair<Float, Float> {
+        val messages = mutableSetOf<String?>()
         repeat(100) {
             locate(text, inside)?.let { return it }
+            messages.add(shownMessages())
             Thread.sleep(200)
         }
         screenshot("erreur")
-        throw AssertionError("'$text' not found in ${pageText()}\n${recentLogs()}")
+        throw AssertionError(
+            "'$text' not found in ${pageText()}, messages: $messages\n${recentLogs()}")
     }
 
     private fun recentLogs(): String = instrumentation.uiAutomation
@@ -361,6 +370,7 @@ class SharedTest {
         File(cloudDir, "Contrat.pdf").writeText("contrat")
         File(cloudDir, "Achats").mkdirs()
         File(phoneDir, "photo.txt").writeText("téléphone")
+        File(phoneDir, "devis.odt").writeText("devis")
 
         start()
         // The files of the phone, the cloud, and the encrypted folder are visible right away.
@@ -458,6 +468,12 @@ class SharedTest {
         tap("shared-test")
         waitFor("photo.txt")
         screenshot("9-telephone")
+        tap("devis.odt")
+        val local = apps.next()
+        assertEquals(Intent.ACTION_VIEW, local.action)
+        assertEquals("devis", appContext.contentResolver.openInputStream(local.data!!)!!.use {
+            it.readBytes().decodeToString()
+        })
         back()
         waitFor("shared-test")
         back()
