@@ -914,15 +914,24 @@ class SharedTest {
 
     @Test
     fun readOffline() = useOtherApps { apps ->
-        createImage(File(cloudDir, "Vacances.jpg"))
-        File(cloudDir, "Devis.odt").writeText("devis")
-        File(cloudDir, "Notes.txt").writeText("Sans connexion")
+        val names = listOf("Devis.odt", "Notes.txt", "Vacances.jpg")
+        createImage(File(phoneDir, "Vacances.jpg"))
+        File(phoneDir, "Devis.odt").writeText("devis")
+        File(phoneDir, "Notes.txt").writeText("Sans connexion")
+        // rclone remembers where an alias has led to, so the other remote can't be disconnected.
+        SharedCore.get(appContext).app.call("transfer", JSONObject()
+            .put("sources", JSONArray(names.map { File(phoneDir, it).toString() }))
+            .put("target", "$VAULT:")
+            .put("move", false)
+            .put("conflict", "both")
+            .toString())
+        waitUntil("files") { RcloneRpc.listNames("$VAULT:").sorted() == names }
 
         start()
         waitFor(VAULT)
-        tapPlace(CLOUD)
+        tapPlace(VAULT)
         waitUntilGone("Android")
-        for (name in arrayOf("Vacances.jpg", "Devis.odt", "Notes.txt")) {
+        for (name in names.reversed()) {
             if (name == "Vacances.jpg") hold(name) else tap(name)
         }
         tap("Plus d'actions")
@@ -936,8 +945,8 @@ class SharedTest {
         assertTrue(copies.walk().none { it.isFile && it.readText().contains("Sans connexion") })
 
         // The cloud can't be reached anymore.
-        RcloneRpc.deleteRemote(CLOUD)
-        RcloneRpc.createRemote(CLOUD, "webdav", mapOf("url" to "http://127.0.0.1:9/"))
+        RcloneRpc.deleteRemote(VAULT)
+        RcloneRpc.createRemote(VAULT, "webdav", mapOf("url" to "http://127.0.0.1:9/"))
         tap("Notes.txt")
         waitUntil("text") { pageText()?.contains("Sans connexion") == true }
         back()
@@ -954,7 +963,7 @@ class SharedTest {
             assertEquals("devis", it.readBytes().decodeToString())
         }
 
-        tapPlace(CLOUD)
+        tapPlace(VAULT)
         tap("Affichage")
         tap("Actualiser")
         waitUntil("message") {
@@ -965,8 +974,8 @@ class SharedTest {
 
         SharedCore.current!!.app.call(
             "offline.set",
-            """{"add": false, "items": [{"id": "$CLOUD:Vacances.jpg"},
-                {"id": "$CLOUD:Devis.odt"}, {"id": "$CLOUD:Notes.txt"}]}""",
+            """{"add": false, "items": [{"id": "$VAULT:Vacances.jpg"},
+                {"id": "$VAULT:Devis.odt"}, {"id": "$VAULT:Notes.txt"}]}""",
         )
         assertFalse(copies.exists())
     }
