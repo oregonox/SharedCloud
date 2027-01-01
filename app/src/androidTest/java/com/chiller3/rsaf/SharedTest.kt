@@ -886,7 +886,7 @@ class SharedTest {
             tapTab("Photos")
             hold("shared-1.jpg")
             tap("Supprimer")
-            waitFor("Seulement sur ce téléphone")
+            waitFor("La copie reste dans $VAULT.")
             screenshot("42-supprimer-partout")
             js("document.querySelectorAll('dialog input[type=radio]')[1].click()")
             tap("Supprimer")
@@ -896,7 +896,7 @@ class SharedTest {
             waitUntil("closed") { js("document.querySelector('dialog') == null") == "true" }
             hold("shared-2.jpg")
             tap("Supprimer")
-            waitFor("Seulement sur ce téléphone")
+            waitFor("La copie reste dans $VAULT.")
             tap("Supprimer")
             waitUntil("deleted here") { !File(camera, "shared-2.jpg").exists() }
             assertEquals(setOf("shared-2.jpg", "shared-3.jpg"), copies().toSet())
