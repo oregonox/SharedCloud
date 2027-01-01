@@ -58,6 +58,25 @@ function memories() {
     return found;
 }
 
+// The same photo may also be visible below, and an image can only be in one place.
+const memoryImages = new Map();
+
+function memoryImage(item) {
+    const path = isVideo(item) ? "/photo" : "/cover";
+    const src = path + "?v=" + item.modified + "&id=" + encodeURIComponent(item.id);
+    let image = memoryImages.get(src);
+    if (!image) {
+        image = el("img", { alt: "", draggable: false, src });
+        image.onerror = () => {
+            memoryImages.delete(src);
+            image.replaceWith(icon(itemIcon(item)));
+        };
+        memoryImages.size > 30 && memoryImages.clear();
+        memoryImages.set(src, image);
+    }
+    return image;
+}
+
 function showMemories(isShown) {
     savePrefs({ memories: isShown });
     view.page === "settings" && !searching ? renderSettings() : render();
@@ -79,6 +98,6 @@ function memoryCards() {
         el("div.head", {}, el("h2", {}, knownMemories.isExact ? "Ce jour-là" : "Cette semaine-là"), hide),
         el("div.cards", {}, found.map(({ title, details, items, cover }) =>
             el("button.memory", { type: "button", "aria-label": title + ", " + countPhotos(items), onclick: () => preview(items[0], items) },
-                el("span.picture", {}, cover ? thumbnail(cover, isVideo(cover) ? "/photo" : "/cover") : icon("image")),
+                el("span.picture", {}, cover ? memoryImage(cover) : icon("image")),
                 el("b", {}, title), el("span", {}, details)))));
 }
