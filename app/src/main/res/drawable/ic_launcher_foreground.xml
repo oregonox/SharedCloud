@@ -8,9 +8,18 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- A cloud with a keyhole cut out of it. -->
+    <!-- A folder with the letters LC and a padlock inside of the C. -->
     <path
-        android:fillColor="@android:color/white"
+        android:fillColor="#BBD7FF"
+        android:pathData="M36.98,35.55H47.65L52.16,40.06H71.02A4.51,4.51 0,0 1 75.53,44.57V48.67A4.92,4.92 0,0 0 70.61,43.75H37.39A4.92,4.92 0,0 0 32.48,48.67V40.06A4.51,4.51 0,0 1 36.98,35.55Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M37.39,43.75H70.61A4.92,4.92 0,0 1 75.53,48.67V67.53A4.92,4.92 0,0 1 70.61,72.45H37.39A4.92,4.92 0,0 1 32.48,67.53V48.67A4.92,4.92 0,0 1 37.39,43.75Z" />
+    <path
+        android:fillColor="#173A8F"
+        android:pathData="M39.95,48.84A2.09,2.09 0,0 1 44.12,48.84V64.77A0.66,0.66 0,0 0 44.78,65.43H50.24A11.43,11.43 0,0 1 67.82,50.84A2.09,2.09 0,0 1 64.62,53.52A7.25,7.25 0,1 0 64.62,62.84A2.09,2.09 0,0 1 67.82,65.53A11.43,11.43 0,0 1 59.07,69.61H44.78A4.83,4.83 0,0 1 39.95,64.77Z" />
+    <path
+        android:fillColor="#F2A32B"
         android:fillType="evenOdd"
-        android:pathData="M40,72a12,12 0,0 1,-1.5 -23.9a16.5,16.5 0,0 1,31.6 -3.4a13.7,13.7 0,0 1,-1.1 27.3zM54,50a4.5,4.5 0,0 0,-2.2 8.4l-1.8,7.6h8l-1.8,-7.6a4.5,4.5 0,0 0,-2.2 -8.4z" />
+        android:pathData="M56.51,56.67V55.31A3.11,3.11 0,0 1 62.73,55.31V56.67A1.15,1.15 0,0 1 63.87,57.82V62.17A1.15,1.15 0,0 1 62.73,63.32H56.51A1.15,1.15 0,0 1 55.36,62.17V57.82A1.15,1.15 0,0 1 56.51,56.67ZM57.79,56.67H61.45V55.31A1.83,1.83 0,0 0 57.79,55.31Z" />
 </vector>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SPDX-FileCopyrightText: 2026 MesDrives contributors
+    SPDX-License-Identifier: GPL-3.0-only
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- The same as the foreground. Android only uses the opacity, so the letters are holes. -->
+    <path
+        android:fillColor="@android:color/white"
+        android:fillAlpha="0.5"
+        android:pathData="M36.98,35.55H47.65L52.16,40.06H71.02A4.51,4.51 0,0 1 75.53,44.57V48.67A4.92,4.92 0,0 0 70.61,43.75H37.39A4.92,4.92 0,0 0 32.48,48.67V40.06A4.51,4.51 0,0 1 36.98,35.55Z" />
+    <path
+        android:fillColor="@android:color/white"
+        android:fillType="evenOdd"
+        android:pathData="M37.39,43.75H70.61A4.92,4.92 0,0 1 75.53,48.67V67.53A4.92,4.92 0,0 1 70.61,72.45H37.39A4.92,4.92 0,0 1 32.48,67.53V48.67A4.92,4.92 0,0 1 37.39,43.75ZM39.95,48.84A2.09,2.09 0,0 1 44.12,48.84V64.77A0.66,0.66 0,0 0 44.78,65.43H50.24A11.43,11.43 0,0 1 67.82,50.84A2.09,2.09 0,0 1 64.62,53.52A7.25,7.25 0,1 0 64.62,62.84A2.09,2.09 0,0 1 67.82,65.53A11.43,11.43 0,0 1 59.07,69.61H44.78A4.83,4.83 0,0 1 39.95,64.77ZM56.51,56.67V55.31A3.11,3.11 0,0 1 62.73,55.31V56.67A1.15,1.15 0,0 1 63.87,57.82V62.17A1.15,1.15 0,0 1 62.73,63.32H56.51A1.15,1.15 0,0 1 55.36,62.17V57.82A1.15,1.15 0,0 1 56.51,56.67ZM57.79,56.67H61.45V55.31A1.83,1.83 0,0 0 57.79,55.31Z" />
+</vector>
