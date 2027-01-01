@@ -129,6 +129,26 @@ function photoCopies() {
     return knownCopies;
 }
 
+// The other files with the same photos, for deleting them everywhere. Two equal
+// photos on this device are not copies of each other.
+function otherCopies(items) {
+    const ids = new Set(items.map(item => item.id));
+    const bySize = new Map();
+    for (const item of items) {
+        bySize.has(item.size) ? bySize.get(item.size).push(item) : bySize.set(item.size, [item]);
+    }
+    return listing.items.filter(other => other.size > 0 && !ids.has(other.id) && bySize.get(other.size)?.some(item =>
+        !(isDevicePhoto(item) && isDevicePhoto(other)) && isSamePhoto(item, other)));
+}
+
+// For example "sur ce téléphone, dans Google Drive et dans kDrive".
+function whereText(items) {
+    const places = new Set(items.filter(item => !isDevicePhoto(item))
+        .map(item => item.place.kind === "common" ? "dans le dossier commun" : "dans " + (item.place.name ?? "un cloud")));
+    const names = [items.some(isDevicePhoto) && "sur " + thisDevice(), ...places].filter(Boolean);
+    return names.length > 1 ? names.slice(0, -1).join(", ") + " et " + names.at(-1) : names[0];
+}
+
 const photoCopy = item => photoCopies().copies.get(item.id);
 const isSaved = item => !isDevicePhoto(item) || !!photoCopy(item);
 // While the clouds are still being searched, copies may be missing.

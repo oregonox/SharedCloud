@@ -360,6 +360,8 @@ label.field input, label.field select {
 }
 label.check { display: flex; gap: 10px; align-items: flex-start; }
 label.check input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
+dialog .lines { display: grid; gap: 10px; }
+dialog .lines:empty { display: none; }
 .choice { border: 1px solid var(--line); border-radius: 10px; padding: 11px 14px; }
 .choice:has(input:checked) { border-color: var(--accent); background: var(--hover); }
 .error { color: var(--danger); font-weight: 600; user-select: text; }

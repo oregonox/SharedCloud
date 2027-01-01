@@ -151,6 +151,7 @@ Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifi
 - **Sauvegarde** : montre seulement les photos **sauvegardées dans un cloud**, ou celles qui ne le sont **pas**.
 - **Dossier** et **Lieu** : un seul dossier, ou seulement le téléphone, les clouds ou les dossiers chiffrés. Si vous avez des favoris, **Favoris** ne montre qu'eux. La croix, à gauche, retire les filtres.
 - **Sélectionner un groupe** : touchez la case à droite de son titre.
+- **Supprimer** : si la même photo existe ailleurs, l'appli demande ce qu'il faut supprimer. **Seulement sur ce téléphone** garde les copies des clouds. **Partout** supprime aussi ces copies. L'appli prévient quand une photo choisie n'a pas de copie dans un cloud.
 - **Un seul dossier** : ouvrez-le, touchez les trois points en haut, puis **Affichage photo**. **Affichage liste** revient à la liste.
 
 Une photo est « sauvegardée » si l'appli trouve en ce moment la même dans un de vos clouds : même nom, même taille et, selon le type de fichier, même date. Dans ce cas, elle n'apparaît qu'une fois. Si un cloud ne répond pas, ses copies ne comptent pas. Avant d'effacer des photos du téléphone, ouvrez quand même quelques copies.
@@ -338,6 +339,7 @@ Utilisez d'abord des fichiers sans importance.
 - [ ] Dossier commun : supprimer ce fichier et vérifier que les copies se mettent à jour.
 - [ ] Recherche : chercher **Partout** un fichier de chaque cloud, puis ouvrir le dossier qui le contient.
 - [ ] Photos : regrouper par jour, puis afficher celles qui ne sont pas sauvegardées.
+- [ ] Photos : supprimer **Partout** une photo d'essai, puis vérifier le téléphone et le site du cloud.
 - [ ] Sauvegarde des photos : l'activer vers un dossier d'essai, prendre une photo, fermer l'appli, et la retrouver dans le cloud plus tard.
 - [ ] Partager une photo depuis la galerie vers MesDrives, dans un dossier chiffré.
 - [ ] Garder un fichier hors connexion, attendre « à jour », passer en mode avion, puis l'ouvrir.

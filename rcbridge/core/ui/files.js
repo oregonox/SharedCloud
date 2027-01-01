@@ -1295,11 +1295,52 @@ async function changed() {
     }
 }
 
-async function deleteSelection() {
-    const items = selectedItems();
-    if (!items.length) {
-        return;
-    }
+// What happens to these files when they are deleted.
+const deletionLines = items => [
+    items.some(item => isLocal(item.id)) && (onPhone() ? "Les fichiers du téléphone sont supprimés définitivement."
+        : "Les fichiers du PC vont dans la Corbeille de Windows. Une clé USB ou un disque réseau n'en a pas : la suppression y est définitive."),
+    items.some(item => !isLocal(item.id)) && "Selon le cloud, ses fichiers vont dans sa corbeille ou sont supprimés définitivement.",
+    home.common.files && items.some(item => inside(item.id, home.common.files))
+        && "Ils seront aussi supprimés des copies du dossier commun. Ils y restent 30 jours dans « Corbeille ».",
+].filter(Boolean);
+
+// Returns what to delete, or null.
+async function confirmPhotoDeletion(items) {
+    const others = otherCopies(items);
+    const unsaved = hasClouds() ? items.filter(item => !isSaved(item)).length : 0;
+    // More copies may exist there.
+    const incomplete = !knowsSaved() || photos.failures.length > 0;
+    let targets = items;
+    const text = el("div.lines");
+    const show = () => text.replaceChildren(...[
+        ...deletionLines(targets),
+        unsaved > 0 && (incomplete ? "Attention : " + plural(unsaved, "aucune copie n'a été trouvée dans vos clouds pour %d photo.", "aucune copie n'a été trouvée dans vos clouds pour %d photos.")
+            : "Attention : " + plural(unsaved, "%d photo n'est pas sauvegardée dans un cloud.", "%d photos ne sont pas sauvegardées dans un cloud.")),
+        incomplete && "Tous vos clouds n'ont pas encore répondu. Il peut y rester des copies.",
+    ].filter(Boolean).map(line => el("p", {}, line)));
+    const option = (value, label, helper) => el("label.check.choice", {},
+        el("input", { type: "radio", name: "where", checked: value === targets, onchange: () => {
+            targets = value;
+            show();
+        } }),
+        el("span", {}, label, el("p.soft.small", {}, helper)));
+    show();
+
+    const dialog = new Dialog();
+    dialog.show(plural(items.length, "Supprimer %d photo ?", "Supprimer %d photos ?"), [
+        items.length === 1 && el("p", {}, "« " + items[0].name + " »"),
+        others.length > 0 && option(items, "Seulement " + whereText(items),
+            plural(others.length, "La copie reste ", "Les copies restent ") + whereText(others) + "."),
+        others.length > 0 && option([...items, ...others], "Partout", "Supprimer " + whereText([...items, ...others]) + "."),
+        text,
+    ], [
+        button("text", "Annuler", () => dialog.close()),
+        button("danger", "Supprimer", () => dialog.close(targets)),
+    ]);
+    return await dialog.done;
+}
+
+async function confirmDeletion(items) {
     const lines = [items.length === 1 ? "« " + items[0].name + " »" : null];
     if (view.page === "favorites" && !searching) {
         lines.push("Cela supprime vraiment " + plural(items.length, "l'élément", "les éléments")
@@ -1309,21 +1350,17 @@ async function deleteSelection() {
         lines.push("Cela supprime vraiment " + plural(items.length, "l'élément", "les éléments")
             + " du cloud. Pour retirer seulement la copie de " + thisDevice() + ", choisissez plutôt « Ne plus garder hors connexion ».");
     }
-    if (onPhotos() && items.some(item => photoCopy(item))) {
-        lines.push("Les copies qui sont dans vos clouds ne sont pas supprimées. Ces photos restent donc visibles ici.");
-    }
-    if (items.some(item => isLocal(item.id))) {
-        lines.push(onPhone() ? "Les fichiers du téléphone sont supprimés définitivement."
-            : "Les fichiers du PC vont dans la Corbeille de Windows. Une clé USB ou un disque réseau n'en a pas : la suppression y est définitive.");
-    }
-    if (items.some(item => !isLocal(item.id))) {
-        lines.push("Selon le cloud, ses fichiers vont dans sa corbeille ou sont supprimés définitivement.");
-    }
-    if (home.common.files && items.some(item => inside(item.id, home.common.files))) {
-        lines.push("Ils seront aussi supprimés des copies du dossier commun. Ils y restent 30 jours dans « Corbeille ».");
-    }
     const title = plural(items.length, "Supprimer %d élément ?", "Supprimer %d éléments ?");
-    if (!await confirmDialog(title, lines.filter(Boolean), "Supprimer")) {
+    return await confirmDialog(title, [...lines.filter(Boolean), ...deletionLines(items)], "Supprimer") ? items : null;
+}
+
+async function deleteSelection() {
+    const selected = selectedItems();
+    if (!selected.length) {
+        return;
+    }
+    const items = onPhotos() ? await confirmPhotoDeletion(selected) : await confirmDeletion(selected);
+    if (!items) {
         return;
     }
 
@@ -1331,7 +1368,9 @@ async function deleteSelection() {
     await attempt(async () => {
         const failures = await call("delete", { ids: items.map(item => item.id) });
         if (photos && !failures.length) {
-            photos.items = photos.items.filter(photo => !items.some(item => photo.id === item.id || inside(photo.id, item.id)));
+            const deleted = new Set(items.map(item => item.id));
+            const dirs = items.filter(item => item.dir);
+            photos.items = photos.items.filter(photo => !deleted.has(photo.id) && !dirs.some(dir => inside(photo.id, dir.id)));
         }
         showFailures("Certains fichiers n'ont pas été supprimés", failures);
     });

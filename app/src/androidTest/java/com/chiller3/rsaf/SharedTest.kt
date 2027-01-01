@@ -881,6 +881,26 @@ class SharedTest {
                 jobs.getPendingJob(2) == null && jobs.getPendingJob(3) == null
             }
             assertTrue(File(camera, "shared-1.jpg").exists())
+
+            // Delete one photo here and in the encrypted folder, and another one only here.
+            tapTab("Photos")
+            hold("shared-1.jpg")
+            tap("Supprimer")
+            waitFor("Seulement sur ce téléphone")
+            screenshot("42-supprimer-partout")
+            js("document.querySelectorAll('dialog input[type=radio]')[1].click()")
+            tap("Supprimer")
+            waitUntil("deleted everywhere") {
+                !File(camera, "shared-1.jpg").exists() && "shared-1.jpg" !in copies()
+            }
+            waitUntil("closed") { js("document.querySelector('dialog') == null") == "true" }
+            hold("shared-2.jpg")
+            tap("Supprimer")
+            waitFor("Seulement sur ce téléphone")
+            tap("Supprimer")
+            waitUntil("deleted here") { !File(camera, "shared-2.jpg").exists() }
+            assertEquals(setOf("shared-2.jpg", "shared-3.jpg"), copies().toSet())
+            assertTrue(File(camera, "shared-3.jpg").exists())
         } finally {
             SharedCore.current?.app?.call("backup.set", """{"enabled": false}""")
             camera.deleteRecursively()
