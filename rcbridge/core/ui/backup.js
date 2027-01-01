@@ -46,7 +46,7 @@ function backupChanged(status) {
         return;
     }
     const dir = currentDir();
-    if (isDone && dir && status.target && (dir === status.target || inside(dir, status.target))) {
+    if (isDone && (onPhotos() || dir && status.target && (dir === status.target || inside(dir, status.target)))) {
         load();
     } else if (JSON.stringify(old?.failures) !== JSON.stringify(status.failures)) {
         render();

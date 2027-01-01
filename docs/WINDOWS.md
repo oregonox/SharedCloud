@@ -65,13 +65,13 @@ Si un cloud demande plus tard de se reconnecter sur l'un des appareils, faites-l
 
 ## Utiliser l'appli
 
-La colonne de gauche montre le dossier commun, vos clouds et les dossiers du PC. **Tout** réunit l'ensemble.
+La colonne de gauche montre vos photos, vos dossiers chiffrés (dont le dossier commun), vos clouds et les dossiers du PC. **Tout** réunit l'ensemble.
 
 - **Ouvrir** : double-clic. Un fichier du cloud s'ouvre dans votre logiciel habituel, et vos changements sont renvoyés dans le cloud quelques secondes après chaque enregistrement. Un document Google s'ouvre en copie, sans renvoi.
 - **Aperçu** d'une photo ou d'un texte : barre d'espace.
 - **Copier ou déplacer** : faites glisser vers un dossier ou un nom de la colonne de gauche. Dans le même cloud ou le même disque, cela déplace ; ailleurs, cela copie. **Ctrl** force la copie, **Maj** force le déplacement. L'appli affiche ce qu'elle va faire. Ctrl+C, Ctrl+X et Ctrl+V marchent aussi.
 - **Ajouter** : faites glisser des fichiers depuis l'Explorateur, ou **Ajouter des fichiers**.
-- **Photos** : dans la colonne de gauche, **Photos** réunit toutes les images, mois par mois. Pour voir un seul dossier en grandes vignettes, utilisez le bouton **Affichage photo**, en haut à droite.
+- **Photos** : dans la colonne de gauche, **Photos** réunit toutes les images. Les boutons du haut les regroupent par jour, semaine, mois ou année, les classent par dossier, et filtrent celles qui sont sauvegardées ou non dans un cloud. Pour voir un seul dossier en grandes vignettes, utilisez le bouton **Affichage photo**, en haut à droite.
 - **Favoris** : clic droit sur un fichier ou un dossier, puis **Ajouter aux favoris**. Ils sont réunis dans **Favoris**, en haut de la colonne de gauche.
 - **Hors connexion** : clic droit sur un fichier ou un dossier d'un cloud, puis **Garder hors connexion**. Sans Internet, il s'ouvre en lecture seule. Les copies sont chiffrées sur le PC.
 - **Sauvegarde des photos** : dans les **Paramètres**, choisissez les dossiers du PC à copier et le cloud ou le dossier chiffré qui les reçoit. La copie se fait quand MesDrives est ouvert, et ne supprime jamais rien.

@@ -107,11 +107,19 @@ Sans identifiant personnel, l'appli utilise celui de rclone. Il est partagé ent
 
 ## Voir et gérer vos fichiers
 
-L'appli s'ouvre sur votre [dossier commun](#commun) s'il existe, sinon sur tous vos fichiers. Les boutons du haut changent de vue : **Commun**, **Tout**, **Photos**, **Favoris** (dès que vous en avez), **Téléphone**, puis chacun de vos clouds et dossiers chiffrés.
+L'appli s'ouvre sur votre [dossier commun](#commun) s'il existe, sinon sur tous vos fichiers. Le menu du bas change de page :
+
+- **Chiffrés** : le dossier commun et vos autres dossiers chiffrés.
+- **Drives** : tous vos fichiers réunis dans **Tout**, puis chacun de vos clouds et le téléphone. **Favoris** et **Hors connexion** y apparaissent dès que vous en avez.
+- **Ajouter** : scanner un document, envoyer des fichiers ou créer un dossier, depuis n'importe quelle page. Si aucun dossier n'est ouvert, l'appli demande où les ranger.
+- **Photos** : toutes vos images.
+- **Paramètres**.
+
+Dans **Chiffrés** et **Drives**, les boutons du haut passent d'un emplacement à l'autre.
 
 L'affichage est le même que celui de [MesDrives pour Windows](WINDOWS.md).
 
-La roue dentée ouvre les **Paramètres** : connexions, dossier commun, accès au téléphone, import et export. **Sécurité et réglages** y ouvre le reste : verrouillage, notifications et mode avancé. Vous pouvez y connecter plusieurs comptes du même cloud : donnez à chacun un nom différent.
+Les **Paramètres** réunissent les connexions, le dossier commun, l'accès au téléphone, l'import et l'export. **Sécurité et réglages** y ouvre le reste : verrouillage, notifications et mode avancé. Vous pouvez y connecter plusieurs comptes du même cloud : donnez à chacun un nom différent.
 
 ### Revenir à l'ancien affichage
 
@@ -131,16 +139,23 @@ Vous pouvez changer d'avis dans les Paramètres. **Retirer** enlève un dossier 
 - **Ouvrir** : touchez un fichier. Les photos et les textes s'affichent dans l'appli, les autres fichiers dans l'appli adaptée. Sur une photo, glissez pour voir la suivante et touchez deux fois pour agrandir.
 - **Sélectionner** : appui long sur un fichier, puis touchez les autres.
 - **Copier ou déplacer** : sélectionnez, touchez **Copier** ou **Déplacer**, ouvrez le dossier de destination, puis **Coller ici**. Cela marche aussi d'un cloud à l'autre.
-- **Ajouter** : le bouton **+** crée un dossier ou envoie des fichiers du téléphone.
+- **Ajouter** : le bouton **Ajouter**, en bas, crée un dossier ou envoie des fichiers du téléphone dans le dossier ouvert.
 
 Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifiée. Un transfert commencé continue quand l'appli est fermée ou verrouillée.
 
 ### Les photos
 
-- **Toutes vos photos** : le bouton **Photos**, en haut, réunit les images du téléphone, des clouds et des dossiers chiffrés, mois par mois, de la plus récente à la plus ancienne. Touchez-en une pour l'agrandir, puis glissez pour voir la suivante.
+- **Toutes vos photos** : **Photos**, en bas, réunit les images du téléphone, des clouds et des dossiers chiffrés. Touchez-en une pour l'agrandir, puis glissez pour voir la suivante.
+- **Regrouper** : le premier bouton du haut choisit **Par jour**, **Par semaine**, **Par mois**, **Par année** ou **Sans dates**. Le même menu permet de **Classer par dossier** et de commencer par les plus anciennes.
+- **Aller à** : choisissez une année, puis un mois.
+- **Sauvegarde** : montre seulement les photos **sauvegardées dans un cloud**, ou celles qui ne le sont **pas**.
+- **Dossier** et **Lieu** : un seul dossier, ou seulement le téléphone, les clouds ou les dossiers chiffrés. Si vous avez des favoris, **Favoris** ne montre qu'eux. La croix, à gauche, retire les filtres.
+- **Sélectionner un groupe** : touchez la case à droite de son titre.
 - **Un seul dossier** : ouvrez-le, touchez les trois points en haut, puis **Affichage photo**. **Affichage liste** revient à la liste.
 
-Le mois vient de la date de modification du fichier, qui n'est pas toujours celle de la prise de vue. Les photos des clouds sont téléchargées pour être affichées : sans Wi-Fi, cela utilise votre forfait mobile. Les vignettes ne sont pas enregistrées sur l'appareil.
+Une photo est « sauvegardée » si l'appli trouve en ce moment la même dans un de vos clouds : même nom, même taille et, selon le type de fichier, même date. Dans ce cas, elle n'apparaît qu'une fois. Si un cloud ne répond pas, ses copies ne comptent pas. Avant d'effacer des photos du téléphone, ouvrez quand même quelques copies.
+
+La date est celle de la dernière modification du fichier. Ce n'est pas toujours celle de la prise de vue. Les photos des clouds sont téléchargées pour être affichées : sans Wi-Fi, cela utilise votre forfait mobile. Les vignettes ne sont pas enregistrées sur l'appareil.
 
 ### Sauvegarder les photos automatiquement
 
@@ -163,7 +178,7 @@ Dans un mail, la galerie ou le navigateur, touchez **Partager**, puis **MesDrive
 
 ### Lire des fichiers sans Internet
 
-Appuyez longuement sur un fichier ou un dossier d'un cloud, touchez les trois points, puis **Garder hors connexion**. Une petite flèche apparaît sur son icône. Tout est réuni dans **Hors connexion**, en haut.
+Appuyez longuement sur un fichier ou un dossier d'un cloud, touchez les trois points, puis **Garder hors connexion**. Une petite flèche apparaît sur son icône. Tout est réuni dans **Hors connexion**, en haut de la page **Drives**.
 
 - **Mises à jour** : la copie suit les changements du cloud, en Wi-Fi sauf réglage contraire. Un fichier ajouté dans un dossier gardé est téléchargé aussi.
 - **Sans Internet** : vous pouvez lire ces fichiers, pas les modifier. Ce que vous changez dans une autre appli n'est pas renvoyé dans le cloud.
@@ -173,7 +188,7 @@ Appuyez longuement sur un fichier ou un dossier d'un cloud, touchez les trois po
 ### Scanner un document
 
 1. Ouvrez le dossier où ranger le document, même un dossier chiffré.
-2. Touchez **+**, puis **Scanner un document**.
+2. Touchez **Ajouter**, en bas, puis **Scanner un document**.
 3. Prenez la photo, bien au-dessus de la feuille, puis validez-la dans l'appareil photo.
 4. L'appli entoure la feuille. Si un coin est mal placé, faites-le glisser : une loupe aide à être précis. Touchez **Continuer**.
 5. Choisissez l'aspect : **Couleur**, **Gris**, **Noir et blanc** ou **Photo** (sans retouche).
@@ -227,7 +242,7 @@ Touchez enfin **Enregistrer**. **Créer une copie** garde l'original ; **Remplac
 ### Les favoris
 
 - **Ajouter** : appui long sur un fichier ou un dossier, **Plus d'actions** (trois points), puis **Ajouter aux favoris**. Une étoile apparaît sur son icône.
-- **Retrouver** : le bouton **Favoris**, en haut, réunit vos favoris de tous les clouds et du téléphone.
+- **Retrouver** : **Favoris**, en haut de la page **Drives**, réunit vos favoris de tous les clouds et du téléphone.
 - **Retirer** : même menu, **Retirer des favoris**. Le fichier n'est pas supprimé.
 
 Un favori suit son fichier si vous le renommez ou le déplacez dans MesDrives. S'il a changé ailleurs, par exemple sur le site du cloud, l'appli indique **Introuvable**. Les favoris du téléphone et du PC sont séparés.
@@ -322,6 +337,7 @@ Utilisez d'abord des fichiers sans importance.
 - [ ] Dossier commun : le créer, y copier un fichier, attendre « À jour », puis vérifier sur chaque site web que le dossier `MesDrives` est apparu.
 - [ ] Dossier commun : supprimer ce fichier et vérifier que les copies se mettent à jour.
 - [ ] Recherche : chercher **Partout** un fichier de chaque cloud, puis ouvrir le dossier qui le contient.
+- [ ] Photos : regrouper par jour, puis afficher celles qui ne sont pas sauvegardées.
 - [ ] Sauvegarde des photos : l'activer vers un dossier d'essai, prendre une photo, fermer l'appli, et la retrouver dans le cloud plus tard.
 - [ ] Partager une photo depuis la galerie vers MesDrives, dans un dossier chiffré.
 - [ ] Garder un fichier hors connexion, attendre « à jour », passer en mode avion, puis l'ouvrir.

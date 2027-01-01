@@ -39,10 +39,6 @@ let searching = null;
 let created = { dates: new Map(), dirs: new Set() };
 let generation = 0;
 let rowLimit = ROWS_AT_ONCE;
-// Looking for all photos takes a while, so the result is kept:
-// { items, failures, loading, time }.
-let photos = null;
-const PHOTOS_VALID = 10 * 60 * 1000;
 // Where to continue after going back.
 let restoreScroll = 0;
 
@@ -110,7 +106,6 @@ function placeIcon(place) {
 // Everything on the device, not in a cloud.
 const isDevicePlace = place => ["folder", "drive", "phone"].includes(place.kind);
 const vaultCloud = place => place.wrapped?.split(":")[0];
-
 function originClass(place) {
     if (!place || isDevicePlace(place)) {
         return "pc";
@@ -127,13 +122,62 @@ function currentDir() {
     return view.page === "common" ? home.common.files ?? null : view.page === "dir" ? view.id : null;
 }
 
+// The pages with encrypted folders. The common folder is first.
+const vaultPages = () => [home.common.active && { page: "common" },
+    ...home.places.filter(p => p.kind === "vault").map(p => ({ page: "dir", id: p.id }))].filter(Boolean);
+
+// The entry of the menu that the current page belongs to.
+function currentTab() {
+    switch (view.page) {
+        case "settings": case "photos": case "vaults": return view.page;
+        case "common": return "vaults";
+        case "dir": return placeOf(view.id)?.kind === "vault" ? "vaults" : "drives";
+        default: return "drives";
+    }
+}
+
+// What was last shown in the parts that have several pages.
+const lastPages = {};
+
+function rememberPage() {
+    const place = view.page === "dir" ? placeOf(view.id) : null;
+    if (view.page !== "dir" || place) {
+        lastPages[currentTab()] = place ? { page: "dir", id: place.id } : { page: view.page };
+    }
+}
+
+function openTab(tab) {
+    const last = lastPages[tab];
+    // It may have been removed in the meantime.
+    const exists = last && (last.page !== "dir" || home.places.some(p => p.id === last.id))
+        && (last.page !== "common" || home.common.active);
+    past = [];
+    go(exists ? last : { page: tab === "drives" ? "all" : tab }, false);
+}
+
+// The menu at the bottom of small screens. Large ones have everything in the
+// sidebar.
+function renderTabs() {
+    // The keyboard needs the space while searching.
+    $("tabs").hidden = !compact.matches || !!searching;
+    const tab = (id, label, iconName) => el("button.tab", { type: "button", onclick: () => openTab(id),
+        "aria-current": currentTab() === id && "page" }, el("span.pill", {}, icon(iconName)), el("span", {}, label));
+    $("tabs").replaceChildren(
+        tab("vaults", "Chiffrés", "lock"),
+        tab("drives", "Drives", "cloud"),
+        el("button.tab.main-tab", { type: "button", id: "add", onclick: openAddMenu }, el("span.pill", {}, icon("add")), el("span", {}, "Ajouter")),
+        tab("photos", "Photos", "image"),
+        tab("settings", "Paramètres", "settings"));
+}
+
 function renderSidebar() {
+    renderTabs();
     const chips = compact.matches;
-    const entry = (label, iconName, target, className = "") => {
+    const entry = (label, iconName, target) => {
         const current = target.page === view.page && (target.page !== "dir" || target.id === view.id
             || (placeOf(view.id)?.id === target.id));
         const id = target.page === "common" ? home.common.files : target.id;
-        return el("button.place" + className, {
+        return el("button.place", {
             type: "button",
             onclick: () => {
                 if (chips) {
@@ -155,25 +199,25 @@ function renderSidebar() {
     const kept = (home.offline.length > 0 || view.page === "offline")
         && entry("Hors connexion", "offline", { page: "offline" });
     const allPhotos = entry("Photos", "image", { page: "photos" });
-    const place = (p, className) => entry(p.name, placeIcon(p), { page: "dir", id: p.id }, className);
+    const place = p => entry(p.name, placeIcon(p), { page: "dir", id: p.id });
 
     const clouds = home.places.filter(p => p.kind === "cloud");
-    const vaults = home.places.filter(p => p.kind === "vault");
-    const orphans = vaults.filter(v => !clouds.some(c => c.name === vaultCloud(v)));
+    const vaults = [
+        home.common.active && entry("Commun", "sync", { page: "common" }),
+        ...home.places.filter(p => p.kind === "vault").map(p => place(p)),
+    ].filter(Boolean);
 
     if (chips) {
         const scroll = $("sidebar").scrollLeft;
-        $("sidebar").hidden = !!searching || view.page === "settings";
-        $("sidebar").replaceChildren(...[
-            home.common.active && entry("Commun", "sync", { page: "common" }),
+        const entries = { vaults, drives: [
             entry("Tout", "all", { page: "all" }),
-            allPhotos,
             favorites,
             kept,
-            home.places.filter(isDevicePlace).map(p => place(p)),
-            vaults.map(p => place(p)),
-            clouds.map(p => place(p)),
-        ].flat().filter(Boolean));
+            ...clouds.map(p => place(p)),
+            ...home.places.filter(isDevicePlace).map(p => place(p)),
+        ].filter(Boolean) }[currentTab()] ?? [];
+        $("sidebar").hidden = !!searching || !entries.length;
+        $("sidebar").replaceChildren(...entries);
         $("sidebar").scrollLeft = scroll;
         return;
     }
@@ -181,14 +225,14 @@ function renderSidebar() {
     $("sidebar").hidden = false;
     $("sidebar").replaceChildren(
         ...[
-            home.common.active && entry("Commun", "sync", { page: "common" }),
             entry("Tout", "folder", { page: "all" }),
             allPhotos,
             favorites,
             kept,
-            clouds.length + vaults.length > 0 && el("h2", {}, "Clouds"),
-            clouds.flatMap(c => [place(c), ...vaults.filter(v => vaultCloud(v) === c.name).map(v => place(v, ".nested"))]),
-            orphans.map(v => place(v)),
+            el("h2", {}, "Dossiers chiffrés"),
+            vaults.length ? vaults : entry("Créer", "lock", { page: "vaults" }),
+            clouds.length > 0 && el("h2", {}, "Clouds"),
+            clouds.map(p => place(p)),
             el("h2", {}, onPhone() ? "Ce téléphone" : "Ce PC"),
             home.places.filter(isDevicePlace).map(p => place(p)),
             el("div.space"),
@@ -199,7 +243,8 @@ function renderSidebar() {
 // Whether there is nothing above the current page.
 function atTop() {
     const dir = currentDir();
-    return !searching && view.page !== "settings" && (!dir || placeOf(dir)?.id === dir);
+    // Other pages can also open the settings.
+    return !searching && !(view.page === "settings" && past.length) && (!dir || placeOf(dir)?.id === dir);
 }
 
 // The bar at the top of small screens. It has everything that is in the toolbar
@@ -211,7 +256,6 @@ function renderTop() {
     const items = small ? selectedItems() : [];
     $("back").replaceChildren(icon(items.length ? "close" : "back"));
     $("back").hidden = small && !items.length && atTop();
-    $("add").hidden = !small || !currentDir() || items.length > 0 || !!clipboard;
     if (!small) {
         return $("actions").replaceChildren();
     }
@@ -225,12 +269,12 @@ function renderTop() {
             iconButton("Plus d'actions", "more", selectionMenu));
         return;
     }
-    const title = searching ? "" : view.page === "settings" ? "Paramètres" : atTop() ? "Fichiers" : nameOf(currentDir());
-    $("crumbs").replaceChildren(el("span", { title }, title));
+    const title = searching ? "" : atTop() || !currentDir()
+        ? { vaults: "Dossiers chiffrés", drives: "Mes drives", photos: "Photos", settings: "Paramètres" }[currentTab()] : nameOf(currentDir());
+    $("crumbs").replaceChildren(el("span", { title }, title), onPhotos() && arrangedPhotos().items.length ? el("span.soft.total", {}, arrangedPhotos().items.length.toLocaleString("fr")) : "");
     $("actions").replaceChildren(...[
         view.page !== "settings" && !searching && iconButton("Rechercher", "search", openSearch),
         view.page !== "settings" && iconButton("Affichage", "more", viewMenu),
-        view.page !== "settings" && !searching && iconButton("Paramètres", "settings", () => go({ page: "settings" })),
     ].filter(Boolean));
 }
 
@@ -315,6 +359,8 @@ function renderCrumbs() {
         add("Hors connexion", refresh);
     } else if (view.page === "photos") {
         add("Photos", refresh);
+    } else if (view.page === "vaults") {
+        add("Dossiers chiffrés", () => {});
     } else {
         const dir = currentDir();
         const place = dir ? placeOf(dir) : COMMON;
@@ -339,6 +385,9 @@ function go(target, remember = true) {
         target = home.common.active ? target : { page: "all" };
     } else if (target.page === "dir" && target.id === home.common.files) {
         target = { page: "common" };
+    } else if (target.page === "vaults") {
+        // This page only explains how to create one.
+        target = vaultPages()[0] ?? target;
     }
     if (remember && (target.page !== view.page || target.id !== view.id)) {
         past.push({ ...view, scroll: searching ? 0 : $("content").scrollTop });
@@ -351,6 +400,7 @@ function go(target, remember = true) {
         call("search.stop").catch(() => {});
     }
     view = target;
+    rememberPage();
     restoreScroll = target.scroll ?? 0;
     rowLimit = Math.max(ROWS_AT_ONCE, Math.ceil(restoreScroll / (isGrid() ? 12 : 50)) + 50);
     selection.clear();
@@ -511,62 +561,6 @@ async function load(forget = false) {
     }));
 }
 
-async function loadPhotos(own, forget) {
-    showPhotos();
-    if (photos && !forget && !photos.loading && Date.now() - photos.time < PHOTOS_VALID) {
-        return;
-    }
-    // The old ones stay visible in the meantime.
-    photos = { items: photos?.items ?? [], old: !!photos?.items.length, failures: [], loading: true, time: 0 };
-    showPhotos();
-    try {
-        await call("search.start", { places: searchPlaces() });
-        if (own === generation) {
-            findPhotos();
-        }
-    } catch (error) {
-        photos = { ...photos, failures: [{ message: error.message }], loading: false };
-        own === generation && showPhotos();
-    }
-}
-
-let photosTimer = 0;
-
-async function findPhotos() {
-    const own = photos;
-    clearTimeout(photosTimer);
-    const types = [...(home.device.pictures ? PHONE_IMAGES : IMAGES)];
-    const result = await call("search.photos", { types, hidden: !!home.prefs.hidden }).catch(() => null);
-    if (!result || own !== photos || !own.loading || !onPhotos()) {
-        return;
-    }
-    const { items, failures } = withPlaces(result);
-    const isNew = !result.loading || !own.old && items.length !== own.items.length || failures.length !== own.failures.length;
-    if (!result.loading || !own.old) {
-        own.items = items;
-    }
-    Object.assign(own, { failures, loading: result.loading, time: result.loading ? 0 : Date.now() });
-    if (isNew) {
-        showPhotos();
-    }
-    if (result.loading) {
-        photosTimer = setTimeout(findPhotos, 2000);
-    } else {
-        call("search.stop").catch(() => {});
-    }
-}
-
-function showPhotos() {
-    listing = { items: photos?.items ?? [], failures: photos?.failures ?? [], loading: photos?.loading ?? true, places: new Set() };
-    const ids = new Set(listing.items.map(item => item.id));
-    selection = new Set([...selection].filter(id => ids.has(id)));
-    render();
-    if (restoreScroll && !listing.loading) {
-        $("content").scrollTop = restoreScroll;
-        restoreScroll = 0;
-    }
-}
-
 async function loadFavorites(own, forget) {
     const publish = (items, failures, loading) => {
         const details = item => ({ ...item, parent: item.parent ?? parentOf(item.id), place: placeOf(item.id) ?? { id: item.id } });
@@ -715,8 +709,11 @@ function renderToolbar() {
             }, label));
         }
     }
-    if (onPhotos() && !items.length && listing.items.length) {
-        parts.push(el("span.count", {}, plural(listing.items.length, "%d photo", "%d photos")));
+    if (onPhotos() && !items.length) {
+        const scroll = bar.querySelector(".chips")?.scrollLeft ?? 0;
+        bar.replaceChildren(photoChips());
+        bar.firstChild.scrollLeft = scroll;
+        return;
     }
     if (compact.matches) {
         // The other things are in the top bar.
@@ -734,6 +731,9 @@ function renderToolbar() {
             button("text", "Ajouter des fichiers", addFiles, "file"));
     }
 
+    if (view.page === "vaults" && !searching) {
+        return bar.replaceChildren();
+    }
     const { sort, descending } = order();
     parts.push(
         el("span.space"),
@@ -805,6 +805,12 @@ function hints() {
                 render();
             }), button("", "Créer", setupCommon)));
     }
+    if (view.page === "vaults") {
+        cards.push(el("div.card", {}, el("p", {}, clouds.length
+            ? "Vous n'avez pas encore de dossier chiffré. Le dossier commun est chiffré et copié dans tous vos clouds."
+            : "Connectez d'abord un cloud. Vous pourrez ensuite y créer un dossier chiffré."),
+            clouds.length ? button("", "Créer", setupCommon) : button("", "Ajouter un cloud", () => go({ page: "settings" }))));
+    }
     if (["all", "photos"].includes(view.page) && onPhone() && !home.prefs.accessHintHidden && !home.places.some(isDevicePlace)) {
         cards.push(el("div.card", {}, el("p", {}, "MesDrives peut aussi montrer les fichiers de votre téléphone. Vous choisissez : tout, ou certains dossiers."),
             button("", "Masquer", () => {
@@ -812,7 +818,7 @@ function hints() {
                 render();
             }), button("", "Choisir", accessDialog)));
     }
-    cards.push(...[backupHint(), offlineHint()].filter(Boolean));
+    cards.push(...[backupHint(), offlineHint(), photoHint()].filter(Boolean));
     if (view.page === "common") {
         const [text, bad] = commonSummary();
         cards.push(el("div.card" + (bad ? ".bad" : ""), { id: "common-card" }, icon("sync"), el("p", {}, text),
@@ -908,9 +914,6 @@ function rowFor(item, index) {
     el("span.size", {}, item.dir ? "" : formatSize(item.size)));
 }
 
-const monthFormat = new Intl.DateTimeFormat("fr", { month: "long", year: "numeric" });
-const monthOf = item => item.modified > 0 ? monthFormat.format(item.modified) : "Date inconnue";
-
 function cellFor(item, index) {
     const picture = home.device.pictures ? hasThumbnail(item) : isImage(item);
     const cell = el("div.row.cell" + (clipboard?.move && clipboard.items.includes(item.id) ? ".cut" : "") + (item.id === anchor && !compact.matches ? ".focus" : ""), {
@@ -923,13 +926,9 @@ function cellFor(item, index) {
         draggable: !item.isPlace && !touch.matches,
     },
     el("span.picture", {}, picture && !item.missing ? thumbnail(item, "/photo") : icon(itemIcon(item)),
-        isFavorite(item) && el("span.star", { title: "Favori" }, icon("star")), offlineBadge(item)),
+        isFavorite(item) && el("span.star", { title: "Favori" }, icon("star")), offlineBadge(item), unsavedBadge(item)),
     !onPhotos() && el("span.name" + (item.hidden ? ".hidden-file" : ""), {}, item.name));
-    if (!onPhotos() || index > 0 && monthOf(shown[index - 1]) === monthOf(item)) {
-        return cell;
-    }
-    const month = monthOf(item);
-    return [el("h2.month", {}, month[0].toUpperCase() + month.slice(1)), cell];
+    return onPhotos() ? [...photoHeadings(index), cell] : cell;
 }
 
 // Creating everything at once would be slow for many files.
@@ -945,12 +944,12 @@ const elementsFor = (items, start) => items.flatMap((item, i) => {
 function renderFiles() {
     const content = $("content");
     const scroll = content.scrollTop;
-    shown = onPhotos() ? listing.items : !searching ? sortItems(listing.items)
+    shown = onPhotos() ? arrangedPhotos().items : !searching ? sortItems(listing.items)
         : [...sortItems(listing.items.filter(item => !item.isContent)), ...sortItems(listing.items.filter(item => item.isContent))];
 
     const parts = hints();
     if (shown.length && isGrid()) {
-        parts.push(el("div.table.grid" + (onPhotos() ? ".photos" : ""), { role: "grid" }, elementsFor(shown.slice(0, rowLimit), 0)));
+        parts.push(el("div.table.grid" + (onPhotos() ? ".photos." + photoView().period : ""), { role: "grid" }, elementsFor(shown.slice(0, rowLimit), 0)));
     } else if (shown.length) {
         parts.push(el("div.table" + (showsOrigin() ? ".with-origin" : ""), { role: "grid" },
             !compact.matches && el("div.row.head", {}, el("span"),
@@ -963,8 +962,8 @@ function renderFiles() {
     if (listing.loading) {
         parts.push(el("div.empty", {}, el("div.waiting", {}, el("span.spinner"), searching ? "Recherche en cours…" : onPhotos() ? "Recherche des photos…"
             : listing.onlyKept ? "Le cloud tarde à répondre. En attendant, seuls les fichiers gardés hors connexion sont affichés." : "Chargement…")));
-    } else if (!shown.length && !(view.page === "common" && !currentDir())) {
-        parts.push(el("div.empty", {}, onPhotos() ? "Aucune photo trouvée." : !searching ? listing.failures.length ? "" : view.page === "favorites"
+    } else if (!shown.length && (searching || view.page !== "vaults") && !(view.page === "common" && !currentDir())) {
+        parts.push(onPhotos() ? noPhotos() : el("div.empty", {}, !searching ? listing.failures.length ? "" : view.page === "favorites"
             ? "Aucun favori. " + (compact.matches ? "Appuyez longuement sur un fichier ou un dossier, puis sur les trois points"
                 : "Faites un clic droit sur un fichier ou un dossier") + " : « Ajouter aux favoris »."
             : view.page === "offline" ? "Aucun fichier n'est gardé hors connexion." : "Ce dossier est vide."
@@ -997,6 +996,7 @@ function updateSelection() {
         row.setAttribute("aria-selected", String(selection.has(item.id)));
         row.classList.toggle("focus", item.id === anchor && !compact.matches);
     }
+    updatePhotoHeadings();
     renderTop();
     renderToolbar();
 }
@@ -1237,10 +1237,33 @@ function nameDialog(title, value, action, isDir, dir = currentDir()) {
     return dialog.done;
 }
 
+// Where to add something. Only pages without a folder have to ask.
+async function addTarget(title) {
+    return currentDir() ?? await chooseFolder(title, "Choisir ce dossier", { start: null, canCreate: true });
+}
+
+// Show the folder that something is added to.
+function showDir(dir) {
+    dir === currentDir() ? load() : go({ page: "dir", id: dir });
+}
+
 async function createFolder() {
-    if (currentDir() && await nameDialog("Nouveau dossier", "", "create", true)) {
-        load();
+    const dir = await addTarget("Où créer le dossier ?");
+    if (dir && await nameDialog("Nouveau dossier", "", "create", true, dir)) {
+        showDir(dir);
     }
+}
+
+function openAddMenu() {
+    clearSelection();
+    if (!commonPlace() && !home.places.length) {
+        return toast("Ajoutez d'abord un cloud dans les paramètres.");
+    }
+    openMenu(0, 0, [
+        onPhone() && ["Scanner un document", "camera", async () => scanDocument(await addTarget("Où enregistrer le document ?"))],
+        ["Ajouter des fichiers", "file", addFiles],
+        ["Nouveau dossier", "folder", createFolder],
+    ]);
 }
 
 async function renameSelection() {
@@ -1285,6 +1308,9 @@ async function deleteSelection() {
     if (view.page === "offline" && !searching) {
         lines.push("Cela supprime vraiment " + plural(items.length, "l'élément", "les éléments")
             + " du cloud. Pour retirer seulement la copie de " + thisDevice() + ", choisissez plutôt « Ne plus garder hors connexion ».");
+    }
+    if (onPhotos() && items.some(item => photoCopy(item))) {
+        lines.push("Les copies qui sont dans vos clouds ne sont pas supprimées. Ces photos restent donc visibles ici.");
     }
     if (items.some(item => isLocal(item.id))) {
         lines.push(onPhone() ? "Les fichiers du téléphone sont supprimés définitivement."
@@ -1414,9 +1440,10 @@ async function conflictDialog(count) {
 }
 
 async function addFiles() {
-    const target = currentDir();
-    const files = await attempt(() => call("pick"));
-    if (files?.length && target) {
+    const target = await addTarget("Où ajouter les fichiers ?");
+    const files = target && await attempt(() => call("pick"));
+    if (files?.length) {
+        target !== currentDir() && showDir(target);
         transfer(files, target, false);
     }
 }

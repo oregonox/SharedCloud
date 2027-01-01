@@ -412,15 +412,9 @@ async function filesDropped(paths) {
 
 // Start.
 
-$("add").append(icon("add"));
 $("clear").append(icon("close"));
 $("search").prepend(icon("search"));
 $("back").addEventListener("click", () => selection.size && compact.matches ? clearSelection() : goBack());
-$("add").addEventListener("click", () => openMenu(0, 0, [
-    onPhone() && ["Scanner un document", "camera", () => scanDocument()],
-    ["Ajouter des fichiers", "file", addFiles],
-    ["Nouveau dossier", "folder", createFolder],
-]));
 $("clear").addEventListener("click", () => stopSearch());
 $("query").addEventListener("input", queryChanged);
 

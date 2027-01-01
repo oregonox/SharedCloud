@@ -276,7 +276,13 @@ class SharedTest {
     private fun tap(text: String) = touch(text, 40)
 
     /** The names of the clouds are also shown next to their files. */
-    private fun tapPlace(name: String) = touch(name, 40, "#sidebar")
+    private fun tapTab(name: String) = touch(name, 40, "#tabs")
+
+    /** Encrypted folders and everything else are in two different parts of the menu. */
+    private fun tapPlace(name: String) {
+        tapTab(if (name == VAULT) "Chiffrés" else "Drives")
+        touch(name, 40, "#sidebar")
+    }
 
     private fun hold(text: String) = touch(text, 900)
 
@@ -433,11 +439,21 @@ class SharedTest {
         waitFor("Achats")
 
         // All photos, with pictures that were created by Android's code.
-        tapPlace("Photos")
+        tapTab("Photos")
         waitUntil("photos") {
             js("[...document.querySelectorAll('.photos .picture img')].some(i => i.naturalWidth > 0)") == "true"
         }
         screenshot("15-photos")
+        tap("Mois")
+        screenshot("40-photos-menu")
+        tap("Par jour")
+        waitFor("Aujourd'hui")
+        tap("Sauvegarde")
+        tap("Sauvegardées dans un cloud")
+        waitFor("Vacances.jpg")
+        screenshot("41-photos-jour")
+        tap("Retirer les filtres")
+        waitFor("Sauvegarde")
         tapPlace(CLOUD)
         waitFor("Contrat.pdf")
 
@@ -465,7 +481,7 @@ class SharedTest {
 
         // Add a file that was chosen in Android's file picker.
         apps.picked = Intent().setData(CloudStore.uri("$CLOUD:Contrat.pdf"))
-        tap("Ajouter")
+        tapTab("Ajouter")
         tap("Ajouter des fichiers")
         waitFor("Contrat.pdf")
         waitUntil("added file") { "Contrat.pdf" in RcloneRpc.listNames("$VAULT:") }
@@ -539,13 +555,13 @@ class SharedTest {
         waitFor("Ce dossier est vide.")
 
         // Closing the camera without a photo does nothing.
-        tap("Ajouter")
+        tapTab("Ajouter")
         tap("Scanner un document")
         waitUntil("camera") { apps.cameraStarts == 1 }
         waitUntil("closed") { js("document.querySelector('dialog') == null") == "true" }
 
         apps.camera = ::takePhoto
-        tap("Ajouter")
+        tapTab("Ajouter")
         tap("Scanner un document")
         waitFor("Ajuster les coins")
         waitForPicture()
@@ -639,7 +655,7 @@ class SharedTest {
         waitFor(VAULT)
         tapPlace(VAULT)
         waitFor("Ce dossier est vide.")
-        tap("Ajouter")
+        tapTab("Ajouter")
         tap("Ajouter des fichiers")
         waitFor("Contrat.pdf")
 
@@ -758,7 +774,7 @@ class SharedTest {
 
         start()
         waitFor(VAULT)
-        tap("Paramètres")
+        tapTab("Paramètres")
         waitFor("Chercher dans le contenu")
         js("showContents()")
         tap("Ajouter un dossier")
@@ -831,7 +847,7 @@ class SharedTest {
             takePhoto("shared-1.jpg")
             start()
             waitFor(VAULT)
-            tap("Paramètres")
+            tapTab("Paramètres")
             waitFor("Sauvegarde des photos")
             js("document.querySelector('#backup-summary').closest('.entry').querySelector('button').click()")
             waitFor("$PHONE / DCIM (appareil photo)")
@@ -983,7 +999,7 @@ class SharedTest {
     @Test
     fun useSettings() {
         start()
-        tap("Paramètres")
+        tapTab("Paramètres")
         waitFor("Sécurité et réglages")
         screenshot("11-parametres")
 
