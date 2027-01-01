@@ -723,7 +723,7 @@ label.field textarea { font: inherit; font-size: 16px; padding: 12px 14px; borde
 
 /* All photos fill the page, and everything else is above them. */
 
-.wall #content { position: relative; padding: 0; scrollbar-width: none; overflow-anchor: none; }
+.wall #content { position: relative; padding: 0; scrollbar-width: none; overflow-anchor: none; scroll-padding: 64px 0 0; }
 .wall #content::-webkit-scrollbar { display: none; }
 .wall #content::after { content: ""; display: block; height: 16px; }
 .wall #content > .card, .wall #content > .chips { margin: 0 20px 12px; }
@@ -830,6 +830,7 @@ label.field textarea { font: inherit; font-size: 16px; padding: 12px 14px; borde
 .compact.wall:not(.plain):not(.selecting) #actions button { width: 44px; min-height: 44px; background: #121318b8; }
 .compact.wall.selecting #top { padding-bottom: 6px; background: var(--ground); color: var(--text); }
 .compact.wall #toolbar { position: relative; z-index: 2; order: 5; height: 0; min-height: 0; padding: 0; overflow: visible; pointer-events: none; }
+.compact.wall #content { scroll-padding-bottom: 80px; }
 .compact.wall #content::after { height: 84px; }
 .compact.wall #content > .card, .compact.wall #content > .chips { margin-inline: 16px; }
 .compact.wall #content > .chips { padding: 0; }
