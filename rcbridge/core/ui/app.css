@@ -449,9 +449,7 @@ dialog .body h2 { font-size: 14px; font-weight: 600; color: var(--accent); margi
 /* Large pictures. */
 
 .table.grid { background: none; border-radius: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); padding: 4px 2px; }
-.table.grid.photos { gap: 4px; }
 .table.grid .row.cell { display: block; position: relative; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 12px; content-visibility: visible; }
-.table.grid.photos .row.cell { border-radius: 6px; }
 .cell .picture { display: grid; place-items: center; aspect-ratio: 1; border-radius: inherit; background: var(--card); overflow: hidden; }
 .cell .picture > img { width: 100%; height: 100%; object-fit: cover; display: block; min-width: 0; min-height: 0; }
 .cell .picture > svg { width: 44px; height: 44px; }
@@ -463,18 +461,8 @@ dialog .body h2 { font-size: 14px; font-weight: 600; color: var(--accent); margi
 .cell[aria-selected=true] .picture::before { content: ""; position: absolute; left: 6px; top: 6px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); z-index: 1; }
 .cell[aria-selected=true] .picture::after { content: ""; position: absolute; left: 14px; top: 10px; width: 6px; height: 11px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); z-index: 1; }
 .month { grid-column: 1 / -1; font-size: 15px; font-weight: 600; padding: 14px 4px 4px; }
-.photos .month { position: sticky; top: 0; z-index: 2; background: var(--ground); display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 0 4px 4px; }
-.photos .month span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.photos .month .soft { flex: 1; font-weight: 400; font-size: 13px; }
-.photos .month button { color: var(--soft); flex: none; }
-.photos .month button[aria-pressed=true] svg:first-child, .photos .month button[aria-pressed=false] svg:last-child { display: none; }
-.photos .month button[aria-pressed=true] { color: var(--accent); background: none; }
-.photos h3.month { position: static; font-size: 14px; font-weight: 500; }
-.table.grid.photos.day, .table.grid.photos.week { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
-.table.grid.photos.year { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 .unsaved { position: absolute; right: 6px; bottom: 6px; width: 24px; height: 24px; border-radius: 50%; background: var(--card); display: grid; place-items: center; }
 .cell .picture .unsaved svg { width: 15px; height: 15px; color: var(--soft); }
-.total { font-size: 14px; font-weight: 400 !important; margin-left: 8px; flex: none; }
 
 .chips { display: flex; gap: 8px; flex: 1; min-width: 0; align-items: center; flex-wrap: wrap; }
 .chips .chip { flex: none; gap: 6px; max-width: 280px; }
@@ -494,12 +482,7 @@ dialog .body h2 { font-size: 14px; font-weight: 600; color: var(--accent); margi
 .progress { display: grid; gap: 8px; }
 .progress:empty { display: none; }
 .compact .table.grid { gap: 10px; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); overflow: visible; }
-.compact .table.grid.photos { gap: 3px; }
 .compact .month { font-size: 16px; }
-.compact .table.grid.photos.day, .compact .table.grid.photos.week { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
-.compact .table.grid.photos.year { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); }
-.compact .photos.year .unsaved { right: 2px; bottom: 2px; transform: scale(.8); }
-.compact .photos .month button.icon { min-height: 40px; }
 
 /* On top of the icon, so that there is always enough space for the name. */
 
@@ -660,7 +643,6 @@ label.field textarea { font: inherit; font-size: 16px; padding: 12px 14px; borde
 .compact #toolbar:empty { display: none; }
 .compact #toolbar .label { display: inline; }
 .compact #toolbar .space { order: 2; }
-.compact #toolbar:has(.chips) { padding: 0; }
 .compact .chips { flex-wrap: nowrap; overflow: auto hidden; scrollbar-width: none; padding: 0 16px; }
 .compact .chips::-webkit-scrollbar { display: none; }
 .compact #toolbar .chips .chip { margin: 0; padding: 0 12px; }
@@ -737,4 +719,150 @@ label.field textarea { font: inherit; font-size: 16px; padding: 12px 14px; borde
 @media (min-width: 760px) {
     .compact dialog:not(.viewer), .menu.from-below { width: 560px; margin-inline: auto; }
     .compact #content > *, .compact .settings { width: 100%; max-width: 900px; margin-inline: auto; }
+}
+
+/* All photos fill the page, and everything else is above them. */
+
+.wall #content { position: relative; padding: 0; scrollbar-width: none; overflow-anchor: none; }
+.wall #content::-webkit-scrollbar { display: none; }
+.wall #content::after { content: ""; display: block; height: 16px; }
+.wall #content > .card, .wall #content > .chips { margin: 0 20px 12px; }
+.wall #content > .card:first-child, .wall #content > .chips:first-child { margin-top: 72px; }
+.wall-photos { position: relative; overflow: clip; }
+.wall-photos .row.cell { display: block; position: absolute; left: 0; top: 0; min-height: 0; padding: 0; border: 0; border-radius: 0; content-visibility: visible; overflow: hidden; }
+.wall-photos .row.cell:hover, .wall .year:hover { filter: brightness(1.06); }
+.wall-photos .picture, .year .picture { aspect-ratio: auto; height: 100%; }
+.wall-photos .picture .play { top: auto; right: auto; left: 6px; bottom: 6px; background: #121318cc; }
+.wall-photos .picture .unsaved { width: 26px; height: 26px; background: #121318cc; }
+.wall-photos .picture .unsaved svg { width: 16px; height: 16px; color: #ffc94d; }
+.wall-photos .picture .star { top: auto; right: auto; left: 6px; bottom: 6px; }
+.wall-photos .picture .star ~ .play { left: 34px; }
+.wall-photos .picture .kept { left: auto; right: 6px; }
+/* The date is at the top. */
+.wall-photos .dated[aria-selected=true] .picture::before { top: auto; bottom: 6px; }
+.wall-photos .dated[aria-selected=true] .picture::after { top: auto; bottom: 11px; }
+.wall-photos .dated[aria-selected=true] .star { display: none; }
+.wall-photos .row.focus::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--accent); }
+
+.wall-photos .month { position: absolute; left: 0; top: 0; z-index: 1; display: flex; align-items: flex-start; gap: 4px; padding: 10px 4px 34px 14px; color: #fff; background: linear-gradient(#000a, #0000); text-shadow: 0 1px 5px #000b; pointer-events: none; transition: opacity .12s; }
+.month .texts { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.month .texts > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.month .texts b { font-size: 17px; line-height: 1.2; font-weight: 700; }
+.month .texts span { font-size: 13px; font-weight: 400; }
+.month button { pointer-events: auto; flex: none; margin-top: -6px; filter: drop-shadow(0 1px 3px #000b); }
+.month button[aria-pressed=true] svg:first-child, .month button[aria-pressed=false] svg:last-child { display: none; }
+.month button[aria-pressed=true] { color: #b7c4ff; background: none; }
+.wall-photos .month.under, .wall:not(.selecting) .month.first { opacity: 0; visibility: hidden; }
+.month.first { margin-top: 64px; }
+.compact:not(.selecting) .wall-photos .month button { display: none; }
+.compact .month .texts b { font-size: 16px; }
+
+.wall #main { position: relative; }
+.wall #top { position: absolute; z-index: 2; left: 0; right: 0; top: 0; min-height: 64px; padding: 12px 20px 30px 14px; pointer-events: none; color: #fff; background: linear-gradient(#000b, #0006 55%, #0000); }
+.wall #top > *, .wall #toolbar > * { pointer-events: auto; }
+.wall #crumbs { pointer-events: none; }
+.wall-title { display: grid; min-width: 0; text-shadow: 0 1px 6px #000b; }
+.wall-title > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wall-title b { font-size: 30px; line-height: 1.1; font-weight: 800; letter-spacing: -.5px; }
+.wall-title span { font-size: 14px; }
+.wall.plain #top { color: var(--text); background: none; }
+.wall.plain .wall-title { text-shadow: none; }
+.wall.plain .wall-title span { color: var(--soft); }
+
+.wall-bar { display: flex; align-items: center; gap: 6px; }
+.periods { display: flex; padding: 3px; border-radius: 24px; background: var(--raised); color: var(--text); }
+.periods button { font-weight: 500; }
+.periods button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+.wall-bar > button.icon { background: var(--raised); color: var(--text); width: 40px; min-height: 40px; }
+#toolbar .wall-bar > button.marked { background: var(--accent); color: var(--on-accent); }
+
+/* Large windows: everything is at the top, and the dates at the right side. */
+.wall:not(.compact) #main { grid-template-rows: 0 0 minmax(0, 1fr) auto; }
+.wall:not(.compact) #content { grid-row: 3; margin-right: 64px; }
+.wall:not(.compact) #bottom { grid-row: 4; }
+.wall.by-year:not(.compact) #content { margin-right: 0; }
+.wall:not(.compact) #top { right: 64px; align-items: flex-start; }
+.wall:not(.compact) #search { width: 220px; height: 40px; border: 0; border-radius: 20px; background: var(--raised); }
+.wall:not(.compact) #back { background: var(--raised); color: var(--text); width: 40px; min-height: 40px; margin-right: 8px; }
+.wall:not(.compact) #toolbar { position: absolute; z-index: 2; top: 12px; right: 314px; padding: 0; min-height: 40px; }
+.wall:not(.compact) #crumbs { padding-right: 400px; }
+.wall #toolbar:has(.count) { padding: 2px 8px 2px 16px; border-radius: 24px; background: var(--raised); box-shadow: var(--shadow); }
+@media (max-width: 1200px) {
+    .wall:not(.compact) #search { width: 130px; }
+    .wall:not(.compact) #toolbar { right: 224px; }
+    .wall:not(.compact) #crumbs { padding-right: 300px; }
+    .wall:not(.compact) .wall-title b { font-size: 24px; }
+    .wall:not(.compact) .wall-bar > button:last-child { display: none; }
+}
+@media (max-width: 980px) {
+    .wall:not(.compact) #toolbar { top: 62px; right: 84px; }
+    .wall:not(.compact) #crumbs { padding-right: 0; }
+    .wall:not(.compact) #content > .card:first-child, .wall:not(.compact) #content > .chips:first-child { margin-top: 116px; }
+}
+
+#scrubber { position: fixed; z-index: 2; width: 64px; touch-action: none; }
+#scrubber .marks span { position: absolute; right: 18px; transform: translateY(-50%); font-size: 12px; color: var(--soft); }
+#scrubber .marks .big { font-weight: 700; color: var(--text); }
+#scrubber .handle { position: absolute; top: 0; right: 0; left: 0; height: 0; display: flex; align-items: center; justify-content: flex-end; }
+#scrubber .grip { width: 10px; height: 4px; border-radius: 2px 0 0 2px; background: var(--accent); flex: none; }
+#scrubber .bubble { display: none; position: absolute; right: 72px; padding: 8px 14px; border-radius: 18px; background: var(--raised); box-shadow: var(--shadow); font-size: 14px; font-weight: 600; white-space: nowrap; }
+#scrubber.moving .bubble { display: block; }
+
+.years { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 2px; }
+.years .year { position: relative; display: block; height: 300px; min-height: 0; padding: 0; border-radius: 0; overflow: hidden; color: #fff; text-align: left; text-shadow: 0 1px 6px #000b; }
+.year .pictures { position: absolute; inset: 0; display: grid; gap: 2px; grid-template: 1fr 1fr / 1.7fr 1fr; }
+.year .pictures > :first-child { grid-row: 1 / 3; }
+.year .pictures.n1, .year .pictures.n0 { grid-template: 1fr / 1fr; }
+.year .pictures.n1 > :first-child, .year .pictures.n0 > :first-child { grid-row: 1; }
+.year .pictures.n2 > :last-child { grid-row: 1 / 3; }
+.year .picture { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; background: var(--card); color: var(--soft); }
+.year .picture img { width: 100%; height: 100%; object-fit: cover; min-height: 0; }
+.year::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#0000 35%, #000c); }
+.years .year > b, .years .year > b + span { position: absolute; z-index: 1; left: 18px; }
+.year > b { bottom: 34px; font-size: 56px; line-height: 1; font-weight: 900; letter-spacing: -2px; }
+.year > b + span { bottom: 14px; font-size: 14px; font-weight: 400; }
+
+.compact.wall { position: relative; }
+.compact.wall #top { padding: 10px 8px 26px 4px; }
+.compact.wall:not(.selecting) #top #crumbs { padding-left: 14px; }
+.compact.wall #crumbs .wall-title b { font-size: clamp(20px, 6.2vw, 30px); }
+.compact.wall:not(.plain):not(.selecting) #actions { gap: 6px; }
+.compact.wall:not(.plain):not(.selecting) #actions button { width: 44px; min-height: 44px; background: #121318b8; }
+.compact.wall.selecting #top { padding-bottom: 6px; background: var(--ground); color: var(--text); }
+.compact.wall #toolbar { position: relative; z-index: 2; order: 5; height: 0; min-height: 0; padding: 0; overflow: visible; pointer-events: none; }
+.compact.wall #content::after { height: 84px; }
+.compact.wall #content > .card, .compact.wall #content > .chips { margin-inline: 16px; }
+.compact.wall #content > .chips { padding: 0; }
+.compact .wall-bar { position: absolute; left: 16px; right: 16px; bottom: 14px; gap: 10px; max-width: 480px; margin-inline: auto; }
+.compact .periods { flex: 1; border-radius: 27px; box-shadow: 0 5px 18px #0007; }
+.compact #toolbar .periods button { flex: 1; padding: 0 6px; min-height: 48px; font-size: 15px; }
+.compact .wall-bar > button.icon { width: 54px; min-height: 54px; border-radius: 27px; flex: none; box-shadow: 0 5px 18px #0007; }
+.compact.wall #toasts { bottom: 150px; }
+.compact .years .year { height: 256px; }
+
+/* Only the handle can be touched on phones, and only while scrolling. */
+.compact #scrubber { width: 0; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+.compact #scrubber.shown { opacity: 1; visibility: visible; transition: none; }
+.compact #scrubber .handle { left: auto; width: 44px; height: 60px; margin-top: -30px; }
+.compact #scrubber .grip { width: 6px; height: 54px; margin-right: 4px; border-radius: 3px; background: #fff; box-shadow: 0 0 5px #000a; }
+.compact #scrubber .bubble { right: 24px; }
+.compact.selecting #scrubber { display: none; }
+
+dialog.filters fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+dialog.filters legend { padding: 0 0 8px; font-size: 14px; color: var(--soft); }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+dialog.filters .chip { min-height: 38px; border-radius: 19px; padding: 0 15px; }
+dialog.filters .body { display: grid; gap: 16px; }
+dialog.filters .actions { position: sticky; bottom: -24px; margin: 22px -24px -24px; padding: 12px 24px 20px; background: var(--card); }
+.compact dialog.filters .actions { bottom: -20px; margin: 20px -20px -20px; padding: 12px 20px 20px; }
+.compact dialog.filters .chip { min-height: 42px; font-size: 15px; }
+.compact #content .chips .chip { min-height: 40px; padding: 0 12px; }
+
+@media (min-width: 760px) {
+    .compact #content > .wall-photos, .compact #content > .years { max-width: none; }
+}
+@media (max-height: 480px) {
+    .compact.wall #top { min-height: 56px; padding-top: 4px; }
+    .compact #toolbar .periods button { min-height: 40px; }
+    .compact .wall-bar > button.icon { width: 46px; min-height: 46px; }
 }

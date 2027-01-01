@@ -260,6 +260,10 @@ function renderTop() {
     const small = compact.matches;
     document.body.classList.toggle("compact", small);
     document.body.classList.toggle("searching", !!searching);
+    document.body.classList.toggle("wall", onPhotos());
+    document.body.classList.toggle("by-year", onYears());
+    document.body.classList.toggle("selecting", selection.size > 0);
+    onPhotos() || leaveWall();
     const items = small ? selectedItems() : [];
     $("back").replaceChildren(icon(items.length ? "close" : "back"));
     $("back").hidden = small && !items.length && atTop();
@@ -283,7 +287,9 @@ function renderTop() {
     }
     const title = searching ? "" : atTop() || !currentDir()
         ? { vaults: "Dossiers chiffrés", drives: "Mes drives", photos: "Photos", settings: PAGE_TITLES[view.page] ?? "Paramètres" }[currentTab()] : nameOf(currentDir());
-    $("crumbs").replaceChildren(el("span", { title }, title), onPhotos() && arrangedPhotos().items.length ? el("span.soft.total", {}, arrangedPhotos().items.length.toLocaleString("fr")) : "");
+    if (!onPhotos()) {
+        $("crumbs").replaceChildren(el("span", { title }, title));
+    }
     $("actions").replaceChildren(...[
         view.page !== "settings" && !searching && iconButton("Rechercher", "search", openSearch),
         view.page !== "settings" && iconButton("Affichage", "more", viewMenu),
@@ -299,9 +305,10 @@ function viewMenu() {
         offlineDirEntry(),
         gridEntry(),
         onPhotos() && ["Albums…", "album", showAlbums],
+        onPhotos() && !onYears() && photoView().period !== "none" && shown.length > 0 && ["Aller à une date…", "search", () => jumpMenu(0, 0)],
         onPhotos() && onPhone() && hasClouds() && ["Libérer de la place…", "broom", freeSpace],
         onPhotos() && onPhone() && ["Corbeille", "delete", () => go({ page: "trash" })],
-        shown.some(item => !item.isPlace) && ["Tout sélectionner", "copy", selectAll],
+        !onYears() && shown.some(item => !item.isPlace) && ["Tout sélectionner", "copy", selectAll],
         [home.prefs.hidden ? "Masquer les fichiers cachés" : "Afficher les fichiers cachés", "eye", toggleHidden],
         onPhone() && ["Fichiers du téléphone", "phone", accessDialog],
         ["Actualiser", "refresh", refresh],
@@ -739,13 +746,13 @@ function renderToolbar() {
         }
     }
     if (onPhotos() && !items.length) {
-        const scroll = bar.querySelector(".chips")?.scrollLeft ?? 0;
-        bar.replaceChildren(photoChips());
-        bar.firstChild.scrollLeft = scroll;
-        return;
+        return bar.replaceChildren(wallBar());
     }
     if (isTrash() || isCleaning() && !searching && (compact.matches || !items.length)) {
         return bar.replaceChildren(isTrash() ? trashBar(items) : cleanBar());
+    }
+    if (compact.matches && onPhotos()) {
+        return bar.replaceChildren();
     }
     if (compact.matches) {
         // The other things are in the top bar.
@@ -850,7 +857,7 @@ function hints() {
                 render();
             }), button("", "Choisir", accessDialog)));
     }
-    cards.push(...[backupHint(), offlineHint(), photoHint(), albumHint(), cleanHint(), trashHint()].filter(Boolean));
+    cards.push(...[activeFilters(), backupHint(), offlineHint(), photoHint(), albumHint(), cleanHint(), trashHint()].filter(Boolean));
     if (view.page === "common") {
         const [text, bad] = commonSummary();
         cards.push(el("div.card" + (bad ? ".bad" : ""), { id: "common-card" }, icon("sync"), el("p", {}, text),
@@ -888,6 +895,7 @@ function thumbnail(item, path = "/thumbnail") {
     let image = thumbnails.get(key);
     if (!image) {
         image = el("img", { alt: "", loading: "lazy", draggable: false });
+        image.key = key;
         image.onerror = () => {
             image.failed = true;
             image.replaceWith(icon(itemIcon(item)));
@@ -948,9 +956,10 @@ function rowFor(item, index) {
     el("span.size", {}, item.dir ? "" : formatSize(item.size)));
 }
 
-function cellFor(item, index) {
+// Without a path, the picture follows later.
+function cellFor(item, index, path = "/photo") {
     const picture = home.device.pictures ? hasThumbnail(item) : isImage(item);
-    const cell = el("div.row.cell" + (clipboard?.move && clipboard.items.includes(item.id) ? ".cut" : "") + (item.id === anchor && !compact.matches ? ".focus" : ""), {
+    return el("div.row.cell" + (clipboard?.move && clipboard.items.includes(item.id) ? ".cut" : "") + (item.id === anchor && !compact.matches ? ".focus" : ""), {
         role: "gridcell",
         title: item.name,
         "data-index": index,
@@ -959,14 +968,13 @@ function cellFor(item, index) {
         "aria-label": item.name,
         draggable: !item.isPlace && !touch.matches,
     },
-    el("span.picture", {}, picture && !item.missing ? thumbnail(item, "/photo") : icon(itemIcon(item)),
+    el("span.picture", {}, path && (picture && !item.missing ? thumbnail(item, path) : icon(itemIcon(item))),
         isFavorite(item) && el("span.star", { title: "Favori" }, icon("star")), offlineBadge(item), unsavedBadge(item), videoBadge(item)),
     !onPhotos() && el("span.name" + (item.hidden ? ".hidden-file" : ""), {}, item.name));
-    return onPhotos() ? [...photoHeadings(index), cell] : cell;
 }
 
 // Creating everything at once would be slow for many files.
-const isLimited = () => compact.matches || isGrid();
+const isLimited = () => !onPhotos() && (compact.matches || isGrid());
 const elementsFor = (items, start) => items.flatMap((item, i) => {
     if (isGrid()) {
         return cellFor(item, start + i);
@@ -982,8 +990,11 @@ function renderFiles() {
         : [...sortItems(listing.items.filter(item => !item.isContent)), ...sortItems(listing.items.filter(item => item.isContent))];
 
     const parts = hints();
-    if (shown.length && isGrid()) {
-        parts.push(el("div.table.grid" + (onPhotos() ? ".photos." + photoView().period : ""), { role: "grid" }, elementsFor(shown.slice(0, rowLimit), 0)));
+    wall = null;
+    if (onPhotos() && shown.length) {
+        parts.push(onYears() ? photoYears() : photoWall());
+    } else if (shown.length && isGrid()) {
+        parts.push(el("div.table.grid", { role: "grid" }, elementsFor(shown.slice(0, rowLimit), 0)));
     } else if (shown.length) {
         parts.push(el("div.table" + (showsOrigin() ? ".with-origin" : ""), { role: "grid" },
             !compact.matches && !(isCleaning() && !searching) && !isTrash() && el("div.row.head", {}, el("span"),
@@ -1015,6 +1026,21 @@ function renderFiles() {
     content.classList.toggle("droppable", !!currentDir());
     content.replaceChildren(...parts);
     content.scrollTop = scroll;
+    if (onPhotos()) {
+        paintWall();
+        updateWallTop();
+    }
+}
+
+// Scroll to one of the files.
+function showRow(index) {
+    if (onPhotos()) {
+        return showTile(index);
+    }
+    while (isLimited() && index >= rowLimit) {
+        showMoreRows();
+    }
+    $("content").querySelector('.row[data-index="' + index + '"]')?.scrollIntoView({ block: "nearest" });
 }
 
 function showMoreRows() {
@@ -1071,6 +1097,10 @@ function select(index, { toggle = false, range = false } = {}) {
 }
 
 function selectAll() {
+    if (onYears()) {
+        // They aren't visible there.
+        return;
+    }
     selection = new Set(shown.filter(item => !item.isPlace).map(item => item.id));
     updateSelection();
 }

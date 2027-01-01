@@ -447,16 +447,22 @@ class SharedTest {
             js("[...document.querySelectorAll('.photos .picture img')].some(i => i.naturalWidth > 0)") == "true"
         }
         screenshot("15-photos")
-        tap("Mois")
-        screenshot("40-photos-menu")
-        tap("Par jour")
         waitFor("Aujourd'hui")
-        tap("Sauvegarde")
-        tap("Sauvegardées dans un cloud")
+        tap("Mois")
+        waitUntilGone("Aujourd'hui")
+        tap("Années")
+        waitUntil("years") { js("document.querySelectorAll('.year').length") != "0" }
+        screenshot("52-photos-annees")
+        tap("Jours")
+        waitFor("Aujourd'hui")
+        tap("Filtrer")
+        screenshot("40-photos-menu")
+        tap("Sauvegardées")
+        js("document.querySelector('dialog .main').click()")
         waitFor("Vacances.jpg")
         screenshot("41-photos-jour")
-        tap("Retirer les filtres")
-        waitFor("Sauvegarde")
+        tap("Retirer le filtre : Sauvegardées")
+        waitUntilGone("Retirer le filtre : Sauvegardées")
         tapPlace(CLOUD)
         waitFor("Contrat.pdf")
 
@@ -914,6 +920,7 @@ class SharedTest {
             assertTrue(File(camera, "shared-3.jpg").exists())
 
             // The camera knows better than the file when this was taken.
+            tap("Mois")
             waitUntil("date") { pageText()?.contains("mai 2019", ignoreCase = true) == true }
             screenshot("43-date")
             tap("shared-3.jpg")

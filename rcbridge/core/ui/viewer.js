@@ -12,7 +12,7 @@ const isShowable = item => isImage(item) || isVideo(item) && onPhotos();
 // What the list has already loaded. Copying it takes no time, unlike asking for it
 // again.
 function loadedPicture(item) {
-    for (const path of ["/photo", "/thumbnail"]) {
+    for (const path of ["/cover", "/photo", "/thumbnail"]) {
         const image = thumbnails.get(path + "?" + item.id + "?" + item.modified);
         if (image?.complete && image.naturalWidth) {
             const canvas = el("canvas", { width: image.naturalWidth, height: image.naturalHeight });
@@ -440,16 +440,7 @@ function preview(first) {
     dialog.element.append(header, content, bar);
     dialog.onclose = () => {
         gallery.close();
-        gallery.images.length && reveal(gallery.current);
+        gallery.images.length && showRow(shown.findIndex(item => item.id === gallery.current.id));
     };
     gallery.show(Math.max(0, images.findIndex(item => item.id === first.id)));
-}
-
-// Scroll to the photo that was shown last.
-function reveal(item) {
-    const index = shown.findIndex(other => other.id === item.id);
-    while (isLimited() && index >= rowLimit) {
-        showMoreRows();
-    }
-    $("content").querySelector('.row[data-index="' + index + '"]')?.scrollIntoView({ block: "nearest" });
 }

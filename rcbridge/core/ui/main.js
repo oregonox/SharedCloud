@@ -64,6 +64,7 @@ addEventListener("pointerup", () => {
     }
 });
 content.addEventListener("scroll", () => {
+    wallScrolled();
     if (press?.timer) {
         endPress();
     }
@@ -265,19 +266,19 @@ addEventListener("keydown", event => {
 let cursor = -1;
 
 function moveFocus(event) {
-    if (!shown.length) {
+    if (!shown.length || onYears()) {
         return;
     }
     const start = event.shiftKey && cursor >= 0 ? cursor : shown.findIndex(item => item.id === anchor);
-    const columns = isGrid() ? getComputedStyle(content.querySelector(".table")).gridTemplateColumns.split(" ").length : 1;
+    const columns = isGrid() && !onPhotos() ? getComputedStyle(content.querySelector(".table")).gridTemplateColumns.split(" ").length : 1;
     const page = isGrid() ? 3 * columns : 12;
     const step = { ArrowDown: columns, ArrowUp: -columns, ArrowLeft: -1, ArrowRight: 1, PageDown: page, PageUp: -page, Home: -shown.length, End: shown.length }[event.key];
     cursor = Math.max(0, Math.min(shown.length - 1, start < 0 ? (step > 0 ? 0 : shown.length - 1) : start + step));
-    while (isLimited() && cursor >= rowLimit) {
-        showMoreRows();
+    if (onPhotos()) {
+        cursor = nextTile(start, event.key);
     }
+    showRow(cursor);
     select(cursor, { range: event.shiftKey });
-    content.querySelector('.row[data-index="' + cursor + '"]')?.scrollIntoView({ block: "nearest" });
 }
 
 let typed = "";
@@ -290,11 +291,8 @@ function jumpTo(letter) {
     const fold = text => text.normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase();
     const index = shown.findIndex(item => fold(item.name).startsWith(fold(typed)));
     if (index >= 0) {
-        while (isLimited() && index >= rowLimit) {
-            showMoreRows();
-        }
+        showRow(index);
         select(index);
-        content.querySelector('.row[data-index="' + index + '"]')?.scrollIntoView({ block: "nearest" });
     }
 }
 

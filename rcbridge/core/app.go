@@ -31,6 +31,7 @@ const (
 	maxConfigSize = 10 << 20
 	thumbnailSize = 192
 	photoSize     = 384
+	coverSize     = 1080
 	pictureSize   = 2560
 )
 
@@ -790,6 +791,11 @@ func (a *App) load(ctx context.Context, path string, id string) (*Resource, erro
 			return a.picture(id, photoSize)
 		}
 		return a.smallImage(ctx, id, photoSize)
+	case "/cover":
+		if a.pictures {
+			return a.picture(id, coverSize)
+		}
+		return a.smallImage(ctx, id, coverSize)
 	case "/scan":
 		return a.scanner.picture(id)
 	case "/pdf":

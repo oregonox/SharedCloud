@@ -147,14 +147,14 @@ Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifi
 
 - **Toutes vos photos** : **Photos**, en bas, réunit les images et les vidéos du téléphone, des clouds et des dossiers chiffrés. Touchez-en une pour l'agrandir, puis glissez pour voir la suivante.
 - **Photo ouverte** : glissez à gauche ou à droite pour changer de photo, touchez une fois pour cacher les boutons, deux fois pour agrandir, et glissez vers le bas pour fermer. Les boutons du bas permettent de la **partager**, de la mettre en **favori**, de la ranger dans un **album** ou de la **supprimer**.
-- **Vidéos** : elles portent un petit triangle. Touchez le grand triangle pour les lire avec votre lecteur vidéo. **Type** montre seulement les photos ou seulement les vidéos.
-- **Regrouper** : le premier bouton du haut choisit **Par jour**, **Par semaine**, **Par mois**, **Par année** ou **Sans dates**. Le même menu permet de **Classer par dossier** et de commencer par les plus anciennes.
-- **Aller à** : choisissez une année, puis un mois.
-- **Sauvegarde** : montre seulement les photos **sauvegardées dans un cloud**, ou celles qui ne le sont **pas**.
-- **Dossier** et **Lieu** : un seul dossier, ou seulement le téléphone, les clouds ou les dossiers chiffrés. Si vous avez des favoris, **Favoris** ne montre qu'eux. La croix, à gauche, retire les filtres.
-- **Sélectionner un groupe** : touchez la case à droite de son titre.
+- **Vidéos** : elles portent un petit triangle. Touchez le grand triangle pour les lire avec votre lecteur vidéo. **Filtrer** peut montrer seulement les photos ou seulement les vidéos.
+- **Années, Mois, Jours** : les boutons du bas changent la taille des groupes. Touchez une année pour voir ses photos. La date des photos affichées est écrite en haut.
+- **Aller vite à une date** : faites défiler un peu, puis tirez la poignée blanche à droite. Le mois s'affiche à côté. Ou touchez les trois points, puis **Aller à une date**.
+- **Filtrer** : le bouton rond, en bas à droite, permet de voir seulement les photos **sauvegardées** dans un cloud ou **pas sauvegardées**, un type, un lieu, un dossier, un album ou vos favoris. On y trouve aussi les groupes par **Semaine** ou **Sans dates**, **Classer par dossier** et l'ordre. Les filtres actifs sont écrits en haut : touchez-en un pour le retirer.
+- **Nuage jaune barré** : avec la sauvegarde automatique des photos, cette photo n'est encore dans aucun cloud.
+- **Sélectionner un groupe** : appuyez longtemps sur une photo, puis touchez la case à droite de la date.
 - **Supprimer** : si la même photo existe ailleurs, l'appli demande ce qu'il faut supprimer. **Seulement sur ce téléphone** garde les copies des clouds. **Partout** supprime aussi ces copies. L'appli prévient quand une photo choisie n'a pas de copie dans un cloud.
-- **Albums** : sélectionnez des photos, touchez les trois points, puis **Ajouter à un album**. Le bouton **Albums** les montre. Un album ne déplace et ne copie rien : supprimer l'album garde les photos. Les albums sont enregistrés sur cet appareil seulement.
+- **Albums** : sélectionnez des photos, touchez les trois points, puis **Ajouter à un album**. Pour les voir, touchez les trois points en haut, puis **Albums**. Un album ne déplace et ne copie rien : supprimer l'album garde les photos. Les albums sont enregistrés sur cet appareil seulement.
 - **Un seul dossier** : ouvrez-le, touchez les trois points en haut, puis **Affichage photo**. **Affichage liste** revient à la liste.
 
 Une photo est « sauvegardée » si l'appli trouve en ce moment la même dans un de vos clouds : même nom, même taille et, selon le type de fichier, même date. Dans ce cas, elle n'apparaît qu'une fois. Si un cloud ne répond pas, ses copies ne comptent pas. Avant d'effacer des photos du téléphone, ouvrez quand même quelques copies.

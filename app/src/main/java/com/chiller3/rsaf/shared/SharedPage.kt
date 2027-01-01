@@ -76,7 +76,7 @@ class SharedPage(
         private val LIGHT_GROUND = Color(0xffeeedf4)
         private val DARK_GROUND = Color(0xff121318)
 
-        private val PICTURES = setOf("/image", "/photo", "/thumbnail")
+        private val PICTURES = setOf("/cover", "/image", "/photo", "/thumbnail")
 
         private val HEADERS = mapOf(
             "Cache-Control" to "no-store",

@@ -131,13 +131,13 @@ function showPhotos() {
 // Order and filters.
 
 const PERIODS = {
-    day: ["Par jour", "Jour"],
-    week: ["Par semaine", "Semaine"],
-    month: ["Par mois", "Mois"],
-    year: ["Par année", "Année"],
-    none: ["Sans dates", "Sans dates"],
+    day: "Jour",
+    week: "Semaine",
+    month: "Mois",
+    year: "Année",
+    none: "Sans dates",
 };
-const photoView = () => ({ period: "month", byFolder: false, oldest: false, ...home.prefs.photos });
+const photoView = () => ({ period: "day", byFolder: false, oldest: false, ...home.prefs.photos });
 
 // These are not stored. Otherwise, photos would seem to be missing later.
 const NO_FILTER = { saved: null, where: null, folder: null, favorites: false, kind: null, album: null };
@@ -305,7 +305,7 @@ function arrangedPhotos() {
         const isNew = !index || starts.get(item) !== starts.get(items[index - 1]);
         const isNewFolder = view.byFolder && (isNew || item.parent !== items[index - 1].parent);
         if (isNew && view.period !== "none") {
-            period = { text: periodName(starts.get(item), view.period), start: index, count: 0 };
+            period = { text: periodName(starts.get(item), view.period), time: Math.max(0, starts.get(item)), start: index, count: 0 };
             headings.set(index, [period]);
         }
         if (isNewFolder) {
@@ -320,36 +320,9 @@ function arrangedPhotos() {
 
 const headingItems = ({ start, count }) => shown.slice(start, start + count);
 
-function photoHeadings(index) {
-    return (arrangedPhotos().headings.get(index) ?? []).map(heading => {
-        const select = iconButton("Sélectionner ce groupe", "check", () => {
-            const items = headingItems(heading);
-            const all = items.every(item => selection.has(item.id));
-            items.forEach(item => all ? selection.delete(item.id) : selection.add(item.id));
-            updateSelection();
-        });
-        select.prepend(icon("check-off"));
-        const element = el((heading.isFolder && photoView().period !== "none" ? "h3" : "h2") + ".month", { title: heading.text },
-            el("span", {}, heading.text), el("span.soft", {}, heading.count.toLocaleString("fr")), select);
-        element.heading = heading;
-        select.setAttribute("aria-pressed", String(headingItems(heading).every(item => selection.has(item.id))));
-        return element;
-    });
-}
-
-function updatePhotoHeadings() {
-    if (onPhotos()) {
-        for (const element of $("content").querySelectorAll(".photos .month")) {
-            element.querySelector("button").setAttribute("aria-pressed",
-                String(selection.size > 0 && headingItems(element.heading).every(item => selection.has(item.id))));
-        }
-    }
-}
-
 function photosChanged() {
     selection.clear();
     anchor = null;
-    rowLimit = ROWS_AT_ONCE;
     $("content").scrollTop = 0;
     render();
 }
@@ -364,69 +337,10 @@ function setPhotoFilter(change) {
     photosChanged();
 }
 
-function photoChips() {
-    const view = photoView();
-    const mark = on => on ? "●" : "";
-    const chip = (label, iconName, active, items) => el("button.chip", { type: "button", "aria-pressed": String(active), onclick: event => {
-        const { left, bottom } = event.currentTarget.getBoundingClientRect();
-        typeof items === "function" ? items(left, bottom + 4) : openMenu(left, bottom + 4, items);
-    } }, icon(iconName), el("span", {}, label), typeof items !== "function" && icon("down"));
-    const { saved, where, folder, favorites, kind } = photoFilter;
-    const places = photoPlaces();
-    const album = currentAlbum();
-
-    return el("div.chips", {}, [
-        isFiltered() && iconButton("Retirer les filtres", "close", () => setPhotoFilter(NO_FILTER)),
-        chip(PERIODS[view.period][1], "sort", false, [
-            ...Object.entries(PERIODS).map(([period, [label]]) => [label, "image", () => setPhotoView({ period }), mark(view.period === period)]),
-            "-",
-            ["Classer par dossier", "folder", () => setPhotoView({ byFolder: !view.byFolder }), mark(view.byFolder)],
-            "-",
-            ["Plus récentes d'abord", "down", () => setPhotoView({ oldest: false }), mark(!view.oldest)],
-            ["Plus anciennes d'abord", "up", () => setPhotoView({ oldest: true }), mark(view.oldest)],
-        ]),
-        chip(album ? album.name : "Albums", "album", !!album, showAlbums),
-        listing.items.length > 0 && view.period !== "none" && chip("Aller à", "search", false, jumpMenu),
-        hasClouds() && chip(saved === null ? "Sauvegarde" : saved ? "Sauvegardées" : "Pas sauvegardées", saved === false ? "cloud-off" : "cloud", saved !== null, [
-            ["Toutes", "image", () => setPhotoFilter({ saved: null }), mark(saved === null)],
-            ["Sauvegardées dans un cloud", "cloud", () => setPhotoFilter({ saved: true }), mark(saved === true)],
-            ["Pas sauvegardées", "cloud-off", () => setPhotoFilter({ saved: false }), mark(saved === false)],
-        ]),
-        chip(folder ? nameOf(folder) || placeOf(folder)?.name || folder : "Dossier", "folder", !!folder, photoFolderMenu),
-        chip(where ? places[where][0] : "Lieu", where ? places[where][1] : "drive", !!where, [
-            ["Partout", "all", () => setPhotoFilter({ where: null, folder: null }), mark(!where)],
-            ...Object.entries(places).map(([key, [label, iconName]]) => [label, iconName, () => setPhotoFilter({ where: key, folder: null }), mark(where === key)]),
-        ]),
-        chip(kind ? KINDS[kind][0] : "Type", kind ? KINDS[kind][1] : "video", !!kind, [
-            ["Photos et vidéos", "all", () => setPhotoFilter({ kind: null }), mark(!kind)],
-            ...Object.entries(KINDS).map(([key, [label, iconName]]) => [label, iconName, () => setPhotoFilter({ kind: key }), mark(kind === key)]),
-        ]),
-        home.favorites.length > 0 && chip("Favoris", "star", favorites, () => setPhotoFilter({ favorites: !favorites })),
-        !compact.matches && el("span.end", {},
-            arrangedPhotos().items.length > 0 && el("span.soft.total", {}, countPhotos(arrangedPhotos().items)),
-            iconButton("Actualiser (F5)", "refresh", refresh)),
-    ].filter(Boolean));
-}
-
 function counted(items, keyOf) {
     const counts = new Map();
     items.forEach(item => counts.set(keyOf(item), (counts.get(keyOf(item)) ?? 0) + 1));
     return [...counts];
-}
-
-// The folders that have photos.
-function photoFolderMenu(x, y) {
-    const { where, folder } = photoFilter;
-    const isThere = where && photoPlaces()[where][2];
-    const folders = counted(listing.items.filter(item => !isThere || isThere(item)), item => item.parent)
-        .map(([id, count]) => [id, count, pathText(id)])
-        .sort((a, b) => collator.compare(a[2], b[2]));
-    openMenu(x, y, [
-        ["Tous les dossiers", "all", () => setPhotoFilter({ folder: null }), folder ? "" : "●"],
-        "-",
-        ...folders.map(([id, count, text]) => [text + " (" + count.toLocaleString("fr") + ")", isLocal(id) ? "folder" : "cloud",
-            () => setPhotoFilter({ folder: id }), folder === id ? "●" : ""]),
-    ]);
 }
 
 // Years first, then months, because there can be many of them.
@@ -438,21 +352,11 @@ function jumpMenu(x, y) {
     const months = year => openMenu(x, y, entries(dated.filter(item => periodStart(photoTime(item), "year") === year), "month",
         start => periodName(start, "month"), start => showPeriod(start, "month")));
     openMenu(x, y, entries(dated, "year", start => periodName(start, "year"),
-        photoView().period === "year" ? start => showPeriod(start, "year") : months));
+        months));
 }
 
 function showPeriod(start, period) {
-    const { items, headings } = arrangedPhotos();
-    const index = items.findIndex(item => photoTime(item) > 0 && periodStart(photoTime(item), period) === start);
-    if (index < 0) {
-        return;
-    }
-    rowLimit = Math.max(rowLimit, index + ROWS_AT_ONCE);
-    render();
-    const cell = $("content").querySelector('.row[data-index="' + index + '"]');
-    // The heading stays visible and would cover the photo otherwise.
-    const heading = headings.has(index) ? cell.parentNode.querySelector(".month") : null;
-    $("content").scrollTop += cell.getBoundingClientRect().top - $("content").getBoundingClientRect().top - (heading?.offsetHeight ?? 40);
+    showStart(shown.findIndex(item => photoTime(item) > 0 && periodStart(photoTime(item), period) === start));
 }
 
 // Cards and messages.
