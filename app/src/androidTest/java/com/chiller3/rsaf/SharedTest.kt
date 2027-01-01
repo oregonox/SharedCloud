@@ -913,7 +913,7 @@ class SharedTest {
             assertTrue(File(camera, "shared-3.jpg").exists())
 
             // The camera knows better than the file when this was taken.
-            waitFor("Mai 2019")
+            waitUntil("date") { pageText()?.contains("mai 2019", ignoreCase = true) == true }
             screenshot("43-date")
             tap("shared-3.jpg")
             waitUntil("photo") {
