@@ -47,6 +47,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
@@ -74,6 +75,8 @@ class SharedPage(
         // The same as the ones of the page.
         private val LIGHT_GROUND = Color(0xffeeedf4)
         private val DARK_GROUND = Color(0xff121318)
+
+        private val PICTURES = setOf("/image", "/photo", "/thumbnail")
 
         private val HEADERS = mapOf(
             "Cache-Control" to "no-store",
@@ -255,9 +258,19 @@ class SharedPage(
                 return respond(403, "Forbidden", "text/plain", ByteArray(0))
             }
 
+            val path = url.path ?: "/"
+            val id = url.getQueryParameter("id") ?: ""
+            if (path in PICTURES) {
+                // This function is only called for one request at a time. A photo in a cloud
+                // would block everything else, but streams are read at the same time. The
+                // page recognizes the real type of a picture by itself.
+                return respond(200, "OK", "image/jpeg", PictureStream {
+                    SharedCore.get(activity).app.load(path, id).data
+                })
+            }
+
             return try {
-                val resource = SharedCore.get(activity).app
-                    .load(url.path ?: "/", url.getQueryParameter("id") ?: "")
+                val resource = SharedCore.get(activity).app.load(path, id)
                 respond(200, "OK", resource.type, resource.data)
             } catch (e: Exception) {
                 Log.d(TAG, "Failed to load a resource", e)
@@ -266,13 +279,16 @@ class SharedPage(
         }
 
         private fun respond(code: Int, reason: String, type: String, data: ByteArray) =
+            respond(code, reason, type, ByteArrayInputStream(data))
+
+        private fun respond(code: Int, reason: String, type: String, data: InputStream) =
             WebResourceResponse(
                 type.substringBefore(';'),
                 if ("charset" in type) "utf-8" else null,
                 code,
                 reason,
                 HEADERS,
-                ByteArrayInputStream(data),
+                data,
             )
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -282,6 +298,23 @@ class SharedPage(
             activity.recreate()
             return true
         }
+    }
+
+    /** Loads a picture when it is read for the first time. */
+    private class PictureStream(private val load: () -> ByteArray) : InputStream() {
+        private val data by lazy {
+            try {
+                ByteArrayInputStream(load())
+            } catch (e: Exception) {
+                Log.d(TAG, "Failed to load a picture", e)
+                throw IOException(e)
+            }
+        }
+
+        override fun read(): Int = data.read()
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+            data.read(buffer, offset, length)
     }
 
     /** The only functions that the page can use. They are called from another thread. */

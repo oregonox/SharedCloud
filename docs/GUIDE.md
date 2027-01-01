@@ -146,7 +146,7 @@ Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifi
 ### Les photos
 
 - **Toutes vos photos** : **Photos**, en bas, réunit les images et les vidéos du téléphone, des clouds et des dossiers chiffrés. Touchez-en une pour l'agrandir, puis glissez pour voir la suivante.
-- **Photo ouverte** : les boutons du bas permettent de la **partager**, de la mettre en **favori**, de la ranger dans un **album** ou de la **supprimer**.
+- **Photo ouverte** : glissez à gauche ou à droite pour changer de photo, touchez une fois pour cacher les boutons, deux fois pour agrandir, et glissez vers le bas pour fermer. Les boutons du bas permettent de la **partager**, de la mettre en **favori**, de la ranger dans un **album** ou de la **supprimer**.
 - **Vidéos** : elles portent un petit triangle. Touchez le grand triangle pour les lire avec votre lecteur vidéo. **Type** montre seulement les photos ou seulement les vidéos.
 - **Regrouper** : le premier bouton du haut choisit **Par jour**, **Par semaine**, **Par mois**, **Par année** ou **Sans dates**. Le même menu permet de **Classer par dossier** et de commencer par les plus anciennes.
 - **Aller à** : choisissez une année, puis un mois.

@@ -342,15 +342,23 @@ dialog .body { display: grid; gap: 14px; }
 dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; flex-wrap: wrap; }
 dialog.viewer { width: 92vw; height: 88vh; max-height: none; padding: 16px; }
 dialog.viewer[open] { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
-dialog.viewer .frame { display: contents; }
 dialog.viewer h1 span { display: block; overflow: hidden; text-overflow: ellipsis; }
 dialog.viewer h1 .soft { font-size: 13px; font-weight: 400; }
 dialog.viewer footer { display: flex; justify-content: center; gap: 8px; padding-top: 10px; }
 dialog.viewer footer .tab { flex-direction: row; gap: 8px; }
 dialog.viewer footer .marked svg { color: var(--star); }
-dialog.viewer .video { display: grid; position: relative; min-height: 0; }
-dialog.viewer .video > * { grid-area: 1 / 1; }
-dialog.viewer button.play { place-self: center; width: 76px; height: 76px; border-radius: 50%; padding: 0; display: grid; place-items: center; z-index: 1; }
+.photos-area { position: relative; display: grid; min-height: 0; overflow: hidden; }
+.slides { position: relative; }
+.slide, .slide .picture { position: absolute; inset: 0; }
+.slide .moving, .slide.moving { transition: transform .22s cubic-bezier(.2, .7, .3, 1); }
+.slide img, .slide canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+.slide .empty { height: 100%; display: grid; place-items: center; }
+.slide > .spinner { position: absolute; right: 16px; bottom: 16px; }
+button.icon.arrow { position: absolute; top: calc(50% - 22px); width: 44px; height: 44px; border-radius: 50%; background: var(--card); box-shadow: var(--shadow); }
+.arrow.left { left: 8px; transform: scaleX(-1); }
+.arrow.right { right: 8px; }
+.compact button.icon.arrow { display: none; }
+dialog.viewer button.play { inset: 0; margin: auto; width: 76px; height: 76px; border-radius: 50%; padding: 0; display: grid; place-items: center; z-index: 1; }
 dialog.viewer button.play svg { width: 40px; height: 40px; }
 .no-picture { display: grid; place-items: center; width: 100%; height: 100%; color: var(--soft); }
 .no-picture svg { width: 90px; height: 90px; opacity: .4; }
@@ -703,7 +711,17 @@ label.field textarea { font: inherit; font-size: 16px; padding: 12px 14px; borde
 .compact dialog.viewer { width: 100%; max-width: none; height: 100%; border-radius: 0; padding: 4px 0 0; margin: 0; background: var(--ground); }
 .compact dialog.viewer footer { gap: 0; padding: 4px 4px 8px; }
 .compact dialog.viewer footer .tab { flex-direction: column; gap: 3px; }
-.compact dialog.viewer .video { min-height: 0; }
+/* The photo has the whole screen, and the bars are above it. */
+.compact dialog.photo { display: block; padding: 0; transition: background .2s; }
+.compact dialog.photo .photos-area { height: 100%; }
+.compact dialog.photo header, .compact dialog.photo footer { position: absolute; left: 0; right: 0; z-index: 2; margin: 0; padding: 4px; transition: opacity .2s, visibility .2s; }
+.compact dialog.photo header { top: 0; }
+.compact dialog.photo footer { bottom: 0; }
+.compact dialog.photo header::before, .compact dialog.photo footer::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--ground); opacity: .85; }
+.compact dialog.photo.bare { background: #000; }
+/* The list appears behind the photo. */
+.compact dialog.photo.pulled { background: none; }
+.compact dialog.photo.pulled header, .compact dialog.photo.pulled footer, .compact dialog.photo.bare header, .compact dialog.photo.bare footer { opacity: 0; visibility: hidden; }
 .compact dialog.viewer header { margin: 0 4px 6px; gap: 0; }
 .compact dialog.viewer pre { border-radius: 0; background: none; padding: 8px 16px 24px; font-size: 14px; }
 .compact label.field { font-size: 14px; }

@@ -194,7 +194,8 @@ class SharedTest {
             const found = [...top.querySelectorAll("*")].filter(e => {
                 const r = e.getBoundingClientRect();
                 return r.width && r.height
-                    && (e.getAttribute("aria-label") === text || e.textContent.trim() === text);
+                    && (e.getAttribute("aria-label") === text || e.alt === text
+                        || e.textContent.trim() === text);
             }).pop();
             if (!found) {
                 return null;
@@ -919,6 +920,18 @@ class SharedTest {
             waitUntil("photo") {
                 js("[...document.querySelectorAll('.stage img')].some(i => i.naturalWidth > 0)") == "true"
             }
+            // The next photo follows the finger.
+            fun shownPhoto() = JSONArray("[${js("document.querySelector('dialog h1 span').textContent")}]")
+                .getString(0)
+            fun isVisible() = js("""
+                [...document.querySelectorAll('.slide')].some(e => !e.inert
+                    && Math.abs(e.getBoundingClientRect().left) < 1 && e.querySelector('img'))
+            """) == "true"
+            touch("shared-3.jpg", 40, moves = (1..8).map { it * 50f to 0f })
+            waitUntil("other photo") { shownPhoto() != "shared-3.jpg" && isVisible() }
+            screenshot("51-glisser")
+            touch(shownPhoto(), 40, moves = (1..8).map { it * -50f to 0f })
+            waitUntil("same photo") { shownPhoto() == "shared-3.jpg" && isVisible() }
             tap("Favori")
             waitUntil("favorite") { js("!!document.querySelector('footer .marked')") == "true" }
             screenshot("44-photo-ouverte")
