@@ -947,7 +947,13 @@ class SharedTest {
             tap("shared-2.jpg")
             tap("Restaurer")
             waitUntil("restored") { File(camera, "shared-2.jpg").exists() }
-            waitFor("La corbeille est vide.")
+            // The next one is shown, and it is still in the trash.
+            waitUntil("next photo") {
+                js("document.querySelector('dialog h1').textContent")?.contains("shared-1.jpg") == true
+            }
+            back()
+            waitUntilGone("shared-2.jpg")
+            waitFor("shared-1.jpg")
 
             // Only the copies are left after this.
             tapTab("Photos")
