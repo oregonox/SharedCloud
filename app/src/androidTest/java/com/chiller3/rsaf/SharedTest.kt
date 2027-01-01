@@ -1092,13 +1092,6 @@ class SharedTest {
             tap("Masquer les souvenirs")
             waitUntilGone("Il y a 1 an")
 
-            pinch(.7f, .25f)
-            waitUntil("months or years") { js("photoView().period") != "\"day\"" }
-            js("setPeriod('month')")
-            pinch(.25f, .5f)
-            waitUntil("days") { js("photoView().period") == "\"day\"" }
-            assertEquals("0", js("selection.size"))
-
             tap("shared-film.mp4")
             waitUntil("video") { number("document.querySelector('.slide video')?.videoWidth") == 320.0 }
             screenshot("53-video")
@@ -1144,8 +1137,39 @@ class SharedTest {
             tap("Vérifier")
             waitFor("C'est bon")
             screenshot("56-cles")
+            tap("Terminé")
+
+            tapTab("Photos")
+            waitFor("shared-souvenir.jpg")
+            js("""
+                window.touchLog = [];
+                for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+                    document.addEventListener(type, event => touchLog.push([type,
+                        event.cancelable, photoView().period,
+                        ...[...event.touches].map(touch => Math.round(touch.clientX))].join(" ")),
+                        { capture: true, passive: true });
+                }
+            """)
+            fun period() = js("photoView().period")
+            fun pinchUntil(from: Float, to: Float, wanted: String) {
+                js("touchLog = []")
+                pinch(from, to)
+                repeat(25) {
+                    if (period() == "\"$wanted\"") {
+                        return
+                    }
+                    Thread.sleep(200)
+                }
+                throw AssertionError("${period()} instead of $wanted: ${js("touchLog.join(', ')")}")
+            }
+            pinchUntil(.7f, .5f, "month")
+            screenshot("57-pincer")
+            pinchUntil(.7f, .5f, "year")
+            pinchUntil(.25f, .36f, "month")
+            pinchUntil(.25f, .36f, "day")
+            assertEquals("0", js("selection.size"))
         } finally {
-            js("savePrefs({ memories: true, checkedKeys: {} })")
+            js("savePrefs({ memories: true, checkedKeys: {}, photos: {} })")
             camera.deleteRecursively()
         }
     }
