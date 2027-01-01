@@ -12,13 +12,16 @@ import (
 // Nobody looks through more than this.
 const (
 	searchLimit = 1000
-	photosLimit = 10000
+	photosLimit = 20000
 )
 
 type foundItem struct {
 	Item
 	Parent string `json:"parent"`
 	Place  string `json:"place"`
+	// When a photo was taken. This is 0 if it is unknown and -1 if the file
+	// doesn't say anything about it.
+	Taken int64 `json:"taken,omitempty"`
 }
 
 type searchResult struct {
@@ -39,13 +42,14 @@ type search struct {
 	failures []transferFailure
 }
 
-func newSearch(places []string, excluded []string, changed func()) *search {
+func newSearch(places []string, excluded []string, withHashes bool, changed func()) *search {
 	s := &search{
 		rb:       rcbridge.RbNewSearch(),
 		places:   places,
 		pending:  len(places),
 		failures: []transferFailure{},
 	}
+	s.rb.WithHashes = withHashes
 	for _, doc := range excluded {
 		// A whole cloud may be encrypted.
 		if !isRoot(doc) {
@@ -138,7 +142,7 @@ func (s *search) findTypes(extensions []string, hidden bool) searchResult {
 	result.Total = found.Total
 	for i := range found.Size() {
 		entry := found.Get(i)
-		result.Items = append(result.Items, foundItem{toItem(entry), entry.Parent, s.places[entry.Place]})
+		result.Items = append(result.Items, foundItem{Item: toItem(entry), Parent: entry.Parent, Place: s.places[entry.Place]})
 	}
 	return result
 }

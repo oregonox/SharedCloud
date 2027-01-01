@@ -138,6 +138,28 @@ func (b *backup) remember(item Item) {
 	}
 }
 
+// Copy something again that was restored. Its copy may have been deleted too.
+func (b *backup) forgetCopied(id string) {
+	item, err := statLocal(id)
+	if err != nil || item.link {
+		return
+	}
+	if item.Dir {
+		items, _ := listLocal(id)
+		for _, child := range items {
+			b.forgetCopied(child.ID)
+		}
+		return
+	}
+	b.mutex.Lock()
+	defer b.mutex.Unlock()
+	b.load()
+	if key := backupKey(item); b.saved[key] {
+		delete(b.saved, key)
+		b.store()
+	}
+}
+
 // The settings.
 
 type backupRequest struct {

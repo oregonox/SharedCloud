@@ -516,7 +516,7 @@ func (c *contents) find(folders []string, hidden []string, isCurrent func() bool
 		return nil, []transferFailure{}
 	}
 	changed := make(chan struct{}, len(folders))
-	s := newSearch(folders, hidden, func() { changed <- struct{}{} })
+	s := newSearch(folders, hidden, false, func() { changed <- struct{}{} })
 	defer s.cancel()
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
@@ -790,6 +790,7 @@ func (a *App) moved(from string, to string) {
 	a.contents.moved(from, to)
 	a.backup.moved(from, to)
 	a.offline.moved(from, to)
+	a.albumsMoved(from, to)
 }
 
 func (a *App) deleted(id string) {

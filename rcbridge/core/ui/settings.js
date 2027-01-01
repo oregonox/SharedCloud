@@ -87,6 +87,7 @@ function renderSettings() {
             entry("image", "Sauvegarde des photos", el("span", { id: "backup-summary" }, backupSummary()[0]),
                 button(home.backup?.enabled ? "text" : "tonal", home.backup?.enabled ? "Gérer" : "Activer", showBackup)),
             entry("offline", "Fichiers hors connexion", el("span", { id: "offline-summary" }, offlineSummary()), button("text", "Gérer", showOffline))),
+        group("Faire de la place", cleanSettings()),
         group("Recherche",
             entry("search", "Chercher dans le contenu", el("span", { id: "contents-summary" }, contentSummary()),
                 button(home.contents.length ? "text" : "tonal", home.contents.length ? "Gérer" : "Choisir", showContents))),

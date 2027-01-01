@@ -234,7 +234,7 @@ func TestCommon(t *testing.T) {
 	a.wait("end", synced)
 
 	// Deleted files stay in the trash of the copies for a while.
-	expect(t, a.mustCall("delete", params{"ids": []string{files + "/a.txt"}}), []string{})
+	expect(t, a.mustCall("delete", params{"ids": []string{files + "/a.txt"}}).(map[string]any)["failures"], []string{})
 	today := time.Now().Format(time.DateOnly)
 	a.wait("trash", func() bool {
 		_, err := os.Stat(filepath.Join(a.clouds, "Safe", commonFolder, commonTrash, today, "a.txt"))
@@ -566,7 +566,7 @@ func TestDocuments(t *testing.T) {
 		t.Fatal(message)
 	}
 	expect(t, a.mustCall("text", params{"id": folder + "/d.txt"}), params{"text": "neuf"})
-	expect(t, a.mustCall("delete", params{"ids": []string{folder + "/d.txt"}}), []string{})
+	expect(t, a.mustCall("delete", params{"ids": []string{folder + "/d.txt"}}).(map[string]any)["failures"], []string{})
 	expect(t, real2(), "doc/b.txt=b")
 
 	// Files that were picked.
@@ -589,7 +589,7 @@ func TestPlacesAreProtected(t *testing.T) {
 		}
 	}
 	for _, id := range []string{a.pc + "/documents", a.pc + "/Documents"} {
-		if failures := a.mustCall("delete", params{"ids": []string{id}}).([]any); len(failures) != 1 {
+		if failures := a.mustCall("delete", params{"ids": []string{id}}).(map[string]any)["failures"].([]any); len(failures) != 1 {
 			t.Fatal("deleted " + id)
 		}
 		if _, message := a.call("rename", params{"id": id, "name": "x"}); message == "" {
@@ -600,7 +600,7 @@ func TestPlacesAreProtected(t *testing.T) {
 		}
 	}
 	expect(t, tree(t, a.pc), "Autre/a.txt=a Documents/a.txt=a")
-	expect(t, a.mustCall("delete", params{"ids": []string{a.pc + "/Autre"}}), []string{})
+	expect(t, a.mustCall("delete", params{"ids": []string{a.pc + "/Autre"}}).(map[string]any)["failures"], []string{})
 	expect(t, tree(t, a.pc), "Documents/a.txt=a")
 }
 
@@ -654,7 +654,7 @@ func TestAttached(t *testing.T) {
 
 	// A deleted file must not come back because the times are unknown.
 	times := a.CommonTimes()
-	expect(t, a.mustCall("delete", params{"ids": []string{status.Files + "/a.txt"}}), []string{})
+	expect(t, a.mustCall("delete", params{"ids": []string{status.Files + "/a.txt"}}).(map[string]any)["failures"], []string{})
 	a.state.change(func(s *stateData) { s.Common.Success = map[string]int64{} })
 	a.noError(a.SetCommonTimes(times))
 	expect(t, a.SyncCommon(""), true)

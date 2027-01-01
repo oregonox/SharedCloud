@@ -61,12 +61,15 @@ type App struct {
 	contents *contents
 	backup   *backup
 	offline  *offline
+	trash    *trash
+	dates    *dates
 
 	handlers map[string]func(json.RawMessage) (any, error)
 
 	mutex     sync.Mutex
 	search    *search
 	importID  string
+	cleaning  *cleanRun
 	transfers []*transfer
 	wake      chan struct{}
 }
@@ -105,6 +108,8 @@ func NewApp(dir string, host Host, docs Documents) (*App, error) {
 	a.contents = newContents(a)
 	a.backup = newBackup(a)
 	a.offline = newOffline(a)
+	a.trash = &trash{app: a}
+	a.dates = newDates(a)
 	a.addHandlers()
 	if a.attached {
 		return a, nil
@@ -124,6 +129,7 @@ func NewApp(dir string, host Host, docs Documents) (*App, error) {
 // Start everything that runs in the background.
 func (a *App) Start() {
 	go a.runTransfers()
+	go a.trash.expire()
 	if a.broken == "" {
 		a.startReading()
 	}
@@ -470,7 +476,7 @@ func (a *App) startSearch(places []string) error {
 	if a.search != nil {
 		a.search.cancel()
 	}
-	a.search = newSearch(places, h.Hidden, func() { a.emit("search", nil) })
+	a.search = newSearch(places, h.Hidden, false, func() { a.emit("search", nil) })
 	return nil
 }
 
@@ -1006,22 +1012,11 @@ func (a *App) addHandlers() {
 			}
 			return id, err
 		}),
-		"delete": with(func(p idsArgs) (any, error) {
-			failures := []transferFailure{}
-			for _, id := range p.IDs {
-				err := a.checkNotPlace(id)
-				if err == nil {
-					err = a.remove(id)
-				}
-				if err != nil {
-					failures = append(failures, transferFailure{nameOf(id), friendly(err)})
-				} else {
-					a.opened.deleted(id)
-					a.deleted(id)
-				}
-			}
-			a.changed(p.IDs...)
-			return failures, nil
+		"delete": with(func(p struct {
+			IDs     []string
+			Forever bool
+		}) (any, error) {
+			return a.delete(p.IDs, p.Forever), nil
 		}),
 
 		"open": with(func(p struct {
@@ -1070,10 +1065,44 @@ func (a *App) addHandlers() {
 			Hidden bool
 		}) (any, error) {
 			if s := a.currentSearch(); s != nil {
-				return s.findTypes(p.Types, p.Hidden), nil
+				result := s.findTypes(p.Types, p.Hidden)
+				a.dates.fill(result.Items)
+				return result, nil
 			}
 			return nil, errCancelled
 		}),
+		"photos.dates": with(func(p struct{ Items []Item }) (any, error) { return a.dates.read(p.Items), nil }),
+		"photos.dated": with(func(none) (any, error) {
+			a.dates.store()
+			return nil, nil
+		}),
+		"photos.free": with(func(p struct{ Photos []freeRequest }) (any, error) { return a.freePhotos(p.Photos), nil }),
+		"albums":      with(func(none) (any, error) { return a.albums(), nil }),
+		"albums.create": with(func(p struct {
+			Name  string
+			Items []albumPhoto
+		}) (any, error) {
+			return a.createAlbum(p.Name, p.Items)
+		}),
+		"albums.rename": with(func(p nameArgs) (any, error) { return a.renameAlbum(p.ID, p.Name) }),
+		"albums.delete": with(func(p idArgs) (any, error) { return a.deleteAlbum(p.ID) }),
+		"albums.change": with(func(p struct {
+			ID     string
+			Add    []albumPhoto
+			Remove []string
+		}) (any, error) {
+			return a.updateAlbum(p.ID, p.Add, p.Remove)
+		}),
+		"clean.start": with(func(p struct{ Places []string }) (any, error) { return nil, a.startCleaning(p.Places) }),
+		"clean":       with(func(none) (any, error) { return a.cleaningStatus() }),
+		"clean.stop": with(func(none) (any, error) {
+			a.stopCleaning()
+			return nil, nil
+		}),
+		"trash":         with(func(none) (any, error) { return a.trash.list(), nil }),
+		"trash.restore": with(func(p struct{ Keys []string }) (any, error) { return a.trash.restore(p.Keys), nil }),
+		"trash.delete":  with(func(p struct{ Keys []string }) (any, error) { return a.trash.remove(p.Keys), nil }),
+
 		"search.stop": with(func(none) (any, error) {
 			a.stopSearch()
 			return nil, nil
@@ -1124,6 +1153,7 @@ func (a *App) addHandlers() {
 		// The user has opened the app again.
 		"resumed": with(func(none) (any, error) {
 			a.contents.check()
+			go a.trash.expire()
 			a.backup.worker.request()
 			if a.offline.worker.isOld(offlineFreshTime) {
 				a.offline.worker.request()

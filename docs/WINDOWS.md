@@ -71,7 +71,8 @@ La colonne de gauche montre vos photos, vos dossiers chiffrés (dont le dossier 
 - **Aperçu** d'une photo ou d'un texte : barre d'espace.
 - **Copier ou déplacer** : faites glisser vers un dossier ou un nom de la colonne de gauche. Dans le même cloud ou le même disque, cela déplace ; ailleurs, cela copie. **Ctrl** force la copie, **Maj** force le déplacement. L'appli affiche ce qu'elle va faire. Ctrl+C, Ctrl+X et Ctrl+V marchent aussi.
 - **Ajouter** : faites glisser des fichiers depuis l'Explorateur, ou **Ajouter des fichiers**.
-- **Photos** : dans la colonne de gauche, **Photos** réunit toutes les images. Les boutons du haut les regroupent par jour, semaine, mois ou année, les classent par dossier, et filtrent celles qui sont sauvegardées ou non dans un cloud. En supprimant une photo ici, vous choisissez si ses copies sont supprimées aussi. Pour voir un seul dossier en grandes vignettes, utilisez le bouton **Affichage photo**, en haut à droite.
+- **Photos** : dans la colonne de gauche, **Photos** réunit toutes les images et les vidéos. Les boutons du haut les regroupent par jour, semaine, mois ou année, les classent par dossier, et filtrent celles qui sont sauvegardées ou non dans un cloud. En supprimant une photo ici, vous choisissez si ses copies sont supprimées aussi. Pour voir un seul dossier en grandes vignettes, utilisez le bouton **Affichage photo**, en haut à droite. Les **albums** regroupent des photos sans les déplacer.
+- **Gros fichiers et doublons** : dans les **Paramètres**, trouve ce qui prend le plus de place sur le PC et dans vos clouds. Vérifiez toujours le choix avant de supprimer.
 - **Favoris** : clic droit sur un fichier ou un dossier, puis **Ajouter aux favoris**. Ils sont réunis dans **Favoris**, en haut de la colonne de gauche.
 - **Hors connexion** : clic droit sur un fichier ou un dossier d'un cloud, puis **Garder hors connexion**. Sans Internet, il s'ouvre en lecture seule. Les copies sont chiffrées sur le PC.
 - **Sauvegarde des photos** : dans les **Paramètres**, choisissez les dossiers du PC à copier et le cloud ou le dossier chiffré qui les reçoit. La copie se fait quand MesDrives est ouvert, et ne supprime jamais rien.
@@ -132,6 +133,7 @@ L'appli a été testée avec de faux clouds, mais pas encore sur un vrai PC Wind
 - [ ] Faire glisser un fichier depuis l'Explorateur.
 - [ ] Ouvrir un document du cloud, le modifier, l'enregistrer : « est enregistré dans le cloud » s'affiche.
 - [ ] Supprimer un fichier du PC : il est dans la Corbeille de Windows.
+- [ ] Gros fichiers et doublons : lancer la recherche avec vos vrais clouds.
 - [ ] Dossier commun : ajouter un fichier, attendre « À jour ».
 - [ ] Fermer puis rouvrir l'appli : les connexions sont toujours là.
 

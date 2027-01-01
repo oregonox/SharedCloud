@@ -17,6 +17,7 @@ import (
 
 	rfs "github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/fspath"
+	"github.com/rclone/rclone/fs/hash"
 	"github.com/rclone/rclone/fs/walk"
 	"golang.org/x/text/unicode/norm"
 )
@@ -33,6 +34,8 @@ type RbSearchItem struct {
 	// These are unknown for local files, which are fast to look up.
 	Size    int64
 	ModTime int64
+	// Only if the cloud sends it together with the name.
+	MD5 string
 
 	folded string
 	hidden bool
@@ -56,6 +59,9 @@ func (r *RbSearchResult) Get(index int) *RbSearchItem {
 // RbSearch keeps the names of all files in some places in memory, so that the
 // result can be updated while typing. Everything can be used concurrently.
 type RbSearch struct {
+	// Set this before loading anything if the checksums are needed.
+	WithHashes bool
+
 	ctx    context.Context
 	cancel context.CancelFunc
 
@@ -188,6 +194,8 @@ func (s *RbSearch) loadRemote(place int, doc string) (err error) {
 		return err
 	}
 	slowModTime := f.Features().SlowModTime
+	// All known clouds with this type of checksum have it in their listings.
+	hashes := s.WithHashes && !f.Features().SlowHash && f.Hashes().Contains(hash.MD5)
 
 	// This uses only a few requests if the cloud supports it.
 	return walk.ListR(s.ctx, f, dir, true, -1, walk.ListAll, func(entries rfs.DirEntries) error {
@@ -202,6 +210,9 @@ func (s *RbSearch) loadRemote(place int, doc string) (err error) {
 				item.IsDir = true
 			} else {
 				item.Size = entry.Size()
+				if o, ok := entry.(rfs.Object); ok && hashes {
+					item.MD5, _ = o.Hash(s.ctx, hash.MD5)
+				}
 			}
 			if !slowModTime {
 				item.ModTime = entry.ModTime(s.ctx).UnixMilli()
@@ -279,6 +290,31 @@ func (s *RbSearch) FindTypes(extensions []string, hidden bool, limit int) *RbSea
 	})
 	result.Total = len(result.items)
 	result.items = result.items[:min(limit, len(result.items))]
+	return result
+}
+
+// Files returns all files that aren't smaller than a size, starting with the
+// largest one.
+func (s *RbSearch) Files(minSize int64) *RbSearchResult {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	found := map[string]struct{}{}
+	result := &RbSearchResult{}
+	for _, item := range s.items {
+		if item.IsDir || item.hidden || item.Size < minSize {
+			continue
+		}
+		// Google Drive allows several files with the same name in a folder, but
+		// only one of them can be used.
+		if _, ok := found[item.Doc]; !ok {
+			found[item.Doc] = struct{}{}
+			result.items = append(result.items, item)
+		}
+	}
+	slices.SortFunc(result.items, func(a, b *RbSearchItem) int {
+		return cmp.Or(cmp.Compare(b.Size, a.Size), cmp.Compare(a.Doc, b.Doc))
+	})
+	result.Total = len(result.items)
 	return result
 }
 

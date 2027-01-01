@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 MesDrives contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-// All photos of the device and of all clouds: looking for them, putting them in
+// All photos and videos of the device and of all clouds: looking for them, putting them in
 // order, and only showing some of them.
 
 "use strict";
@@ -13,8 +13,9 @@ const PHOTOS_VALID = 10 * 60 * 1000;
 
 async function loadPhotos(own, forget) {
     showPhotos();
+    loadAlbums();
     if (photos && !forget && !photos.loading && Date.now() - photos.time < PHOTOS_VALID) {
-        return;
+        return readDates();
     }
     // The old ones stay visible in the meantime.
     photos = { items: photos?.items ?? [], old: !!photos?.items.length, failures: [], loading: true, time: 0 };
@@ -35,7 +36,7 @@ let photosTimer = 0;
 async function findPhotos() {
     const own = photos;
     clearTimeout(photosTimer);
-    const types = [...(home.device.pictures ? PHONE_IMAGES : IMAGES)];
+    const types = [...(home.device.pictures ? PHONE_IMAGES : IMAGES), ...VIDEOS];
     const result = await call("search.photos", { types, hidden: !!home.prefs.hidden }).catch(() => null);
     if (!result || own !== photos || !own.loading || !onPhotos()) {
         return;
@@ -45,6 +46,7 @@ async function findPhotos() {
     if (!result.loading || !own.old) {
         own.items = items;
     }
+    own.omitted = result.total - result.items.length;
     Object.assign(own, { failures, loading: result.loading, time: result.loading ? 0 : Date.now() });
     if (isNew) {
         showPhotos();
@@ -53,7 +55,65 @@ async function findPhotos() {
         photosTimer = setTimeout(findPhotos, 2000);
     } else {
         call("search.stop").catch(() => {});
+        readDates();
     }
+}
+
+// When a photo was taken is in the file. Reading all of them takes long, so this
+// happens after everything is visible, starting with the newest ones.
+const photoTime = item => item.taken > 0 ? item.taken : item.modified;
+const DATED = new Set(["3gp", "avif", "dng", "heic", "heif", "jfif", "jpeg", "jpg", "m4v", "mov", "mp4", "png", "webp"]);
+const MAX_CLOUD_DATES = 1000;
+
+async function readDates() {
+    const own = photos;
+    if (own.dating || own.dated) {
+        return;
+    }
+    own.dating = true;
+    const { doubles } = photoCopies();
+    const unknown = own.items.filter(item => !item.taken && DATED.has(extension(item.name))).sort((a, b) => b.modified - a.modified);
+    const isCurrent = () => own === photos && onPhotos() && !own.loading;
+    const byId = new Map(unknown.map(item => [item.id, item]));
+
+    // Returns whether it makes sense to go on.
+    let isNew = false;
+    const read = async items => {
+        const result = await call("photos.dates", { items: items.map(({ id, name, size, modified }) => ({ id, name, size, modified })) }).catch(() => null);
+        for (const [id, taken] of Object.entries(result?.dates ?? {})) {
+            const item = byId.get(id);
+            item.taken = taken;
+            isNew ||= taken > 0 && Math.abs(taken - item.modified) > 1000;
+        }
+        return !!result && !result.stopped;
+    };
+    const show = () => {
+        if (isNew && isCurrent()) {
+            isNew = false;
+            arranged.key = null;
+            render();
+        }
+    };
+    const readAll = async (items, size, pause) => {
+        for (let i = 0; i < items.length; i += size) {
+            if (!await read(items.slice(i, i + size)) || !isCurrent()) {
+                break;
+            }
+            // Photos moving around all the time would be annoying.
+            (i / size) % 10 === 9 && show();
+            await new Promise(resolve => setTimeout(resolve, pause));
+        }
+        show();
+    };
+    await readAll(unknown.filter(isDevicePhoto), 200, 0);
+    if (isCurrent()) {
+        // Too many requests would block other things. The next ones follow when
+        // the photos are searched again.
+        await readAll(unknown.filter(item => !isDevicePhoto(item) && !doubles.has(item.id)).slice(0, MAX_CLOUD_DATES), 20, 200);
+    }
+    own.dating = false;
+    own.dated = isCurrent();
+    unknown.length && call("photos.dated").catch(() => {});
 }
 
 function showPhotos() {
@@ -61,6 +121,7 @@ function showPhotos() {
     const ids = new Set(listing.items.map(item => item.id));
     selection = new Set([...selection].filter(id => ids.has(id)));
     render();
+    freeDialog?.update();
     if (restoreScroll && !listing.loading) {
         $("content").scrollTop = restoreScroll;
         restoreScroll = 0;
@@ -79,9 +140,20 @@ const PERIODS = {
 const photoView = () => ({ period: "month", byFolder: false, oldest: false, ...home.prefs.photos });
 
 // These are not stored. Otherwise, photos would seem to be missing later.
-const NO_FILTER = { saved: null, where: null, folder: null, favorites: false };
+const NO_FILTER = { saved: null, where: null, folder: null, favorites: false, kind: null, album: null };
 let photoFilter = NO_FILTER;
 const isFiltered = () => Object.keys(NO_FILTER).some(key => photoFilter[key] !== NO_FILTER[key]);
+
+const KINDS = {
+    photo: ["Photos", "image", item => !isVideo(item)],
+    video: ["Vidéos", "video", isVideo],
+};
+
+function countPhotos(items) {
+    const videos = items.filter(isVideo).length;
+    return videos === items.length && videos ? plural(videos, "%d vidéo", "%d vidéos")
+        : videos ? plural(items.length, "", "%d photos et vidéos") : plural(items.length, "%d photo", "%d photos");
+}
 
 const isDevicePhoto = item => isLocal(item.id);
 const photoPlaces = () => ({
@@ -96,7 +168,7 @@ const photoPlaces = () => ({
 let knownCopies = { items: null };
 
 // Files of these types practically never have the same size by accident.
-const COMPRESSED = new Set(["avif", "gif", "heic", "heif", "jfif", "jpeg", "jpg", "png", "webp"]);
+const COMPRESSED = new Set([...VIDEOS, "avif", "gif", "heic", "heif", "jfif", "jpeg", "jpg", "png", "webp"]);
 
 // Copies get a number if there is already another photo with the same name.
 const originalName = item => item.name.toLowerCase().replace(/ \(\d+\)(?=\.[^.]*$)/, "");
@@ -120,7 +192,7 @@ function photoCopies() {
         for (const item of items) {
             const same = isDevicePhoto(item) ? (bySize.get(item.size) ?? []).filter(other => isSamePhoto(item, other)) : [];
             if (same.length) {
-                copies.set(item.id, same[0]);
+                copies.set(item.id, same);
                 same.forEach(other => doubles.add(other.id));
             }
         }
@@ -149,8 +221,7 @@ function whereText(items) {
     return names.length > 1 ? names.slice(0, -1).join(", ") + " et " + names.at(-1) : names[0];
 }
 
-const photoCopy = item => photoCopies().copies.get(item.id);
-const isSaved = item => !isDevicePhoto(item) || !!photoCopy(item);
+const isSaved = item => !isDevicePhoto(item) || photoCopies().copies.has(item.id);
 // While the clouds are still being searched, copies may be missing.
 const knowsSaved = () => !photos?.loading || photos.old;
 const hasClouds = () => home.places.some(place => place.kind === "cloud");
@@ -200,29 +271,32 @@ let arranged = { key: null };
 
 function arrangedPhotos() {
     const view = photoView();
-    const key = [listing.items, home.favorites, photos?.loading, JSON.stringify([view, photoFilter, home.places.length])];
+    const key = [listing.items, home.favorites, photos?.loading, JSON.stringify([view, photoFilter, home.places.length]), currentAlbum()];
     if (arranged.key?.every((part, i) => part === key[i])) {
         return arranged;
     }
 
     const { doubles } = photoCopies();
-    const { saved, where, folder, favorites } = photoFilter;
+    const { saved, where, folder, favorites, kind } = photoFilter;
     const isThere = where && photoPlaces()[where][2];
+    const inAlbum = currentAlbum() && albumIds(currentAlbum());
     const items = saved !== null && !knowsSaved() ? [] : listing.items.filter(item =>
         (saved === null || isSaved(item) === saved)
         && (!isThere || isThere(item))
         && (!folder || item.parent === folder)
         && (!favorites || isFavorite(item))
+        && (!kind || KINDS[kind][2](item))
+        && (!inAlbum || inAlbum.has(item.id))
         // The same photo is only shown once.
         && (isThere || folder || favorites || !doubles.has(item.id)));
 
-    const starts = new Map(items.map(item => [item, item.modified > 0 ? periodStart(item.modified, view.period) : view.period === "none" ? 0 : -1]));
+    const starts = new Map(items.map(item => [item, photoTime(item) > 0 ? periodStart(photoTime(item), view.period) : view.period === "none" ? 0 : -1]));
     const direction = view.oldest ? 1 : -1;
     const names = new Map();
     const folderOf = item => names.get(item.parent) ?? names.set(item.parent, pathText(item.parent)).get(item.parent);
     items.sort((a, b) => direction * (starts.get(a) - starts.get(b))
         || (view.byFolder ? collator.compare(folderOf(a), folderOf(b)) : 0)
-        || direction * (a.modified - b.modified));
+        || direction * (photoTime(a) - photoTime(b)));
 
     const headings = new Map();
     let period = null;
@@ -297,8 +371,9 @@ function photoChips() {
         const { left, bottom } = event.currentTarget.getBoundingClientRect();
         typeof items === "function" ? items(left, bottom + 4) : openMenu(left, bottom + 4, items);
     } }, icon(iconName), el("span", {}, label), typeof items !== "function" && icon("down"));
-    const { saved, where, folder, favorites } = photoFilter;
+    const { saved, where, folder, favorites, kind } = photoFilter;
     const places = photoPlaces();
+    const album = currentAlbum();
 
     return el("div.chips", {}, [
         isFiltered() && iconButton("Retirer les filtres", "close", () => setPhotoFilter(NO_FILTER)),
@@ -310,9 +385,10 @@ function photoChips() {
             ["Plus récentes d'abord", "down", () => setPhotoView({ oldest: false }), mark(!view.oldest)],
             ["Plus anciennes d'abord", "up", () => setPhotoView({ oldest: true }), mark(view.oldest)],
         ]),
+        chip(album ? album.name : "Albums", "album", !!album, showAlbums),
         listing.items.length > 0 && view.period !== "none" && chip("Aller à", "search", false, jumpMenu),
         hasClouds() && chip(saved === null ? "Sauvegarde" : saved ? "Sauvegardées" : "Pas sauvegardées", saved === false ? "cloud-off" : "cloud", saved !== null, [
-            ["Toutes les photos", "image", () => setPhotoFilter({ saved: null }), mark(saved === null)],
+            ["Toutes", "image", () => setPhotoFilter({ saved: null }), mark(saved === null)],
             ["Sauvegardées dans un cloud", "cloud", () => setPhotoFilter({ saved: true }), mark(saved === true)],
             ["Pas sauvegardées", "cloud-off", () => setPhotoFilter({ saved: false }), mark(saved === false)],
         ]),
@@ -321,10 +397,14 @@ function photoChips() {
             ["Partout", "all", () => setPhotoFilter({ where: null, folder: null }), mark(!where)],
             ...Object.entries(places).map(([key, [label, iconName]]) => [label, iconName, () => setPhotoFilter({ where: key, folder: null }), mark(where === key)]),
         ]),
+        chip(kind ? KINDS[kind][0] : "Type", kind ? KINDS[kind][1] : "video", !!kind, [
+            ["Photos et vidéos", "all", () => setPhotoFilter({ kind: null }), mark(!kind)],
+            ...Object.entries(KINDS).map(([key, [label, iconName]]) => [label, iconName, () => setPhotoFilter({ kind: key }), mark(kind === key)]),
+        ]),
         home.favorites.length > 0 && chip("Favoris", "star", favorites, () => setPhotoFilter({ favorites: !favorites })),
-        !compact.matches && el("span.space"),
-        !compact.matches && arrangedPhotos().items.length > 0 && el("span.soft.total", {}, plural(arrangedPhotos().items.length, "%d photo", "%d photos")),
-        !compact.matches && iconButton("Actualiser (F5)", "refresh", refresh),
+        !compact.matches && el("span.end", {},
+            arrangedPhotos().items.length > 0 && el("span.soft.total", {}, countPhotos(arrangedPhotos().items)),
+            iconButton("Actualiser (F5)", "refresh", refresh)),
     ].filter(Boolean));
 }
 
@@ -351,11 +431,11 @@ function photoFolderMenu(x, y) {
 
 // Years first, then months, because there can be many of them.
 function jumpMenu(x, y) {
-    const dated = arrangedPhotos().items.filter(item => item.modified > 0);
-    const entries = (items, period, name, action) => counted(items, item => periodStart(item.modified, period))
+    const dated = arrangedPhotos().items.filter(item => photoTime(item) > 0);
+    const entries = (items, period, name, action) => counted(items, item => periodStart(photoTime(item), period))
         .sort((a, b) => b[0] - a[0])
         .map(([start, count]) => [name(start) + " (" + count.toLocaleString("fr") + ")", "image", () => action(start)]);
-    const months = year => openMenu(x, y, entries(dated.filter(item => periodStart(item.modified, "year") === year), "month",
+    const months = year => openMenu(x, y, entries(dated.filter(item => periodStart(photoTime(item), "year") === year), "month",
         start => periodName(start, "month"), start => showPeriod(start, "month")));
     openMenu(x, y, entries(dated, "year", start => periodName(start, "year"),
         photoView().period === "year" ? start => showPeriod(start, "year") : months));
@@ -363,7 +443,7 @@ function jumpMenu(x, y) {
 
 function showPeriod(start, period) {
     const { items, headings } = arrangedPhotos();
-    const index = items.findIndex(item => item.modified > 0 && periodStart(item.modified, period) === start);
+    const index = items.findIndex(item => photoTime(item) > 0 && periodStart(photoTime(item), period) === start);
     if (index < 0) {
         return;
     }
@@ -378,10 +458,14 @@ function showPeriod(start, period) {
 // Cards and messages.
 
 function photoHint() {
+    if (onPhotos() && photoFilter.saved === true && onPhone() && knowsSaved() && arrangedPhotos().items.some(isDevicePhoto)) {
+        return el("div.card", {}, icon("broom"), el("p", {}, "Ces photos ont une copie dans un cloud. Vous pouvez les retirer de ce téléphone."),
+            button("", "Libérer de la place", freeSpace));
+    }
     if (!onPhotos() || photoFilter.saved !== false || !knowsSaved() || !arrangedPhotos().items.length) {
         return null;
     }
-    const text = plural(arrangedPhotos().items.length, "%d photo est seulement sur ", "%d photos sont seulement sur ") + thisDevice() + "."
+    const text = countPhotos(arrangedPhotos().items) + plural(arrangedPhotos().items.length, " est seulement sur ", " sont seulement sur ") + thisDevice() + "."
         + (photos.failures.length ? " Un cloud n'a pas répondu : certaines y ont peut-être déjà une copie." : "");
     const enabled = home.backup?.enabled;
     return el("div.card", { id: "unsaved-card" }, icon("cloud-off"), el("p", {}, text),
@@ -394,6 +478,7 @@ function photoHint() {
 
 function noPhotos() {
     return el("div.empty", {}, !isFiltered() ? "Aucune photo trouvée."
+        : currentAlbum() ? el("p", {}, "Cet album est vide. " + (compact.matches ? "Appuyez longuement sur une photo" : "Sélectionnez des photos") + ", puis choisissez « Ajouter à un album ».")
         : [el("p", {}, photoFilter.saved === false ? "Toutes ces photos ont une copie dans un cloud." : "Aucune photo ne correspond à ces filtres."),
             button("text", "Retirer les filtres", () => setPhotoFilter(NO_FILTER))]);
 }

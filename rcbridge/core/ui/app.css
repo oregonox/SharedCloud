@@ -341,9 +341,50 @@ dialog h1 { font-size: 21px; font-weight: 600; margin-bottom: 14px; text-wrap: b
 dialog .body { display: grid; gap: 14px; }
 dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; flex-wrap: wrap; }
 dialog.viewer { width: 92vw; height: 88vh; max-height: none; padding: 16px; }
-dialog.viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+dialog.viewer[open] { display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+dialog.viewer .frame { display: contents; }
+dialog.viewer h1 span { display: block; overflow: hidden; text-overflow: ellipsis; }
+dialog.viewer h1 .soft { font-size: 13px; font-weight: 400; }
+dialog.viewer footer { display: flex; justify-content: center; gap: 8px; padding-top: 10px; }
+dialog.viewer footer .tab { flex-direction: row; gap: 8px; }
+dialog.viewer footer .marked svg { color: var(--star); }
+dialog.viewer .video { display: grid; position: relative; min-height: 0; }
+dialog.viewer .video > * { grid-area: 1 / 1; }
+dialog.viewer button.play { place-self: center; width: 76px; height: 76px; border-radius: 50%; padding: 0; display: grid; place-items: center; z-index: 1; }
+dialog.viewer button.play svg { width: 40px; height: 40px; }
+.no-picture { display: grid; place-items: center; width: 100%; height: 100%; color: var(--soft); }
+.no-picture svg { width: 90px; height: 90px; opacity: .4; }
+dialog > .toast { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 3; width: max-content; max-width: min(560px, 90vw); }
+.toast button { color: inherit; font-weight: 600; text-decoration: underline; flex: none; }
+.paragraphs { display: grid; gap: 14px; }
+
+/* A video between photos */
+
+.play { position: absolute; display: grid; place-items: center; }
+.cell .picture .play { left: 6px; top: 6px; width: 24px; height: 24px; border-radius: 50%; background: #0009; color: #fff; }
+.cell .picture .play svg { width: 16px; height: 16px; }
+.cell[aria-selected=true] .play { display: none; }
+
+/* Albums */
+
+.albums { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+button.album { display: grid; justify-items: start; gap: 2px; padding: 0 0 6px; text-align: left; border-radius: 12px; font-weight: 400; min-height: 0; min-width: 0; position: relative; }
+.album .cover { width: 100%; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: var(--raised); display: grid; place-items: center; margin-bottom: 5px; }
+.album .cover img { width: 100%; height: 100%; object-fit: cover; min-height: 0; }
+.album .cover svg { width: 40px; height: 40px; color: var(--soft); }
+.album b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.album .soft { font-size: 13px; }
+.album .chosen { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+
+/* Free space */
+
+.ages { display: grid; gap: 12px; }
+.freed b { font-size: 24px; }
+progress { width: 100%; accent-color: var(--accent); }
+.month.double { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+.month.double .soft { font-size: 13px; font-weight: 400; }
 dialog.viewer header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-dialog.viewer header h1 { flex: 1; margin: 0; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+dialog.viewer header h1 { flex: 1; min-width: 0; margin: 0; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 dialog.viewer img { width: 100%; height: 100%; object-fit: contain; }
 dialog.viewer pre { margin: 0; overflow: auto; background: var(--raised); border-radius: 10px; padding: 14px; font: 13px/1.5 "Cascadia Mono", Consolas, monospace; user-select: text; cursor: text; white-space: pre-wrap; overflow-wrap: anywhere; }
 
@@ -431,6 +472,7 @@ dialog .body h2 { font-size: 14px; font-weight: 600; color: var(--accent); margi
 .chips .chip { flex: none; gap: 6px; max-width: 280px; }
 .chips .chip span { overflow: hidden; text-overflow: ellipsis; }
 .chips .chip svg { width: 16px; height: 16px; flex: none; }
+.chips .end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .month:first-child { padding-top: 2px; }
 .table:not(.grid) > .month { padding: 18px 18px 8px; background: var(--ground); }
 .table:not(.grid) > .month:first-child { padding-top: 2px; }
@@ -659,6 +701,9 @@ label.field textarea { font: inherit; font-size: 16px; padding: 12px 14px; borde
 .compact dialog:not(.viewer) { width: 100%; max-width: none; margin: auto 0 0; max-height: 92%; border-radius: 24px 24px 0 0; padding: 24px 20px 20px; }
 .compact dialog h1 { font-size: 23px; }
 .compact dialog.viewer { width: 100%; max-width: none; height: 100%; border-radius: 0; padding: 4px 0 0; margin: 0; background: var(--ground); }
+.compact dialog.viewer footer { gap: 0; padding: 4px 4px 8px; }
+.compact dialog.viewer footer .tab { flex-direction: column; gap: 3px; }
+.compact dialog.viewer .video { min-height: 0; }
 .compact dialog.viewer header { margin: 0 4px 6px; gap: 0; }
 .compact dialog.viewer pre { border-radius: 0; background: none; padding: 8px 16px 24px; font-size: 14px; }
 .compact label.field { font-size: 14px; }

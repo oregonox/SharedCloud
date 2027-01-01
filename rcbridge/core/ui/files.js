@@ -13,7 +13,7 @@ const SORTS = {
 const IMAGES = new Set(["avif", "bmp", "gif", "ico", "jfif", "jpeg", "jpg", "png", "webp"]);
 // Android can show these too.
 const PHONE_IMAGES = new Set(["dng", "heic", "heif", ...IMAGES]);
-const VIDEOS = new Set(["3gp", "avi", "m4v", "mkv", "mov", "mp4", "webm"]);
+const VIDEOS = new Set(["3gp", "avi", "m4v", "mkv", "mov", "mp4", "mpg", "mts", "webm"]);
 const TEXTS = new Set(("bat c cfg cmd conf cpp cs css csv go h htm html ini java js json kt log md properties ps1 py " +
     "sh sql srt svg toml ts tsv txt vcf xml yaml yml").split(" "));
 const FOLDER_ICONS = { desktop: "desktop", documents: "file", downloads: "download", pictures: "image", music: "music", videos: "video" };
@@ -27,7 +27,8 @@ const KEPT_DELAY = 2500;
 const ROWS_AT_ONCE = 200;
 
 let home = { places: [], hidden: [], favorites: [], contents: [], offline: [], prefs: {}, common: { clouds: [] }, device: {} };
-// What is shown: { page: "common" | "all" | "favorites" | "offline" | "photos" | "dir" | "settings", id }.
+// What is shown: { page: "common" | "all" | "favorites" | "offline" | "photos" | "dir" | "large" | "doubles" | "trash"
+// | "settings", id }.
 let view = { page: "all" };
 let past = [];
 let listing = { items: [], failures: [], loading: false, places: new Set() };
@@ -70,11 +71,13 @@ function extension(name) {
 }
 
 const isImage = item => !item.dir && (home.device.pictures ? PHONE_IMAGES : IMAGES).has(extension(item.name));
-const hasThumbnail = item => home.device.pictures && !item.dir
-    && (isImage(item) || VIDEOS.has(extension(item.name)) && isLocal(item.id));
+const isVideo = item => !item.dir && VIDEOS.has(extension(item.name));
+// Getting a picture of a video from a cloud takes longer, so only do that where
+// it is expected.
+const hasThumbnail = item => home.device.pictures && (isImage(item) || isVideo(item) && (isLocal(item.id) || onPhotos()));
 const onPhotos = () => view.page === "photos" && !searching;
 // Large pictures instead of rows.
-const isGrid = () => onPhotos() || !!home.prefs.grid && !searching;
+const isGrid = () => onPhotos() || !!home.prefs.grid && !searching && !isCleaning() && view.page !== "trash";
 const isText = item => !item.dir && TEXTS.has(extension(item.name));
 
 // Places.
@@ -131,6 +134,7 @@ function currentTab() {
     switch (view.page) {
         case "settings": case "photos": case "vaults": return view.page;
         case "common": return "vaults";
+        case "large": case "doubles": case "trash": return "settings";
         case "dir": return placeOf(view.id)?.kind === "vault" ? "vaults" : "drives";
         default: return "drives";
     }
@@ -141,6 +145,9 @@ const lastPages = {};
 
 function rememberPage() {
     const place = view.page === "dir" ? placeOf(view.id) : null;
+    if (isCleaning() || view.page === "trash") {
+        return;
+    }
     if (view.page !== "dir" || place) {
         lastPages[currentTab()] = place ? { page: "dir", id: place.id } : { page: view.page };
     }
@@ -244,7 +251,7 @@ function renderSidebar() {
 function atTop() {
     const dir = currentDir();
     // Other pages can also open the settings.
-    return !searching && !(view.page === "settings" && past.length) && (!dir || placeOf(dir)?.id === dir);
+    return !searching && !(currentTab() === "settings" && past.length) && !isCleaning() && view.page !== "trash" && (!dir || placeOf(dir)?.id === dir);
 }
 
 // The bar at the top of small screens. It has everything that is in the toolbar
@@ -262,6 +269,11 @@ function renderTop() {
 
     if (items.length) {
         $("crumbs").replaceChildren(el("b", {}, items.length.toLocaleString("fr")));
+        if (isTrash()) {
+            return $("actions").replaceChildren(
+                iconButton("Restaurer", "undo", () => restoreTrash(items)),
+                iconButton("Supprimer définitivement", "delete", () => emptyTrash(items)));
+        }
         $("actions").replaceChildren(
             iconButton("Copier", "copy", () => copySelection(false)),
             iconButton("Déplacer", "cut", () => copySelection(true)),
@@ -270,7 +282,7 @@ function renderTop() {
         return;
     }
     const title = searching ? "" : atTop() || !currentDir()
-        ? { vaults: "Dossiers chiffrés", drives: "Mes drives", photos: "Photos", settings: "Paramètres" }[currentTab()] : nameOf(currentDir());
+        ? { vaults: "Dossiers chiffrés", drives: "Mes drives", photos: "Photos", settings: PAGE_TITLES[view.page] ?? "Paramètres" }[currentTab()] : nameOf(currentDir());
     $("crumbs").replaceChildren(el("span", { title }, title), onPhotos() && arrangedPhotos().items.length ? el("span.soft.total", {}, arrangedPhotos().items.length.toLocaleString("fr")) : "");
     $("actions").replaceChildren(...[
         view.page !== "settings" && !searching && iconButton("Rechercher", "search", openSearch),
@@ -286,6 +298,9 @@ function viewMenu() {
         favoriteDirEntry(),
         offlineDirEntry(),
         gridEntry(),
+        onPhotos() && ["Albums…", "album", showAlbums],
+        onPhotos() && onPhone() && hasClouds() && ["Libérer de la place…", "broom", freeSpace],
+        onPhotos() && onPhone() && ["Corbeille", "delete", () => go({ page: "trash" })],
         shown.some(item => !item.isPlace) && ["Tout sélectionner", "copy", selectAll],
         [home.prefs.hidden ? "Masquer les fichiers cachés" : "Afficher les fichiers cachés", "eye", toggleHidden],
         onPhone() && ["Fichiers du téléphone", "phone", accessDialog],
@@ -308,6 +323,8 @@ function selectionMenu() {
     const single = items.length === 1 ? items[0] : null;
     openMenu(0, 0, [
         mergeEntry(items),
+        albumEntry(items),
+        albumRemoveEntry(items),
         favoriteEntry(items),
         offlineEntry(items),
         single && ["Renommer", "edit", renameSelection],
@@ -317,15 +334,17 @@ function selectionMenu() {
             clearSelection();
             openItem(single, { choose: true });
         }],
-        single && (searching || ["favorites", "offline", "photos"].includes(view.page)) && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: single.parent })],
+        single && (searching || ["favorites", "offline", "photos", "large", "doubles"].includes(view.page)) && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: single.parent })],
         ["Tout sélectionner", "copy", selectAll],
     ]);
 }
 
+const shareItems = items => attempt(() => call("device.share", { ids: items.map(item => item.id) }));
+
 function shareSelection() {
-    const ids = selectedItems().map(item => item.id);
+    const items = selectedItems();
     clearSelection();
-    attempt(() => call("device.share", { ids }));
+    shareItems(items);
 }
 
 function openSearch() {
@@ -361,6 +380,9 @@ function renderCrumbs() {
         add("Photos", refresh);
     } else if (view.page === "vaults") {
         add("Dossiers chiffrés", () => {});
+    } else if (PAGE_TITLES[view.page]) {
+        add("Paramètres", () => go({ page: "settings" }));
+        add(PAGE_TITLES[view.page], refresh);
     } else {
         const dir = currentDir();
         const place = dir ? placeOf(dir) : COMMON;
@@ -394,6 +416,7 @@ function go(target, remember = true) {
         past = past.slice(-100);
     }
     stopSearch(false);
+    leaveCleaning(target);
     if (view.page === "photos" && photos?.loading) {
         photos.loading = false;
         photos.time = 0;
@@ -480,6 +503,12 @@ async function load(forget = false) {
     }
     if (view.page === "photos") {
         return loadPhotos(own, forget);
+    }
+    if (isCleaning()) {
+        return loadClean(own, forget);
+    }
+    if (view.page === "trash") {
+        return loadTrash(own);
     }
 
     // The contents of the first ones are shown, while the other ones are shown
@@ -715,6 +744,9 @@ function renderToolbar() {
         bar.firstChild.scrollLeft = scroll;
         return;
     }
+    if (isTrash() || isCleaning() && !searching && (compact.matches || !items.length)) {
+        return bar.replaceChildren(isTrash() ? trashBar(items) : cleanBar());
+    }
     if (compact.matches) {
         // The other things are in the top bar.
     } else if (items.length) {
@@ -737,9 +769,9 @@ function renderToolbar() {
     const { sort, descending } = order();
     parts.push(
         el("span.space"),
-        !onPhotos() && button("text", items.length && !compact.matches ? "Trier" : SORTS[sort].label + " · " + SORTS[sort][descending ? "descending" : "ascending"],
+        !onPhotos() && !(isCleaning() && !searching) && button("text", items.length && !compact.matches ? "Trier" : SORTS[sort].label + " · " + SORTS[sort][descending ? "descending" : "ascending"],
             event => openSortMenu(event.currentTarget), "sort"),
-        !compact.matches && !onPhotos() && !searching && iconButton(home.prefs.grid ? "Affichage liste" : "Affichage photo",
+        !compact.matches && !onPhotos() && !isCleaning() && !searching && iconButton(home.prefs.grid ? "Affichage liste" : "Affichage photo",
             home.prefs.grid ? "list" : "grid", toggleGrid),
         !compact.matches && iconButton("Actualiser (F5)", "refresh", refresh));
     bar.replaceChildren(...parts.flat().filter(Boolean));
@@ -818,7 +850,7 @@ function hints() {
                 render();
             }), button("", "Choisir", accessDialog)));
     }
-    cards.push(...[backupHint(), offlineHint(), photoHint()].filter(Boolean));
+    cards.push(...[backupHint(), offlineHint(), photoHint(), albumHint(), cleanHint(), trashHint()].filter(Boolean));
     if (view.page === "common") {
         const [text, bad] = commonSummary();
         cards.push(el("div.card" + (bad ? ".bad" : ""), { id: "common-card" }, icon("sync"), el("p", {}, text),
@@ -827,7 +859,7 @@ function hints() {
     return cards;
 }
 
-const showsOrigin = () => searching || ["all", "favorites", "offline"].includes(view.page);
+const showsOrigin = () => searching || ["all", "favorites", "offline", "large", "doubles", "trash"].includes(view.page);
 
 function originCell(item) {
     if (item.isPlace) {
@@ -845,7 +877,7 @@ function itemIcon(item) {
     if (item.isPlace) {
         return placeIcon(item.place);
     }
-    return item.dir ? "folder" : isImage(item) ? "image" : "file";
+    return item.dir ? "folder" : isImage(item) ? "image" : isVideo(item) ? "video" : "file";
 }
 
 // Loading a thumbnail again would let it flicker, so the elements are reused.
@@ -871,6 +903,8 @@ function thumbnail(item, path = "/thumbnail") {
     return image.failed ? icon(itemIcon(item)) : image;
 }
 
+const videoBadge = item => isVideo(item) && el("span.play", { title: "Vidéo" }, icon("play"));
+
 const rowIcon = item => el("span.thumb", {},
     hasThumbnail(item) && !item.missing ? thumbnail(item) : icon(itemIcon(item)),
     isFavorite(item) && el("span.star", { title: "Favori" }, icon("star")),
@@ -878,7 +912,7 @@ const rowIcon = item => el("span.thumb", {},
 
 // There is no space for columns on small screens.
 function compactRow(item, index, date) {
-    const details = item.missing ? "Introuvable"
+    const details = item.missing ? "Introuvable" : item.note ? item.note
         : [!item.dir && formatSize(item.size), date > 0 && dateFormat.format(date)].filter(Boolean).join(" · ");
     return el("div.row" + (clipboard?.move && clipboard.items.includes(item.id) ? ".cut" : ""), {
         role: "row",
@@ -910,7 +944,7 @@ function rowFor(item, index) {
     rowIcon(item),
     el("span.name" + (item.hidden ? ".hidden-file" : ""), { title: item.name }, item.name, item.snippet && snippetText(item.snippet)),
     showsOrigin() && originCell(item),
-    el("span.date", { title: date > 0 ? timeFormat.format(date) : "" }, item.missing ? "Introuvable" : date > 0 ? dateFormat.format(date) : ""),
+    el("span.date", { title: date > 0 ? timeFormat.format(date) : "" }, item.missing ? "Introuvable" : item.note ? item.note : date > 0 ? dateFormat.format(date) : ""),
     el("span.size", {}, item.dir ? "" : formatSize(item.size)));
 }
 
@@ -926,7 +960,7 @@ function cellFor(item, index) {
         draggable: !item.isPlace && !touch.matches,
     },
     el("span.picture", {}, picture && !item.missing ? thumbnail(item, "/photo") : icon(itemIcon(item)),
-        isFavorite(item) && el("span.star", { title: "Favori" }, icon("star")), offlineBadge(item), unsavedBadge(item)),
+        isFavorite(item) && el("span.star", { title: "Favori" }, icon("star")), offlineBadge(item), unsavedBadge(item), videoBadge(item)),
     !onPhotos() && el("span.name" + (item.hidden ? ".hidden-file" : ""), {}, item.name));
     return onPhotos() ? [...photoHeadings(index), cell] : cell;
 }
@@ -938,13 +972,13 @@ const elementsFor = (items, start) => items.flatMap((item, i) => {
         return cellFor(item, start + i);
     }
     const isFirst = item.isContent && !shown[start + i - 1]?.isContent;
-    return [isFirst && el("h2.month", {}, "Dans le contenu"), rowFor(item, start + i)].filter(Boolean);
+    return [isFirst && el("h2.month", {}, "Dans le contenu"), doubleHeading(start + i), rowFor(item, start + i)].filter(Boolean);
 });
 
 function renderFiles() {
     const content = $("content");
     const scroll = content.scrollTop;
-    shown = onPhotos() ? arrangedPhotos().items : !searching ? sortItems(listing.items)
+    shown = onPhotos() ? arrangedPhotos().items : !searching && (isCleaning() || view.page === "trash") ? listing.items : !searching ? sortItems(listing.items)
         : [...sortItems(listing.items.filter(item => !item.isContent)), ...sortItems(listing.items.filter(item => item.isContent))];
 
     const parts = hints();
@@ -952,7 +986,7 @@ function renderFiles() {
         parts.push(el("div.table.grid" + (onPhotos() ? ".photos." + photoView().period : ""), { role: "grid" }, elementsFor(shown.slice(0, rowLimit), 0)));
     } else if (shown.length) {
         parts.push(el("div.table" + (showsOrigin() ? ".with-origin" : ""), { role: "grid" },
-            !compact.matches && el("div.row.head", {}, el("span"),
+            !compact.matches && !(isCleaning() && !searching) && !isTrash() && el("div.row.head", {}, el("span"),
                 headCell("", "Nom", ["name"]),
                 showsOrigin() && el("span"),
                 headCell("", order().sort === "created" ? "Création" : "Modification", order().sort === "created" ? ["created"] : ["modified"]),
@@ -960,13 +994,14 @@ function renderFiles() {
             elementsFor(compact.matches ? shown.slice(0, rowLimit) : shown, 0)));
     }
     if (listing.loading) {
-        parts.push(el("div.empty", {}, el("div.waiting", {}, el("span.spinner"), searching ? "Recherche en cours…" : onPhotos() ? "Recherche des photos…"
+        parts.push(el("div.empty", {}, el("div.waiting", {}, el("span.spinner"), searching ? "Recherche en cours…" : isTrash() ? "Chargement…" : onPhotos() ? "Recherche des photos et des vidéos…" : isCleaning() ? cleanProgress()
             : listing.onlyKept ? "Le cloud tarde à répondre. En attendant, seuls les fichiers gardés hors connexion sont affichés." : "Chargement…")));
     } else if (!shown.length && (searching || view.page !== "vaults") && !(view.page === "common" && !currentDir())) {
         parts.push(onPhotos() ? noPhotos() : el("div.empty", {}, !searching ? listing.failures.length ? "" : view.page === "favorites"
             ? "Aucun favori. " + (compact.matches ? "Appuyez longuement sur un fichier ou un dossier, puis sur les trois points"
                 : "Faites un clic droit sur un fichier ou un dossier") + " : « Ajouter aux favoris »."
-            : view.page === "offline" ? "Aucun fichier n'est gardé hors connexion." : "Ce dossier est vide."
+            : view.page === "offline" ? "Aucun fichier n'est gardé hors connexion." : isCleaning() ? nothingToClean()
+            : view.page === "trash" ? "La corbeille est vide." : "Ce dossier est vide."
             : searching.query ? "Aucun fichier trouvé." : "Tapez une partie du nom. Les accents et les majuscules ne comptent pas."));
     }
     if (searching?.omitted > 0) {
@@ -1063,6 +1098,9 @@ async function openItem(item, options = {}) {
         }
         return;
     }
+    if (isTrash()) {
+        return toast("Pour l'ouvrir, restaurez-le d'abord.");
+    }
     if (item.dir) {
         return go({ page: "dir", id: item.id });
     }
@@ -1086,35 +1124,77 @@ async function openItem(item, options = {}) {
     }
 }
 
+// What the swipe in the viewer goes through.
+const isShowable = item => isImage(item) || isVideo(item) && onPhotos();
+
 async function preview(first) {
     if (first.missing) {
         return openItem(first);
     }
     const dialog = new Dialog(".viewer");
-    const images = shown.filter(isImage);
+    const images = shown.filter(isShowable);
+    const fromTrash = isTrash();
+    const frame = el("div.frame");
+    dialog.element.append(frame);
     let current = null;
 
     const step = offset => {
         const next = images[images.findIndex(item => item.id === current.id) + offset];
-        next && isImage(current) && show(next);
+        next && isShowable(current) && show(next);
         return !!next;
     };
+    // Show the next one after this one is gone.
+    const leave = item => {
+        const index = images.findIndex(other => other.id === item.id);
+        index >= 0 && images.splice(index, 1);
+        const next = index >= 0 && (images[index] ?? images[index - 1]);
+        next ? show(next) : dialog.close();
+    };
+    const actions = item => [
+        fromTrash && ["Restaurer", "undo", async () => await restoreTrash([item]) && leave(item)],
+        fromTrash && ["Supprimer", "delete", async () => await emptyTrash([item]) && leave(item)],
+        !fromTrash && onPhone() && ["Partager", "share", () => shareItems([item])],
+        !fromTrash && ["Favori", "star", async () => {
+            await setFavorites([item], !isFavorite(item));
+            current === item && bar.replaceWith(bar = actionBar(item));
+        }, isFavorite(item)],
+        !fromTrash && onPhotos() && ["Album", "album", () => addToAlbum([item])],
+        !fromTrash && ["Supprimer", "delete", async () => await deleteItems([item]) && leave(item)],
+    ].filter(Boolean);
+    const actionBar = item => el("footer", {}, actions(item).map(([label, iconName, action, pressed]) =>
+        el("button.tab" + (pressed ? ".marked" : ""), { type: "button", onclick: action, "aria-pressed": pressed === undefined ? undefined : String(pressed) },
+            icon(iconName), el("span", {}, label))));
+    let bar = null;
+
     const show = async item => {
         current = item;
+        const openWith = () => {
+            dialog.close();
+            openItem(item, { choose: onPhone() });
+        };
+        const time = onPhotos() ? photoTime(item) : item.modified;
         const header = el("header", {},
             iconButton("Fermer", compact.matches ? "back" : "close", () => dialog.close()),
-            el("h1", {}, item.name),
-            button("text", "Ouvrir avec…", () => {
-                dialog.close();
-                openItem(item, { choose: onPhone() });
-            }, "open"));
-        const fill = content => current === item && dialog.element.isConnected && dialog.element.replaceChildren(header, content);
+            el("h1", {}, el("span", {}, item.name), el("span.soft", {}, [time > 0 && timeFormat.format(time), formatSize(item.size), placeOf(item.id)?.name].filter(Boolean).join(" · "))),
+            !fromTrash && (compact.matches ? iconButton("Ouvrir avec…", "open", openWith) : button("text", "Ouvrir avec…", openWith, "open")));
+        bar = actionBar(item);
+        const fill = content => current === item && dialog.element.isConnected && frame.replaceChildren(header, content, bar);
         fill(el("div.empty", {}, "Chargement…"));
 
-        if (isImage(item)) {
+        if (isVideo(item)) {
+            // Other apps are better at playing videos.
+            const play = el("button.main.play", { type: "button", "aria-label": "Lire la vidéo", title: "Lire la vidéo", onclick: () => openItem(item) }, icon("play"));
+            const showVideo = picture => fill(el("div.video", {}, zoomable(picture, step), !fromTrash && play));
+            showVideo(el("span.no-picture", {}, icon("video")));
+            if (hasThumbnail(item)) {
+                const image = el("img", { alt: item.name, draggable: false });
+                image.onload = () => showVideo(image);
+                image.src = "/photo?id=" + encodeURIComponent(item.id);
+            }
+        } else if (isImage(item)) {
             const image = el("img", { alt: item.name, draggable: false });
             image.onload = () => fill(zoomable(image, step));
-            image.onerror = () => fill(el("div.empty", {}, "Cette image ne peut pas être affichée ici."));
+            image.onerror = () => fill(zoomable(el("div.empty", {}, "Cette image ne peut pas être affichée ici."), step));
             image.src = "/image?id=" + encodeURIComponent(item.id);
         } else {
             try {
@@ -1126,8 +1206,13 @@ async function preview(first) {
     };
     dialog.element.addEventListener("keydown", event => {
         const offset = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+        if (event.target.closest("dialog") !== dialog.element) {
+            return;
+        }
         offset && step(offset);
+        event.key === "Delete" && deleteCurrent();
     });
+    const deleteCurrent = () => actions(current).at(-1)[2]();
     show(first);
 }
 
@@ -1296,46 +1381,61 @@ async function changed() {
 }
 
 // What happens to these files when they are deleted.
-const deletionLines = items => [
-    items.some(item => isLocal(item.id)) && (onPhone() ? "Les fichiers du téléphone sont supprimés définitivement."
-        : "Les fichiers du PC vont dans la Corbeille de Windows. Une clé USB ou un disque réseau n'en a pas : la suppression y est définitive."),
+const deletionLines = (items, forever) => [
+    items.some(item => isLocal(item.id)) && (!onPhone()
+        ? "Les fichiers du PC vont dans la Corbeille de Windows. Une clé USB ou un disque réseau n'en a pas : la suppression y est définitive."
+        : forever ? "Les fichiers du téléphone sont supprimés définitivement."
+            : "Les fichiers du téléphone restent 30 jours dans la corbeille de MesDrives, dans les paramètres."),
     items.some(item => !isLocal(item.id)) && "Selon le cloud, ses fichiers vont dans sa corbeille ou sont supprimés définitivement.",
     home.common.files && items.some(item => inside(item.id, home.common.files))
         && "Ils seront aussi supprimés des copies du dossier commun. Ils y restent 30 jours dans « Corbeille ».",
 ].filter(Boolean);
 
-// Returns what to delete, or null.
+// The part of the dialog that depends on what was chosen.
+function deletionDetails(more = () => []) {
+    const element = el("div.paragraphs");
+    const details = { element, items: [], forever: false };
+    const keep = el("label.check", {},
+        el("input", { type: "checkbox", onchange: event => {
+            details.forever = event.target.checked;
+            details.show();
+        } }), el("span", {}, "Supprimer définitivement", el("p.soft.small", {}, "Sans passer par la corbeille. La place est libérée tout de suite.")));
+    details.show = () => element.replaceChildren(
+        ...[...deletionLines(details.items, details.forever), ...more()].map(line => el("p", {}, line)),
+        ...onPhone() && details.items.some(item => isLocal(item.id)) ? [keep] : []);
+    return details;
+}
+
+// These return { items, forever }, or nothing.
 async function confirmPhotoDeletion(items) {
     const others = otherCopies(items);
-    const unsaved = hasClouds() ? items.filter(item => !isSaved(item)).length : 0;
+    const unsaved = hasClouds() ? items.filter(item => !isSaved(item)) : [];
     // More copies may exist there.
     const incomplete = !knowsSaved() || photos.failures.length > 0;
-    let targets = items;
-    const text = el("div.lines");
-    const show = () => text.replaceChildren(...[
-        ...deletionLines(targets),
-        unsaved > 0 && (incomplete ? "Attention : " + plural(unsaved, "aucune copie n'a été trouvée dans vos clouds pour %d photo.", "aucune copie n'a été trouvée dans vos clouds pour %d photos.")
-            : "Attention : " + plural(unsaved, "%d photo n'est pas sauvegardée dans un cloud.", "%d photos ne sont pas sauvegardées dans un cloud.")),
+    const details = deletionDetails(() => [
+        unsaved.length > 0 && "Attention : " + (incomplete ? "aucune copie n'a été trouvée dans vos clouds pour " + countPhotos(unsaved) + "."
+            : countPhotos(unsaved) + plural(unsaved.length, " n'est pas sauvegardée dans un cloud.", " ne sont pas sauvegardées dans un cloud.")),
         incomplete && "Tous vos clouds n'ont pas encore répondu. Il peut y rester des copies.",
-    ].filter(Boolean).map(line => el("p", {}, line)));
+    ].filter(Boolean));
+    details.items = items;
     const option = (value, label, helper) => el("label.check.choice", {},
-        el("input", { type: "radio", name: "where", checked: value === targets, onchange: () => {
-            targets = value;
-            show();
+        el("input", { type: "radio", name: "where", checked: value === details.items, onchange: () => {
+            details.items = value;
+            details.show();
         } }),
         el("span", {}, label, el("p.soft.small", {}, helper)));
-    show();
+    details.show();
 
     const dialog = new Dialog();
-    dialog.show(plural(items.length, "Supprimer %d photo ?", "Supprimer %d photos ?"), [
+    dialog.show("Supprimer " + countPhotos(items) + " ?", [
         items.length === 1 && el("p", {}, "« " + items[0].name + " »"),
         others.length > 0 && option(items, "Seulement " + whereText(items),
             plural(others.length, "La copie reste ", "Les copies restent ") + whereText(others) + "."),
         others.length > 0 && option([...items, ...others], "Partout", "Supprimer " + whereText([...items, ...others]) + "."),
-        text,
+        details.element,
     ], [
         button("text", "Annuler", () => dialog.close()),
-        button("danger", "Supprimer", () => dialog.close(targets)),
+        button("danger", "Supprimer", () => dialog.close(details)),
     ]);
     return await dialog.done;
 }
@@ -1350,32 +1450,73 @@ async function confirmDeletion(items) {
         lines.push("Cela supprime vraiment " + plural(items.length, "l'élément", "les éléments")
             + " du cloud. Pour retirer seulement la copie de " + thisDevice() + ", choisissez plutôt « Ne plus garder hors connexion ».");
     }
-    const title = plural(items.length, "Supprimer %d élément ?", "Supprimer %d éléments ?");
-    return await confirmDialog(title, [...lines.filter(Boolean), ...deletionLines(items)], "Supprimer") ? items : null;
+    if (!searching) {
+        lines.push(doubleWarning(items));
+    }
+    const details = deletionDetails();
+    details.items = items;
+    details.show();
+    const dialog = new Dialog();
+    dialog.show(plural(items.length, "Supprimer %d élément ?", "Supprimer %d éléments ?"), [
+        ...lines.filter(Boolean).map(line => el("p", {}, line)), details.element,
+    ], [
+        button("text", "Annuler", () => dialog.close()),
+        button("danger", "Supprimer", () => dialog.close(details)),
+    ]);
+    return await dialog.done;
 }
 
 async function deleteSelection() {
-    const selected = selectedItems();
-    if (!selected.length) {
+    const items = selectedItems();
+    if (!items.length) {
         return;
     }
-    const items = onPhotos() ? await confirmPhotoDeletion(selected) : await confirmDeletion(selected);
-    if (!items) {
-        return;
+    isTrash() ? await emptyTrash(items) : await deleteItems(items);
+}
+
+// Returns whether everything was deleted.
+async function deleteItems(selected) {
+    const choice = onPhotos() ? await confirmPhotoDeletion(selected) : await confirmDeletion(selected);
+    if (!choice) {
+        return false;
     }
+    const { items, forever } = choice;
 
     const waiting = toast("Suppression…", 0);
-    await attempt(async () => {
-        const failures = await call("delete", { ids: items.map(item => item.id) });
-        if (photos && !failures.length) {
-            const deleted = new Set(items.map(item => item.id));
-            const dirs = items.filter(item => item.dir);
-            photos.items = photos.items.filter(photo => !deleted.has(photo.id) && !dirs.some(dir => inside(photo.id, dir.id)));
-        }
-        showFailures("Certains fichiers n'ont pas été supprimés", failures);
-    });
+    const result = await attempt(() => call("delete", { ids: items.map(item => item.id), forever }));
     waiting.remove();
-    await changed();
+    if (result && !result.failures.length) {
+        forgetItems(items);
+        if (result.trashed.length) {
+            toast(plural(result.trashed.length, "Mis dans la corbeille.", "%d éléments mis dans la corbeille."), 8000, ["Annuler", async () => {
+                await attempt(async () => showFailures("Certains fichiers n'ont pas été restaurés", await call("trash.restore", { keys: result.trashed })));
+                await changed();
+            }]);
+        }
+    }
+    if (result && !result.failures.length && (onPhotos() || isCleaning() && !searching)) {
+        // Searching everywhere again would take long.
+        selection.clear();
+        if (home.favorites.length) {
+            await attempt(refreshHome);
+        }
+        onPhotos() ? showPhotos() : showClean();
+    } else {
+        await changed();
+    }
+    result && showFailures("Certains fichiers n'ont pas été supprimés", result.failures);
+    return !!result && !result.failures.length;
+}
+
+// Remove what was deleted from the results of searches that took long.
+function forgetItems(items) {
+    const deleted = new Set(items.map(item => item.id));
+    const dirs = items.filter(item => item.dir);
+    const isThere = item => !deleted.has(item.id) && !dirs.some(dir => inside(item.id, dir.id));
+    if (photos) {
+        photos.items = photos.items.filter(isThere);
+    }
+    forgetCleaned(isThere);
 }
 
 // Favorites.

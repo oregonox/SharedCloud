@@ -21,6 +21,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.LocaleList
 import android.os.ParcelFileDescriptor
@@ -126,6 +127,7 @@ class SharedTest {
         RcloneRpc.deleteRemote(CLOUD)
         cloudDir.deleteRecursively()
         phoneDir.deleteRecursively()
+        File(PhoneAccess.phoneRoot, ".MesDrives-corbeille").deleteRecursively()
     }
 
     // Everything below uses the app like a user does.
@@ -871,6 +873,14 @@ class SharedTest {
             runJob(2)
             waitUntil("second copy") { "shared-2.jpg" in copies() }
             takePhoto("shared-3.jpg")
+            File(camera, "shared-3.jpg").let {
+                val modified = it.lastModified()
+                ExifInterface(it).apply {
+                    setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2019:05:04 10:20:30")
+                    saveAttributes()
+                }
+                it.setLastModified(modified)
+            }
             runJob(3)
             waitUntil("third copy") { "shared-3.jpg" in copies() }
             // It has to wait for the next photo.
@@ -901,10 +911,87 @@ class SharedTest {
             waitUntil("deleted here") { !File(camera, "shared-2.jpg").exists() }
             assertEquals(setOf("shared-2.jpg", "shared-3.jpg"), copies().toSet())
             assertTrue(File(camera, "shared-3.jpg").exists())
+
+            // The camera knows better than the file when this was taken.
+            waitFor("Mai 2019")
+            screenshot("43-date")
+            tap("shared-3.jpg")
+            waitUntil("photo") {
+                js("[...document.querySelectorAll('.stage img')].some(i => i.naturalWidth > 0)") == "true"
+            }
+            tap("Favori")
+            waitUntil("favorite") { js("!!document.querySelector('footer .marked')") == "true" }
+            screenshot("44-photo-ouverte")
+            tap("Favori")
+            waitUntil("no favorite") { js("!!document.querySelector('footer .marked')") == "false" }
+            tap("Album")
+            waitFor("Nouvel album")
+            js("document.querySelector('dialog input').value = 'Plage'")
+            tap("Créer")
+            waitUntil("album") { js("albums.length") == "1" }
+            back()
+            js("showAlbums()")
+            waitFor("1 photo")
+            screenshot("45-albums")
+            tap("Plage")
+            waitFor("Supprimer l'album")
+            js("attempt(async () => setAlbums(await call('albums.delete', { id: albums[0].id })))")
+            waitUntilGone("Supprimer l'album")
+
+            // The other one is still in the trash.
+            tapTab("Paramètres")
+            waitFor("Corbeille")
+            js("go({ page: 'trash' })")
+            waitFor("Encore 30 jours")
+            screenshot("46-corbeille")
+            tap("shared-2.jpg")
+            tap("Restaurer")
+            waitUntil("restored") { File(camera, "shared-2.jpg").exists() }
+            waitFor("La corbeille est vide.")
+
+            // Only the copies are left after this.
+            tapTab("Photos")
+            waitFor("shared-2.jpg")
+            js("freeSpace()")
+            tap("Toutes")
+            waitUntil("photos to delete") {
+                js("document.querySelector('dialog .freed')?.textContent")?.contains("2 photos") == true
+            }
+            screenshot("47-liberer")
+            tap("Libérer")
+            waitFor("2 photos ne sont plus sur ce téléphone.")
+            screenshot("48-libere")
+            assertEquals(emptyList<String>(), camera.list()!!.toList())
+            assertEquals(setOf("shared-2.jpg", "shared-3.jpg"), copies().toSet())
+            tap("Fermer")
+            waitFor("shared-3.jpg")
         } finally {
             SharedCore.current?.app?.call("backup.set", """{"enabled": false}""")
             camera.deleteRecursively()
         }
+    }
+
+    @Test
+    fun findLargeFiles() {
+        val data = ByteArray(11_000_000).also { java.util.Random(1).nextBytes(it) }
+        File(phoneDir, "film.bin").writeBytes(data)
+        File(phoneDir, "film (1).bin").writeBytes(data)
+        File(cloudDir, "film.bin").writeBytes(data)
+        start()
+        waitFor(VAULT)
+        js("go({ page: 'large' })")
+        waitFor("film (1).bin")
+        screenshot("49-gros-fichiers")
+        tap("Doublons")
+        tap("Choisir les copies en trop")
+        screenshot("50-doublons")
+        tap("Supprimer")
+        js("document.querySelector('dialog input[type=checkbox]').click()")
+        tap("Supprimer")
+        waitUntil("deleted") { !File(phoneDir, "film (1).bin").exists() }
+        assertTrue(File(phoneDir, "film.bin").exists())
+        assertTrue(File(cloudDir, "film.bin").exists())
+        waitFor("Aucun doublon trouvé.")
     }
 
     @Test

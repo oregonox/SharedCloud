@@ -112,7 +112,7 @@ L'appli s'ouvre sur votre [dossier commun](#commun) s'il existe, sinon sur tous 
 - **Chiffrés** : le dossier commun et vos autres dossiers chiffrés.
 - **Drives** : tous vos fichiers réunis dans **Tout**, puis chacun de vos clouds et le téléphone. **Favoris** et **Hors connexion** y apparaissent dès que vous en avez.
 - **Ajouter** : scanner un document, envoyer des fichiers ou créer un dossier, depuis n'importe quelle page. Si aucun dossier n'est ouvert, l'appli demande où les ranger.
-- **Photos** : toutes vos images.
+- **Photos** : toutes vos images et vos vidéos.
 - **Paramètres**.
 
 Dans **Chiffrés** et **Drives**, les boutons du haut passent d'un emplacement à l'autre.
@@ -145,18 +145,41 @@ Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifi
 
 ### Les photos
 
-- **Toutes vos photos** : **Photos**, en bas, réunit les images du téléphone, des clouds et des dossiers chiffrés. Touchez-en une pour l'agrandir, puis glissez pour voir la suivante.
+- **Toutes vos photos** : **Photos**, en bas, réunit les images et les vidéos du téléphone, des clouds et des dossiers chiffrés. Touchez-en une pour l'agrandir, puis glissez pour voir la suivante.
+- **Photo ouverte** : les boutons du bas permettent de la **partager**, de la mettre en **favori**, de la ranger dans un **album** ou de la **supprimer**.
+- **Vidéos** : elles portent un petit triangle. Touchez le grand triangle pour les lire avec votre lecteur vidéo. **Type** montre seulement les photos ou seulement les vidéos.
 - **Regrouper** : le premier bouton du haut choisit **Par jour**, **Par semaine**, **Par mois**, **Par année** ou **Sans dates**. Le même menu permet de **Classer par dossier** et de commencer par les plus anciennes.
 - **Aller à** : choisissez une année, puis un mois.
 - **Sauvegarde** : montre seulement les photos **sauvegardées dans un cloud**, ou celles qui ne le sont **pas**.
 - **Dossier** et **Lieu** : un seul dossier, ou seulement le téléphone, les clouds ou les dossiers chiffrés. Si vous avez des favoris, **Favoris** ne montre qu'eux. La croix, à gauche, retire les filtres.
 - **Sélectionner un groupe** : touchez la case à droite de son titre.
 - **Supprimer** : si la même photo existe ailleurs, l'appli demande ce qu'il faut supprimer. **Seulement sur ce téléphone** garde les copies des clouds. **Partout** supprime aussi ces copies. L'appli prévient quand une photo choisie n'a pas de copie dans un cloud.
+- **Albums** : sélectionnez des photos, touchez les trois points, puis **Ajouter à un album**. Le bouton **Albums** les montre. Un album ne déplace et ne copie rien : supprimer l'album garde les photos. Les albums sont enregistrés sur cet appareil seulement.
 - **Un seul dossier** : ouvrez-le, touchez les trois points en haut, puis **Affichage photo**. **Affichage liste** revient à la liste.
 
 Une photo est « sauvegardée » si l'appli trouve en ce moment la même dans un de vos clouds : même nom, même taille et, selon le type de fichier, même date. Dans ce cas, elle n'apparaît qu'une fois. Si un cloud ne répond pas, ses copies ne comptent pas. Avant d'effacer des photos du téléphone, ouvrez quand même quelques copies.
 
-La date est celle de la dernière modification du fichier. Ce n'est pas toujours celle de la prise de vue. Les photos des clouds sont téléchargées pour être affichées : sans Wi-Fi, cela utilise votre forfait mobile. Les vignettes ne sont pas enregistrées sur l'appareil.
+La date est celle de la prise de vue : l'appli la lit dans le nom du fichier ou dans la photo elle-même. Si elle n'y est pas, c'est la date du fichier. Pour les photos des clouds, l'appli ne la lit qu'en Wi-Fi, peu à peu : certaines peuvent changer de place. Les photos des clouds sont téléchargées pour être affichées : sans Wi-Fi, cela utilise votre forfait.
+
+### Faire de la place
+
+Tout est dans **Paramètres** → **Faire de la place**.
+
+- **Libérer de la place** : supprime du téléphone les photos et les vidéos qui ont déjà une copie dans un cloud. Choisissez leur âge, puis touchez **Libérer**. Juste avant de supprimer, MesDrives compare chaque photo avec sa copie. Si la copie manque ou est différente, la photo reste sur le téléphone. Cette suppression est définitive : il ne reste ensuite que la copie du cloud.
+- **Gros fichiers et doublons** : cherche sur le téléphone et dans tous vos clouds.
+  - **Gros fichiers** montre ceux de plus de 10 Mo.
+  - **Doublons** montre les fichiers présents plusieurs fois au même endroit. **Choisir les copies en trop** en garde un de chaque. Vérifiez le choix, puis touchez la corbeille en haut.
+  - « À vérifier » : ce cloud ne permet pas de comparer le contenu, par exemple dans un dossier chiffré. Seuls le nom, la taille et la date sont les mêmes. Ouvrez ces fichiers avant d'en supprimer un.
+  - Un fichier présent sur le téléphone et dans un cloud n'est pas un doublon : c'est une sauvegarde.
+
+### La corbeille du téléphone
+
+Un fichier supprimé du téléphone reste 30 jours dans **Paramètres** → **Faire de la place** → **Corbeille**. Juste après une suppression, **Annuler** le remet aussi à sa place.
+
+- **Restaurer** : appuyez longuement sur le fichier, puis touchez la flèche en haut.
+- La corbeille prend de la place. Pour en gagner tout de suite, touchez **Vider la corbeille**, ou cochez **Supprimer définitivement** au moment de supprimer.
+- Les fichiers des clouds n'y vont pas. Google Drive, kDrive et Filen ont leur propre corbeille, sur leur site.
+- Désinstaller MesDrives peut effacer une partie de la corbeille.
 
 ### Sauvegarder les photos automatiquement
 
@@ -171,7 +194,7 @@ La date est celle de la dernière modification du fichier. Ce n'est pas toujours
 - **Rien n'est supprimé** : supprimer une photo du téléphone ne supprime pas sa copie, et l'inverse. Une copie supprimée du cloud n'est pas renvoyée.
 - **Si les photos n'arrivent pas** : retournez dans **Sauvegarde des photos**, le problème y est écrit. Certains téléphones bloquent les applis en arrière-plan : dans les réglages d'Android, mettez la batterie de MesDrives sur **Sans restriction**.
 
-Avant d'effacer des photos du téléphone, vérifiez toujours que leurs copies s'ouvrent.
+Avant d'effacer des photos du téléphone, vérifiez toujours que quelques copies s'ouvrent. **Libérer de la place** compare ensuite chaque photo avec sa copie.
 
 ### Enregistrer depuis une autre appli
 
@@ -340,6 +363,11 @@ Utilisez d'abord des fichiers sans importance.
 - [ ] Recherche : chercher **Partout** un fichier de chaque cloud, puis ouvrir le dossier qui le contient.
 - [ ] Photos : regrouper par jour, puis afficher celles qui ne sont pas sauvegardées.
 - [ ] Photos : supprimer **Partout** une photo d'essai, puis vérifier le téléphone et le site du cloud.
+- [ ] Photos : ouvrir une photo, la supprimer, puis toucher **Annuler**.
+- [ ] Photos : ouvrir une vidéo du téléphone et une vidéo d'un cloud.
+- [ ] Photos : vérifier que les dates sont celles des prises de vue.
+- [ ] Libérer de la place : d'abord avec **De plus d'un an**, puis ouvrir quelques photos.
+- [ ] Gros fichiers et doublons : lancer la recherche avec vos vrais clouds.
 - [ ] Sauvegarde des photos : l'activer vers un dossier d'essai, prendre une photo, fermer l'appli, et la retrouver dans le cloud plus tard.
 - [ ] Partager une photo depuis la galerie vers MesDrives, dans un dossier chiffré.
 - [ ] Garder un fichier hors connexion, attendre « à jour », passer en mode avion, puis l'ouvrir.

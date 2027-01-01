@@ -92,7 +92,7 @@ func listLocal(dir string) ([]Item, error) {
 		}
 		items := make([]Item, 0, len(all))
 		for _, item := range all {
-			if !isTempName(item.Name) {
+			if !isTempName(item.Name) && item.Name != trashName {
 				item.Hidden = isHiddenName(item.Name)
 				items = append(items, item)
 			}
@@ -107,7 +107,7 @@ func listLocal(dir string) ([]Item, error) {
 
 	items := make([]Item, 0, len(entries))
 	for _, entry := range entries {
-		if isTempName(entry.Name()) {
+		if isTempName(entry.Name()) || entry.Name() == trashName {
 			continue
 		}
 		info, err := entry.Info()

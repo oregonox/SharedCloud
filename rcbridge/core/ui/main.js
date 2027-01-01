@@ -75,8 +75,10 @@ content.addEventListener("scroll", () => {
 function tapped(item) {
     if (selection.size) {
         pressed(item);
-    } else if (isImage(item) || isText(item)) {
+    } else if (isImage(item) || isText(item) || isVideo(item) && onPhotos()) {
         preview(item);
+    } else if (isTrash()) {
+        openItem(item);
     } else if (canShowPDF(item)) {
         // Names don't say anything about what is in the document.
         showPDF([item.id], item.name, item.snippet && searching?.query);
@@ -101,7 +103,7 @@ content.addEventListener("click", event => {
 });
 
 // Nobody wants to start another program for every photo.
-const openOrShow = item => onPhotos() ? preview(item) : openItem(item);
+const openOrShow = item => onPhotos() || isTrash() && (isImage(item) || isText(item)) ? preview(item) : openItem(item);
 
 function clearSelectionIfAny() {
     if (selection.size && view.page !== "settings") {
@@ -156,18 +158,23 @@ function itemMenu(item, x, y) {
     if (item.isPlace) {
         return openMenu(x, y, [["Ouvrir", "folder", () => openItem(item)]]);
     }
+    if (isTrash()) {
+        return openMenu(x, y, [["Restaurer", "undo", () => restoreTrash(items)], ["Supprimer définitivement", "delete", () => emptyTrash(items), "warn"]]);
+    }
     const single = items.length === 1;
     openMenu(x, y, [
         single && ["Ouvrir", "open", () => openItem(item), "Entrée"],
         single && (isImage(item) || isText(item)) && ["Aperçu", "eye", () => preview(item), "Espace"],
         single && !item.dir && ["Ouvrir avec…", "open", () => openItem(item, { choose: true })],
-        single && (searching || ["favorites", "offline", "photos"].includes(view.page)) && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: item.parent })],
+        single && (searching || ["favorites", "offline", "photos", "large", "doubles"].includes(view.page)) && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: item.parent })],
         single && isLocal(item.id) && !onPhone() && ["Afficher dans l'Explorateur", "open", () => attempt(() => call("show", { id: item.id }))],
         single && "-",
         ["Couper", "cut", () => copySelection(true), "Ctrl+X"],
         ["Copier", "copy", () => copySelection(false), "Ctrl+C"],
         items.some(i => !isLocal(i.id)) && [onPhone() ? "Télécharger" : "Télécharger sur le PC", "download", downloadSelection],
         "-",
+        albumEntry(items),
+        albumRemoveEntry(items),
         favoriteEntry(items),
         offlineEntry(items),
         single && ["Renommer", "edit", renameSelection, "F2"],

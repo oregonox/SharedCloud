@@ -127,6 +127,9 @@ const ICONS = {
     down: "M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z",
     undo: "M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z",
     video: "M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z",
+    play: "M8 5v14l11-7z",
+    album: "M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zm-11-4 2.03 2.71L16 11l4 5H8l3-4zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6H2z",
+    broom: "M16 11h-1V3c0-1.1-.9-2-2-2h-2c-1.1 0-2 .9-2 2v8H8c-2.76 0-5 2.24-5 5v7h18v-7c0-2.76-2.24-5-5-5zm3 10h-2v-3c0-.55-.45-1-1-1s-1 .45-1 1v3h-2v-3c0-.55-.45-1-1-1s-1 .45-1 1v3H9v-3c0-.55-.45-1-1-1s-1 .45-1 1v3H5v-5c0-1.65 1.35-3 3-3h8c1.65 0 3 1.35 3 3v5z",
     arrow: "M11 4v12.17l-5.59-5.58L4 12l8 8 8-8-1.41-1.41L13 16.17V4z",
 };
 
@@ -170,13 +173,22 @@ function formatSize(size) {
 const dateFormat = new Intl.DateTimeFormat("fr", { day: "numeric", month: "short", year: "numeric" });
 const timeFormat = new Intl.DateTimeFormat("fr", { dateStyle: "medium", timeStyle: "short" });
 
-// A normal message replaces the previous one. Important ones stay longer.
-function toast(message, duration = 5000) {
-    if (duration === 5000) {
+const removeUndo = () => document.querySelectorAll(".toast.undo").forEach(old => old.remove());
+
+// A normal message replaces the previous one. Important ones stay longer. The
+// action is [label, function].
+function toast(message, duration = 5000, action = null) {
+    action && removeUndo();
+    if (duration === 5000 || action) {
         document.querySelectorAll(".toast.short").forEach(old => old.remove());
     }
-    const element = el("div.toast" + (duration === 5000 ? ".short" : ""), {}, message);
-    $("toasts").append(element);
+    const element = el("div.toast" + (action ? ".undo" : duration === 5000 ? ".short" : ""), {}, message, action && button("text", action[0], () => {
+        element.remove();
+        action[1]();
+    }));
+    // Nothing outside of an open dialog can be clicked.
+    const dialog = action && [...document.querySelectorAll("dialog[open]")].at(-1);
+    (dialog ?? $("toasts")).append(element);
     // Dialogs are above everything that was shown before them.
     $("toasts").hidePopover?.();
     $("toasts").showPopover?.();
@@ -250,6 +262,7 @@ class Dialog {
     }
 
     close(value) {
+        $("toasts").append(...this.element.querySelectorAll(":scope > .toast"));
         this.onclose?.();
         this.element.close();
         this.element.remove();

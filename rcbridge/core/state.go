@@ -30,6 +30,7 @@ type stateData struct {
 	OfflineMobile bool        `json:"offlineMobile"`
 	Backup        backupState `json:"backup"`
 	Common        commonState `json:"common"`
+	Albums        []album     `json:"albums"`
 }
 
 func newCommonState() commonState {
@@ -68,6 +69,7 @@ func (s *state) get() stateData {
 	data := s.data
 	data.Prefs = maps.Clone(data.Prefs)
 	data.Favorites = slices.Clone(data.Favorites)
+	data.Albums = slices.Clone(data.Albums)
 	data.Contents = slices.Clone(data.Contents)
 	data.Offline = slices.Clone(data.Offline)
 	data.Backup.Sources = slices.Clone(data.Backup.Sources)
