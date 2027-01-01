@@ -15,6 +15,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
@@ -61,6 +62,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.Calendar
 import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
@@ -993,6 +995,157 @@ class SharedTest {
             waitFor("shared-3.jpg")
         } finally {
             SharedCore.current?.app?.call("backup.set", """{"enabled": false}""")
+            camera.deleteRecursively()
+        }
+    }
+
+    /** A video whose index is at the end, far away from the pictures, like the ones of cameras. */
+    private fun createVideo(file: File) {
+        val data = instrumentation.context.assets.open("film.mp4").use { it.readBytes() }
+        val index = (0..data.size - 4).last {
+            String(data, it, 4, Charsets.ISO_8859_1) == "moov"
+        } - 4
+        val space = 3 shl 20
+        file.outputStream().use {
+            it.write(data, 0, index)
+            it.write(java.nio.ByteBuffer.allocate(8).putInt(space).put("free".toByteArray()).array())
+            it.write(ByteArray(space - 8))
+            it.write(data, index, data.size - index)
+        }
+    }
+
+    /** Two fingers in the middle of the screen. The distances are parts of its width. */
+    private fun pinch(from: Float, to: Float) {
+        val webView = webView()!!
+        val location = IntArray(2)
+        onMain { webView.getLocationOnScreen(location) }
+        val x = location[0] + webView.width / 2f
+        val y = location[1] + webView.height / 2f
+        val properties = Array(2) {
+            MotionEvent.PointerProperties().apply {
+                id = it
+                toolType = MotionEvent.TOOL_TYPE_FINGER
+            }
+        }
+        val start = SystemClock.uptimeMillis()
+        fun send(action: Int, count: Int, distance: Float) {
+            val positions = Array(2) {
+                MotionEvent.PointerCoords().apply {
+                    this.x = x + webView.width * distance / 2 * (if (it == 0) -1 else 1)
+                    this.y = y
+                    pressure = 1f
+                    size = 1f
+                }
+            }
+            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, count,
+                properties, positions, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+            assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true))
+            event.recycle()
+            Thread.sleep(30)
+        }
+
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        send(MotionEvent.ACTION_DOWN, 1, from)
+        send(MotionEvent.ACTION_POINTER_DOWN or second, 2, from)
+        for (i in 1..10) {
+            send(MotionEvent.ACTION_MOVE, 2, from + (to - from) * i / 10)
+        }
+        send(MotionEvent.ACTION_POINTER_UP or second, 2, to)
+        send(MotionEvent.ACTION_UP, 1, to)
+        Thread.sleep(500)
+    }
+
+    @Test
+    fun playAndEdit() {
+        val camera = File(PhoneAccess.phoneRoot, "DCIM/shared-test")
+        camera.deleteRecursively()
+        assertTrue(camera.mkdirs())
+        fun number(script: String) = js(script)?.toDoubleOrNull() ?: -1.0
+        fun play(from: String) {
+            waitUntil("$from: playing") {
+                number("document.querySelector('.slide video')?.currentTime") > 0.5
+            }
+            // Only the end and the beginning were needed until now.
+            js("document.querySelector('.slide video').currentTime = 6")
+            waitUntil("$from: moved") {
+                number("document.querySelector('.slide video')?.currentTime") > 6.3
+            }
+            waitUntil("$from: end") { js("!document.querySelector('.slide video')") == "true" }
+        }
+
+        try {
+            val video = File(camera, "shared-film.mp4")
+            createVideo(video)
+            val photo = File(camera, "shared-photo.jpg")
+            createImage(photo)
+            val original = photo.readBytes()
+            val old = File(camera, "shared-souvenir.jpg")
+            createImage(old)
+            val lastYear = Calendar.getInstance().apply { add(Calendar.YEAR, -1) }
+            assertTrue(old.setLastModified(lastYear.timeInMillis))
+
+            start()
+            waitFor(VAULT)
+            tapTab("Photos")
+            waitFor("Il y a 1 an")
+            screenshot("52-souvenirs")
+            tap("Masquer les souvenirs")
+            waitUntilGone("Il y a 1 an")
+
+            pinch(.7f, .25f)
+            waitUntil("months or years") { js("photoView().period") != "\"day\"" }
+            js("setPeriod('month')")
+            pinch(.25f, .5f)
+            waitUntil("days") { js("photoView().period") == "\"day\"" }
+            assertEquals("0", js("selection.size"))
+
+            tap("shared-film.mp4")
+            waitUntil("video") { number("document.querySelector('.slide video')?.videoWidth") == 320.0 }
+            screenshot("53-video")
+            play("phone")
+            back()
+
+            tap("shared-photo.jpg")
+            tap("Modifier")
+            waitFor("Carré")
+            tap("À droite")
+            screenshot("54-modifier")
+            tap("Enregistrer")
+            val edited = File(camera, "shared-photo (modifiée).jpg")
+            waitUntil("edited photo") { edited.exists() }
+            waitFor("shared-photo (modifiée).jpg")
+            screenshot("55-modifiee")
+            val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(edited.path, size)
+            assertEquals(800 to 1200, size.outWidth to size.outHeight)
+            assertTrue(original.contentEquals(photo.readBytes()))
+            back()
+
+            // The same from an encrypted folder. There is no readable copy on the phone.
+            js("attempt(() => call('transfer', { sources: [${JSONObject.quote(video.path)}], "
+                + "target: ${JSONObject.quote("$VAULT:")}, conflict: 'both' }))")
+            waitUntil("encrypted video") { "shared-film.mp4" in RcloneRpc.listNames("$VAULT:") }
+            tapPlace(VAULT)
+            waitFor("shared-film.mp4")
+            tap("shared-film.mp4")
+            play("encrypted")
+            back()
+
+            tapTab("Paramètres")
+            waitFor("Vérifier mes clés")
+            js("checkKeys(${JSONObject.quote(VAULT)})")
+            waitFor("Mot de passe 1")
+            js("document.querySelectorAll('dialog input[type=password]').forEach("
+                + "(input, i) => input.value = ['password2', 'password'][i])")
+            tap("Vérifier")
+            waitUntil("wrong keys") { pageText()?.contains("Vous les avez inversés") == true }
+            js("document.querySelectorAll('dialog input[type=password]').forEach("
+                + "(input, i) => input.value = ['password', 'password2'][i])")
+            tap("Vérifier")
+            waitFor("C'est bon")
+            screenshot("56-cles")
+        } finally {
+            js("savePrefs({ memories: true, checkedKeys: {} })")
             camera.deleteRecursively()
         }
     }

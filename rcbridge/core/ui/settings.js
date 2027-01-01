@@ -58,6 +58,7 @@ function renderSettings() {
                 ["Ouvrir", "folder", () => go({ page: "dir", id: place.id })],
                 type && ["Se reconnecter", "sync", () => type.setup({ reconnect: place.name })],
                 ["Renommer", "edit", () => renameConnection(place)],
+                place.kind === "vault" && ["Vérifier mes clés", "check", () => checkKeys(place.name)],
                 "-",
                 ["Retirer de l'appli", "delete", () => deleteConnection(place), "warn"],
             ]);
@@ -82,11 +83,14 @@ function renderSettings() {
             common.active
                 ? entry("sync", "Dans tous mes clouds (dossier commun)", commonSummary()[0], button("text", "Détails", showCommon))
                 : entry("sync", "Dans tous mes clouds (dossier commun)", "Le même dossier, copié dans tous vos clouds. MesDrives le chiffre, sauf sur Filen qui le fait déjà.", button("tonal", "Créer", setupCommon)),
-            entry("lock", "Dans un seul cloud", "Un dossier chiffré à part, sur Google Drive ou kDrive.", button("tonal", "Ajouter", () => setupVault()))),
+            entry("lock", "Dans un seul cloud", "Un dossier chiffré à part, sur Google Drive ou kDrive.", button("tonal", "Ajouter", () => setupVault())),
+            encryptedFolders().length > 0 && entry("check", "Vérifier mes clés", keysSummary(), button("text", "Vérifier", () => checkKeys()))),
         group("Photos et fichiers",
             entry("image", "Sauvegarde des photos", el("span", { id: "backup-summary" }, backupSummary()[0]),
                 button(home.backup?.enabled ? "text" : "tonal", home.backup?.enabled ? "Gérer" : "Activer", showBackup)),
-            entry("offline", "Fichiers hors connexion", el("span", { id: "offline-summary" }, offlineSummary()), button("text", "Gérer", showOffline))),
+            entry("offline", "Fichiers hors connexion", el("span", { id: "offline-summary" }, offlineSummary()), button("text", "Gérer", showOffline)),
+            entry("album", "Souvenirs", "En haut de la page Photos : ce que vous avez photographié le même jour, les années passées.",
+                button(home.prefs.memories === false ? "tonal" : "text", home.prefs.memories === false ? "Afficher" : "Masquer", () => showMemories(home.prefs.memories === false)))),
         group("Faire de la place", cleanSettings()),
         group("Recherche",
             entry("search", "Chercher dans le contenu", el("span", { id: "contents-summary" }, contentSummary()),
@@ -164,6 +168,7 @@ async function deleteConnection(place) {
 
 async function setupDone(dialog, result, isCommon) {
     dialog.onclose = null;
+    forgetChecked(isCommon ? "" : result.remote);
     await connectionsChanged();
     if (isCommon) {
         // This is the start page from now on.
@@ -385,6 +390,81 @@ function passwordStep(dialog, step, isCommon = false, startAgain = null) {
     showPasswords();
 }
 
+// Losing the passwords means losing the files, so it must be possible to find out
+// whether the saved ones are right. Nothing is stored except the day. The common
+// folder has no name.
+
+const encryptedFolders = () => [
+    home.common.active && ["", "Dossier commun"],
+    ...home.places.filter(place => place.kind === "vault").map(({ name }) => [name, name]),
+].filter(Boolean);
+
+const checkedKeys = () => home.prefs.checkedKeys ?? {};
+
+// Another folder may have the same name later.
+function forgetChecked(id = null) {
+    const { [id]: old, ...others } = checkedKeys();
+    (old || id === null) && savePrefs({ checkedKeys: id === null ? {} : others });
+}
+
+function keysSummary() {
+    const missing = encryptedFolders().filter(([id]) => !checkedKeys()[id]);
+    return missing.length ? "Avez-vous bien noté les deux mots de passe ? À vérifier : " + missing.map(([, name]) => name).join(", ") + "."
+        : "Vérifiées le " + dateFormat.format(Math.min(...encryptedFolders().map(([id]) => checkedKeys()[id]))) + ".";
+}
+
+function checkKeys(first = null) {
+    const dialog = new Dialog();
+    const folders = encryptedFolders();
+    const selected = first ?? folders.find(([id]) => !checkedKeys()[id])?.[0];
+    const select = el("select", { "aria-label": "Dossier" }, folders.map(([id, name]) => el("option", { value: id, selected: id === selected }, name)));
+    const password = field("Mot de passe 1", { type: "password" });
+    const password2 = field("Mot de passe 2", { type: "password" });
+    const hide = shown => call("secret.shown", { shown }).catch(() => {});
+    const visible = el("input", { type: "checkbox", onchange: () => {
+        hide(visible.checked);
+        password.input.type = password2.input.type = visible.checked ? "text" : "password";
+    } });
+    dialog.onclose = () => visible.checked && hide(false);
+
+    const ask = () => dialog.show("Vérifier mes clés", [
+        el("p", {}, "Recopiez les deux mots de passe depuis l'endroit où vous les avez notés."),
+        folders.length > 1 && el("label.field", {}, "Dossier", select),
+        password.element, password2.element,
+        el("label.check", {}, visible, "Afficher ce que j'écris"),
+        el("p.soft.small", {}, "Tout se passe sur " + thisDevice() + " : rien n'est envoyé."),
+    ], [
+        button("text", "Annuler", () => dialog.close()),
+        button("main", "Vérifier", () => dialog.run(check)),
+    ]);
+    const check = async () => {
+        const name = select.value;
+        const result = await call("vault.check", { name, password: password.input.value, password2: password2.input.value });
+        if (!result.first || !result.second) {
+            throw new Error(result.swapped ? "Vous les avez inversés : le mot de passe 1 est à la place du 2. Corrigez votre note."
+                : result.first ? "Le mot de passe 1 est bon, mais pas le mot de passe 2."
+                    : result.second ? "Le mot de passe 2 est bon, mais pas le mot de passe 1."
+                        : "Ce ne sont pas les bons mots de passe.");
+        }
+        savePrefs({ checkedKeys: { ...checkedKeys(), [name]: Date.now() } });
+        view.page === "settings" && !searching && renderSettings();
+        const next = encryptedFolders().find(([id]) => !checkedKeys()[id]);
+        dialog.show("C'est bon", [
+            el("p", {}, "Ce sont les deux bons mots de passe pour « " + folders.find(([id]) => id === name)[1] + " ». Gardez bien cette note : avec elle, vous pourrez rouvrir vos fichiers sur n'importe quel appareil."),
+        ], [
+            next && button("text", "Vérifier aussi « " + next[1] + " »", () => {
+                dialog.close();
+                checkKeys(next[0]);
+            }),
+            button("main", "Terminé", () => dialog.close()),
+        ].filter(Boolean));
+    };
+    ask();
+    dialog.element.querySelector(".body").append(el("details.help", {}, el("summary", {}, "Je ne les retrouve pas"),
+        el("p", {}, "Rien n'est perdu tant que ce dossier s'ouvre sur " + thisDevice() + ". Ne retirez pas le dossier de l'appli. Copiez son contenu ailleurs, créez un nouveau dossier chiffré en notant bien ses deux mots de passe, puis remettez-y vos fichiers.")));
+    return dialog.done;
+}
+
 // The common folder.
 
 function commonSummary() {
@@ -429,6 +509,10 @@ function showCommon() {
             home.device.wifiOnly = event.target.checked;
             await call("device.wifiOnly", { enabled: event.target.checked });
         }) }), "Copier seulement en Wi-Fi"),
+        button("tonal", "Vérifier mes clés", () => {
+            dialog.close();
+            checkKeys("");
+        }, "check"),
     ].flat(), [
         button("text.warn", "Retirer de l'appli", async () => {
             dialog.close();
@@ -535,6 +619,7 @@ async function importConfig() {
         button("text", "Annuler", () => dialog.close()),
         button("main", "Importer", () => dialog.run(async () => {
             await call("import", { password: password.input.value });
+            forgetChecked();
             dialog.show("Connexions importées", el("p", {}, "Supprimez maintenant le fichier « " + name + " » de tous vos appareils : il donne accès à vos clouds."),
                 [button("main", "Terminer", () => dialog.close())]);
             await connectionsChanged();

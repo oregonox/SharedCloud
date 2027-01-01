@@ -70,6 +70,7 @@ func main() {
 	http.Handle("/thumbnail", app)
 	http.Handle("/photo", app)
 	http.Handle("/cover", app)
+	http.Handle("/media", app)
 	http.Handle("/scan", app)
 	http.Handle("/pdf", app)
 	// The files can be changed without compiling this again.

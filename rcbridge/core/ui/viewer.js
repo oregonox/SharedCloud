@@ -7,7 +7,7 @@
 
 "use strict";
 
-const isShowable = item => isImage(item) || isVideo(item) && onPhotos();
+const isShowable = item => isImage(item) || isVideo(item);
 
 // What the list has already loaded. Copying it takes no time, unlike asking for it
 // again.
@@ -29,8 +29,10 @@ class Slide {
         this.item = item;
         this.early = loadedPicture(item);
         this.picture = el("div.picture", {}, this.early ?? el("span.no-picture", {}, icon(isVideo(item) ? "video" : "image")));
-        this.element = el("div.slide", {}, this.picture, isVideo(item) && play && el("button.main.play",
-            { type: "button", "aria-label": "Lire la vidéo", title: "Lire la vidéo", onclick: play }, icon("play")));
+        this.playButton = isVideo(item) ? el("button.main.play",
+            { type: "button", "aria-label": "Lire la vidéo", title: "Lire la vidéo", onclick: () => play(this) }, icon("play")) : null;
+        this.element = el("div.slide", {}, this.picture, this.playButton);
+        this.player = null;
         this.loading = null;
         this.images = [];
     }
@@ -66,13 +68,14 @@ class Slide {
         }
         if (path === "/image" || !this.isComplete) {
             this.isComplete = path === "/image";
-            this.picture.replaceChildren(image);
+            this.picture.firstChild.replaceWith(image);
         }
         return true;
     }
 
     remove() {
         this.removed = true;
+        this.player?.stop();
         this.element.remove();
         // Stop loading what nobody will see.
         this.images.forEach(image => image.complete || image.removeAttribute("src"));
@@ -94,6 +97,8 @@ class Gallery {
         this.reset();
 
         const on = (type, listener) => this.element.addEventListener(type, listener);
+        // Otherwise, the browser ignores a button that is touched right after swiping.
+        this.element.addEventListener("touchstart", event => event.target.closest("button, .controls") || event.preventDefault(), { passive: false });
         on("pointerdown", event => this.down(event));
         on("pointermove", event => this.move(event));
         on("pointerup", event => this.up(event));
@@ -125,6 +130,7 @@ class Gallery {
     show(index, animated = false) {
         // The old photo goes back to its normal size while it leaves.
         this.slide && (this.slide.picture.style.transform = "");
+        this.slide?.player?.stop();
         this.index = index;
         this.reset();
         this.shift = this.pull = 0;
@@ -137,7 +143,7 @@ class Gallery {
                 continue;
             }
             if (Math.abs(offset) < 2 && !this.slides.has(item.id)) {
-                const slide = new Slide(item, this.play && (() => this.play(item)));
+                const slide = new Slide(item, this.play);
                 this.slides.set(item.id, slide);
                 this.element.append(slide.element);
                 this.put(slide, offset, false);
@@ -169,6 +175,12 @@ class Gallery {
         const isPossible = !!this.images[this.index + offset];
         isPossible && this.show(this.index + offset, animated);
         return isPossible;
+    }
+
+    // Show something that was created from the current one.
+    add(item) {
+        this.images.splice(this.index + 1, 0, item);
+        this.step(1);
     }
 
     // Show what comes next after this one is gone.
@@ -237,7 +249,7 @@ class Gallery {
     }
 
     down(event) {
-        if (event.button > 0) {
+        if (event.button > 0 || event.target.closest(".controls")) {
             return;
         }
         if (!this.pointers.size) {
@@ -338,6 +350,10 @@ class Gallery {
     tap(event) {
         const now = event.timeStamp;
         clearTimeout(this.tapTimer);
+        if (isVideo(this.current)) {
+            // There is nothing to zoom, so there is no need to wait.
+            return event.pointerType === "mouse" ? this.slide.player ? this.slide.player.toggle() : this.play(this.slide) : this.ontap();
+        }
         if (now - (this.lastTap ?? -1000) < 300) {
             this.lastTap = null;
             return this.zoom(this.scale > 1 ? 1 / this.scale : 2.5, event.clientX, event.clientY, true);
@@ -367,7 +383,9 @@ function viewerHeader(item, dialog) {
         !isTrash() && (compact.matches ? iconButton("Ouvrir avec…", "open", openWith) : button("text", "Ouvrir avec…", openWith, "open")));
 }
 
-function preview(first) {
+// Shows a file, and other photos next to it: the ones of the list, or the given
+// ones.
+function preview(first, selected = null) {
     if (first.missing) {
         return openItem(first);
     }
@@ -387,6 +405,10 @@ function preview(first) {
             (isDocument || gallery.current === item) && showBars(item);
         }, isFavorite(item)],
         !fromTrash && onPhotos() && ["Album", "album", () => addToAlbum([item])],
+        !fromTrash && canEdit(item) && ["Modifier", "crop", async () => {
+            const created = await editPhoto(item);
+            created && dialog.element.isConnected && gallery.add(created);
+        }],
         !fromTrash && ["Supprimer", "delete", async () => await deleteItems([item]) && leave(item)],
     ].filter(Boolean);
     const showBars = item => {
@@ -405,6 +427,13 @@ function preview(first) {
         if (event.target.closest("dialog") !== dialog.element) {
             return;
         }
+        if (event.target.type === "range") {
+            return;
+        }
+        if (event.key === " " && gallery && isVideo(gallery.current) && !event.target.closest("button")) {
+            event.preventDefault();
+            gallery.slide.player ? gallery.slide.player.toggle() : play(gallery.slide);
+        }
         const offset = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
         offset && gallery?.step(offset);
         event.key === "Delete" && actions(gallery?.current ?? first).at(-1)[2]();
@@ -418,29 +447,47 @@ function preview(first) {
         return;
     }
 
-    const images = shown.filter(isShowable);
+    const images = selected ? [...selected] : shown.filter(isShowable);
+    const setBare = isBare => dialog.element.classList.toggle("bare", isBare);
+    const play = slide => {
+        slide.player ??= new Player(slide, {
+            onrest: setBare,
+            onfail: (item, hadStarted) => hadStarted ? toast("La lecture s'est arrêtée. Vérifiez votre connexion.")
+                : toast("Cette vidéo ne peut pas être lue ici.", 8000, fromTrash ? null : ["Autre appli", () => openItem(item, { choose: onPhone() })]),
+        });
+    };
     const arrows = [["Précédente", -1], ["Suivante", 1]].map(([label, offset]) => {
         const arrow = iconButton(label, "chevron", () => gallery.step(offset));
         arrow.classList.add("arrow", offset < 0 ? "left" : "right");
         return arrow;
     });
     gallery = new Gallery(images, {
-        // Other apps are better at playing videos.
-        play: fromTrash ? null : item => openItem(item),
+        play,
         onchange: item => {
             showBars(item);
             arrows[0].hidden = item === images[0];
             arrows[1].hidden = item === images.at(-1);
         },
-        ontap: () => compact.matches && dialog.element.classList.toggle("bare"),
+        ontap: () => {
+            const { player } = gallery.slide;
+            const isBare = dialog.element.classList.contains("bare");
+            player && isBare ? player.stir() : (player || compact.matches) && setBare(!isBare);
+        },
         onpull: isPulled => dialog.element.classList.toggle("pulled", isPulled),
         onclose: () => dialog.close(),
     });
     content = el("div.photos-area", {}, gallery.element, arrows);
     dialog.element.append(header, content, bar);
     dialog.onclose = () => {
+        document.removeEventListener("visibilitychange", hide);
+        const { current } = gallery;
         gallery.close();
-        gallery.images.length && showRow(shown.findIndex(item => item.id === gallery.current.id));
+        current && !selected && showRow(shown.findIndex(item => item.id === current.id));
     };
+    // Nobody wants to hear a video that isn't visible.
+    const hide = () => document.hidden && gallery.slide?.player?.video.pause();
+    document.addEventListener("visibilitychange", hide);
+    gallery.element.addEventListener("pointermove", event => event.pointerType === "mouse" && gallery.slide.player?.stir());
     gallery.show(Math.max(0, images.findIndex(item => item.id === first.id)));
+    isVideo(first) && play(gallery.slide);
 }

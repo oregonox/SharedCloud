@@ -67,11 +67,13 @@ function el(tag, options = {}, ...children) {
     const element = document.createElement(name || "div");
     element.className = classes.join(" ");
     for (const [key, value] of Object.entries(options)) {
-        if (key.startsWith("on")) {
+        if (value === undefined) {
+            continue;
+        } else if (key.startsWith("on")) {
             element.addEventListener(key.slice(2), value);
         } else if (key in element && key !== "list") {
             element[key] = value;
-        } else if (value !== undefined && value !== false) {
+        } else if (value !== false) {
             element.setAttribute(key, value);
         }
     }
@@ -128,6 +130,11 @@ const ICONS = {
     down: "M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z",
     undo: "M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z",
     video: "M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z",
+    pause: "M6 19h4V5H6v14zm8-14v14h4V5h-4z",
+    sound: "M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z",
+    muted: "M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z",
+    turnback: "M7.11 8.53 5.7 7.11A7.93 7.93 0 0 0 4.07 11h2.02c.14-.87.49-1.72 1.02-2.47zM6.09 13H4.07c.17 1.39.72 2.73 1.62 3.89l1.41-1.42A5.9 5.9 0 0 1 6.09 13zm1.01 5.32A7.9 7.9 0 0 0 11 19.93v-2.02a5.9 5.9 0 0 1-2.46-1.02L7.1 18.32zM13 4.07V1L8.45 5.55 13 10V6.09a5.99 5.99 0 0 1 0 11.82v2.02a8 8 0 0 0 0-15.86z",
+    mirror: "M15 21h2v-2h-2v2zm4-12h2V7h-2v2zM3 5v14a2 2 0 0 0 2 2h4v-2H5V5h4V3H5a2 2 0 0 0-2 2zm16-2v2h2a2 2 0 0 0-2-2zm-8 20h2V1h-2v22zm8-6h2v-2h-2v2zM15 5h2V3h-2v2zm4 8h2v-2h-2v2zm0 8a2 2 0 0 0 2-2h-2v2z",
     play: "M8 5v14l11-7z",
     album: "M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zm-11-4 2.03 2.71L16 11l4 5H8l3-4zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6H2z",
     broom: "M16 11h-1V3c0-1.1-.9-2-2-2h-2c-1.1 0-2 .9-2 2v8H8c-2.76 0-5 2.24-5 5v7h18v-7c0-2.76-2.24-5-5-5zm3 10h-2v-3c0-.55-.45-1-1-1s-1 .45-1 1v3h-2v-3c0-.55-.45-1-1-1s-1 .45-1 1v3H9v-3c0-.55-.45-1-1-1s-1 .45-1 1v3H5v-5c0-1.65 1.35-3 3-3h8c1.65 0 3 1.35 3 3v5z",

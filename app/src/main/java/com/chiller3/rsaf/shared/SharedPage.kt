@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.viewinterop.AndroidView
 import com.chiller3.rsaf.Permissions
 import com.chiller3.rsaf.R
+import com.chiller3.rsaf.binding.core.Core
 import com.chiller3.rsaf.common.CommonSync
 import com.chiller3.rsaf.files.PhoneAccess
 import com.chiller3.rsaf.settings.SettingsActivity
@@ -76,6 +77,7 @@ class SharedPage(
         private val LIGHT_GROUND = Color(0xffeeedf4)
         private val DARK_GROUND = Color(0xff121318)
 
+        private const val MEDIA = "/media"
         private val PICTURES = setOf("/cover", "/image", "/photo", "/thumbnail")
 
         private val HEADERS = mapOf(
@@ -269,12 +271,36 @@ class SharedPage(
                 })
             }
 
+            if (path == MEDIA) {
+                return media(id, url.getQueryParameter("size")?.toLongOrNull() ?: 0,
+                    request.requestHeaders.entries.find { it.key.equals("Range", true) }?.value)
+            }
+
             return try {
                 val resource = SharedCore.get(activity).app.load(path, id)
                 respond(200, "OK", resource.type, resource.data)
             } catch (e: Exception) {
                 Log.d(TAG, "Failed to load a resource", e)
                 respond(404, "Not Found", "text/plain", ByteArray(0))
+            }
+        }
+
+        // Only a part of the video, see media.go. The page asks for the next one then.
+        private fun media(id: String, size: Long, range: String?): WebResourceResponse {
+            val start = Core.mediaStart(range ?: "")
+            if (start !in 0..<size) {
+                return respond(404, "Not Found", "text/plain", ByteArray(0))
+            }
+            val end = minOf(size, start + Core.MediaPart)
+            val stream = PictureStream {
+                SharedCore.get(activity).app.loadMedia(id, size, start)
+            }
+            return respond(206, "Partial Content", "video/mp4", stream).apply {
+                responseHeaders = HEADERS + mapOf(
+                    "Accept-Ranges" to "bytes",
+                    "Content-Range" to "bytes $start-${end - 1}/$size",
+                    "Content-Length" to (end - start).toString(),
+                )
             }
         }
 
@@ -300,7 +326,12 @@ class SharedPage(
         }
     }
 
-    /** Loads a picture when it is read for the first time. */
+    /**
+     * Loads a picture or a part of a video when it is read for the first time.
+     *
+     * WebView skips the part before the position that the page has asked for, even if the response
+     * says that it starts there. So this only pretends to skip something.
+     */
     private class PictureStream(private val load: () -> ByteArray) : InputStream() {
         private val data by lazy {
             try {
@@ -310,6 +341,8 @@ class SharedPage(
                 throw IOException(e)
             }
         }
+
+        override fun skip(n: Long): Long = n
 
         override fun read(): Int = data.read()
 

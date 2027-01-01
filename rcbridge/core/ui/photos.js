@@ -113,6 +113,7 @@ async function readDates() {
     }
     own.dating = false;
     own.dated = isCurrent();
+    own.dated && !document.querySelector(".memories") && memoryCards() && render();
     unknown.length && call("photos.dated").catch(() => {});
 }
 

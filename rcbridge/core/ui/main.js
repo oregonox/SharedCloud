@@ -31,6 +31,12 @@ function startPress(event) {
     }
 }
 
+// Two fingers never mean a file.
+function ignorePress() {
+    clearTimeout(press?.timer);
+    press = { done: true };
+}
+
 function endPress() {
     clearTimeout(press?.timer);
     press = null;
@@ -76,7 +82,7 @@ content.addEventListener("scroll", () => {
 function tapped(item) {
     if (selection.size) {
         pressed(item);
-    } else if (isImage(item) || isText(item) || isVideo(item) && onPhotos()) {
+    } else if (isShowable(item) || isText(item)) {
         preview(item);
     } else if (isTrash()) {
         openItem(item);
@@ -104,7 +110,7 @@ content.addEventListener("click", event => {
 });
 
 // Nobody wants to start another program for every photo.
-const openOrShow = item => onPhotos() || isTrash() && (isImage(item) || isText(item)) ? preview(item) : openItem(item);
+const openOrShow = item => onPhotos() || isTrash() && (isShowable(item) || isText(item)) ? preview(item) : openItem(item);
 
 function clearSelectionIfAny() {
     if (selection.size && view.page !== "settings") {
@@ -165,7 +171,7 @@ function itemMenu(item, x, y) {
     const single = items.length === 1;
     openMenu(x, y, [
         single && ["Ouvrir", "open", () => openItem(item), "Entrée"],
-        single && (isImage(item) || isText(item)) && ["Aperçu", "eye", () => preview(item), "Espace"],
+        single && (isShowable(item) || isText(item)) && [isVideo(item) ? "Lire ici" : "Aperçu", "eye", () => preview(item), "Espace"],
         single && !item.dir && ["Ouvrir avec…", "open", () => openItem(item, { choose: true })],
         single && (searching || ["favorites", "offline", "photos", "large", "doubles"].includes(view.page)) && ["Ouvrir le dossier qui le contient", "folder", () => go({ page: "dir", id: item.parent })],
         single && isLocal(item.id) && !onPhone() && ["Afficher dans l'Explorateur", "open", () => attempt(() => call("show", { id: item.id }))],
@@ -250,7 +256,7 @@ addEventListener("keydown", event => {
         event.preventDefault();
         const items = shown.filter(item => selection.has(item.id));
         if (items.length === 1) {
-            const quick = event.key === " " && (isImage(items[0]) || isText(items[0]));
+            const quick = event.key === " " && (isShowable(items[0]) || isText(items[0]));
             quick ? preview(items[0]) : event.key === "Enter" && openOrShow(items[0]);
         }
     } else if (["ArrowDown", "ArrowUp", "Home", "End", "PageDown", "PageUp"].includes(event.key)

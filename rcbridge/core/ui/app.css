@@ -366,6 +366,40 @@ dialog > .toast { position: fixed; left: 50%; bottom: 150px; transform: translat
 .toast button { color: inherit; font-weight: 600; text-decoration: underline; flex: none; }
 .paragraphs { display: grid; gap: 14px; }
 
+/* A video that is being played */
+.slide .picture > * { grid-area: 1 / 1; }
+.slide video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.slide.opened .play { visibility: hidden; }
+.slide.playing .picture > :not(video) { visibility: hidden; }
+.slide.opened > .spinner { inset: 0; margin: auto; width: 44px; height: 44px; border-width: 4px; }
+.controls { position: absolute; left: 0; right: 0; bottom: 8px; z-index: 1; margin: auto; width: min(640px, 100% - 24px); display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 28px; background: #121318d9; color: #fff; color-scheme: dark; font-size: 13px; font-variant-numeric: tabular-nums; transition: opacity .2s, visibility .2s; }
+.controls .icon { color: #fff; flex: none; width: 44px; height: 44px; min-height: 44px; border-radius: 50%; }
+.controls input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: #b4c4ff; cursor: pointer; }
+.compact .controls { bottom: 76px; }
+dialog.photo.bare .controls, dialog.photo.bare .arrow { opacity: 0; visibility: hidden; }
+dialog.photo.bare .slides { cursor: none; }
+
+/* Cropping a photo */
+.stage.crop { place-items: center; background: #000; touch-action: none; user-select: none; }
+.crop-area { position: relative; }
+.crop-area canvas { display: block; width: 100%; height: 100%; }
+.crop-frame { position: absolute; box-shadow: 0 0 0 1.5px #fff, 0 0 0 9999px #000000a6; cursor: move; }
+.crop-frame::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .15s; background: linear-gradient(#fff9, #fff9) 33.3% 0 / 1px 100% no-repeat, linear-gradient(#fff9, #fff9) 66.6% 0 / 1px 100% no-repeat, linear-gradient(#fff9, #fff9) 0 33.3% / 100% 1px no-repeat, linear-gradient(#fff9, #fff9) 0 66.6% / 100% 1px no-repeat; }
+.crop-frame.moving::before { opacity: 1; }
+.crop-frame i { position: absolute; width: 22px; height: 22px; }
+.crop-frame i::before { content: ""; position: absolute; }
+.crop-frame .nw { left: -4px; top: -4px; border: solid #fff; border-width: 4px 0 0 4px; cursor: nwse-resize; }
+.crop-frame .ne { right: -4px; top: -4px; border: solid #fff; border-width: 4px 4px 0 0; cursor: nesw-resize; }
+.crop-frame .sw { left: -4px; bottom: -4px; border: solid #fff; border-width: 0 0 4px 4px; cursor: nesw-resize; }
+.crop-frame .se { right: -4px; bottom: -4px; border: solid #fff; border-width: 0 4px 4px 0; cursor: nwse-resize; }
+.crop-frame .n, .crop-frame .s { left: calc(50% - 11px); height: 4px; background: #fff; cursor: ns-resize; }
+.crop-frame .n { top: -4px; }
+.crop-frame .s { bottom: -4px; }
+.crop-frame .w, .crop-frame .e { top: calc(50% - 11px); width: 4px; background: #fff; cursor: ew-resize; }
+.crop-frame .w { left: -4px; }
+.crop-frame .e { right: -4px; }
+.crop-frame.fixed .n, .crop-frame.fixed .s, .crop-frame.fixed .w, .crop-frame.fixed .e { display: none; }
+
 /* A video between photos */
 
 .play { position: absolute; display: grid; place-items: center; }
@@ -434,6 +468,8 @@ dialog .body h2 { font-size: 14px; font-weight: 600; color: var(--accent); margi
 .entry b { font-weight: 600; display: block; overflow-wrap: anywhere; }
 .entry p { color: var(--soft); font-size: 13px; }
 
+.help summary { cursor: pointer; color: var(--accent); font-weight: 500; padding: 8px 0; }
+.help p { margin: 0; color: var(--soft); }
 /* There are more buttons if something is selected. */
 @media (max-width: 1240px) {
     #toolbar:has(.count) .label { display: none; }
@@ -680,6 +716,7 @@ label.field textarea { font: inherit; font-size: 16px; padding: 12px 14px; borde
 .compact #bottom progress { margin: 8px 0 4px; }
 .compact #toasts { left: 16px; right: 16px; width: auto; transform: none; max-width: none; bottom: 80px; pointer-events: none; }
 .compact .toast { padding: 14px 16px; }
+.compact .toast button { pointer-events: auto; }
 
 .scrim { position: fixed; inset: 0; background: #0000006b; z-index: 3; }
 .menu.from-below { inset: auto 0 0 0; border: 0; border-radius: 24px 24px 0 0; padding: 14px 8px 16px; max-height: 85vh; overflow-y: auto; animation: rise .18s ease-out; }
@@ -776,6 +813,21 @@ label.field textarea { font: inherit; font-size: 16px; padding: 12px 14px; borde
 .wall-bar > button.icon { background: var(--raised); color: var(--text); width: 40px; min-height: 40px; }
 #toolbar .wall-bar > button.marked { background: var(--accent); color: var(--on-accent); }
 
+/* Photos of other years */
+.memories { padding: 0 20px 16px; }
+.memories:first-child { padding-top: 72px; }
+.memories .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; }
+.memories h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.memories .cards { display: flex; gap: 8px; margin: 0 -20px; padding: 2px 20px; overflow-x: auto; scrollbar-width: none; }
+.memories .cards::-webkit-scrollbar { display: none; }
+.memory { position: relative; flex: none; width: 136px; height: 176px; padding: 0; border-radius: 16px; overflow: hidden; color: #fff; text-align: left; text-shadow: 0 1px 5px #000b; }
+.memory::after { content: ""; position: absolute; inset: 40% 0 0; background: linear-gradient(#0000, #000b); }
+.memory .picture { position: absolute; inset: 0; display: grid; place-items: center; background: var(--tonal); color: var(--on-tonal); }
+.memory .picture img { width: 100%; height: 100%; object-fit: cover; min-width: 0; min-height: 0; }
+.memory b, .memory > span:last-child { position: absolute; left: 12px; right: 8px; z-index: 1; }
+.memory b { bottom: 28px; font-size: 16px; font-weight: 700; }
+.memory > span:last-child { bottom: 10px; font-size: 12.5px; font-weight: 400; }
+
 /* Large windows: everything is at the top, and the dates at the right side. */
 .wall:not(.compact) #main { grid-template-rows: 0 0 minmax(0, 1fr) auto; }
 .wall:not(.compact) #content { grid-row: 3; margin-right: 64px; }
@@ -798,6 +850,7 @@ label.field textarea { font: inherit; font-size: 16px; padding: 12px 14px; borde
     .wall:not(.compact) #toolbar { top: 62px; right: 84px; }
     .wall:not(.compact) #crumbs { padding-right: 0; }
     .wall:not(.compact) #content > .card:first-child, .wall:not(.compact) #content > .chips:first-child { margin-top: 116px; }
+    .wall:not(.compact) #content > .memories:first-child { padding-top: 116px; }
 }
 
 #scrubber { position: fixed; z-index: 2; width: 64px; touch-action: none; }

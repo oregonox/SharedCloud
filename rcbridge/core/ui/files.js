@@ -857,7 +857,7 @@ function hints() {
                 render();
             }), button("", "Choisir", accessDialog)));
     }
-    cards.push(...[activeFilters(), backupHint(), offlineHint(), photoHint(), albumHint(), cleanHint(), trashHint()].filter(Boolean));
+    cards.push(...[memoryCards(), activeFilters(), backupHint(), offlineHint(), photoHint(), albumHint(), cleanHint(), trashHint()].filter(Boolean));
     if (view.page === "common") {
         const [text, bad] = commonSummary();
         cards.push(el("div.card" + (bad ? ".bad" : ""), { id: "common-card" }, icon("sync"), el("p", {}, text),
@@ -985,7 +985,8 @@ const elementsFor = (items, start) => items.flatMap((item, i) => {
 
 function renderFiles() {
     const content = $("content");
-    const scroll = content.scrollTop;
+    let scroll = content.scrollTop;
+    const oldTop = wall?.element.offsetTop;
     shown = onPhotos() ? arrangedPhotos().items : !searching && (isCleaning() || view.page === "trash") ? listing.items : !searching ? sortItems(listing.items)
         : [...sortItems(listing.items.filter(item => !item.isContent)), ...sortItems(listing.items.filter(item => item.isContent))];
 
@@ -1025,6 +1026,10 @@ function renderFiles() {
     parts.push(...[contentHint()].filter(Boolean));
     content.classList.toggle("droppable", !!currentDir());
     content.replaceChildren(...parts);
+    if (wall && oldTop >= 0 && scroll > oldTop) {
+        // Something above the photos may have appeared or disappeared.
+        scroll += wall.element.offsetTop - oldTop;
+    }
     content.scrollTop = scroll;
     if (onPhotos()) {
         paintWall();

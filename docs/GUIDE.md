@@ -136,7 +136,7 @@ Vous pouvez changer d'avis dans les Paramètres. **Retirer** enlève un dossier 
 
 ### Les gestes
 
-- **Ouvrir** : touchez un fichier. Les photos et les textes s'affichent dans l'appli, les autres fichiers dans l'appli adaptée. Sur une photo, glissez pour voir la suivante et touchez deux fois pour agrandir.
+- **Ouvrir** : touchez un fichier. Les photos, les vidéos et les textes s'affichent dans l'appli, les autres fichiers dans l'appli adaptée. Sur une photo, glissez pour voir la suivante et touchez deux fois pour agrandir.
 - **Sélectionner** : appui long sur un fichier, puis touchez les autres.
 - **Copier ou déplacer** : sélectionnez, touchez **Copier** ou **Déplacer**, ouvrez le dossier de destination, puis **Coller ici**. Cela marche aussi d'un cloud à l'autre.
 - **Ajouter** : le bouton **Ajouter**, en bas, crée un dossier ou envoie des fichiers du téléphone dans le dossier ouvert.
@@ -146,11 +146,13 @@ Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifi
 ### Les photos
 
 - **Toutes vos photos** : **Photos**, en bas, réunit les images et les vidéos du téléphone, des clouds et des dossiers chiffrés. Touchez-en une pour l'agrandir, puis glissez pour voir la suivante.
-- **Photo ouverte** : glissez à gauche ou à droite pour changer de photo, touchez une fois pour cacher les boutons, deux fois pour agrandir, et glissez vers le bas pour fermer. Les boutons du bas permettent de la **partager**, de la mettre en **favori**, de la ranger dans un **album** ou de la **supprimer**.
-- **Vidéos** : elles portent un petit triangle. Touchez le grand triangle pour les lire avec votre lecteur vidéo. **Filtrer** peut montrer seulement les photos ou seulement les vidéos.
-- **Années, Mois, Jours** : les boutons du bas changent la taille des groupes. Touchez une année pour voir ses photos. La date des photos affichées est écrite en haut.
+- **Photo ouverte** : glissez à gauche ou à droite pour changer de photo, touchez une fois pour cacher les boutons, deux fois pour agrandir, et glissez vers le bas pour fermer. Les boutons du bas permettent de la **partager**, de la mettre en **favori**, de la ranger dans un **album**, de la **modifier** ou de la **supprimer**.
+- **Modifier une photo** : touchez **Modifier**, puis déplacez les coins ou les bords du cadre. Les boutons **Carré**, **4:3**… donnent une forme précise. On peut aussi tourner la photo ou l'inverser comme dans un miroir. **Enregistrer** crée une copie, « IMG_1234 (modifiée).jpg », dans le même dossier et avec la même date. La photo d'origine ne change jamais.
+- **Vidéos** : elles portent un petit triangle. Touchez-en une : elle se lit dans l'appli, même si elle vient d'un cloud ou d'un dossier chiffré. Touchez l'écran pour montrer ou cacher les boutons, et faites glisser le curseur pour avancer ou reculer. Une vidéo chiffrée est déchiffrée au fur et à mesure, sans copie lisible sur l'appareil. Si une vidéo ne se lit pas, touchez **Autre appli**. **Filtrer** peut montrer seulement les photos ou seulement les vidéos.
+- **Années, Mois, Jours** : les boutons du bas changent la taille des groupes. Vous pouvez aussi pincer l'écran avec deux doigts : resserrez-les pour voir plus de photos, écartez-les pour les voir en plus grand. Touchez une année pour voir ses photos. La date des photos affichées est écrite en haut.
 - **Aller vite à une date** : faites défiler un peu, puis tirez la poignée blanche à droite. Le mois s'affiche à côté. Ou touchez les trois points, puis **Aller à une date**.
 - **Filtrer** : le bouton rond, en bas à droite, permet de voir seulement les photos **sauvegardées** dans un cloud ou **pas sauvegardées**, un type, un lieu, un dossier, un album ou vos favoris. On y trouve aussi les groupes par **Semaine** ou **Sans dates**, **Classer par dossier** et l'ordre. Les filtres actifs sont écrits en haut : touchez-en un pour le retirer.
+- **Souvenirs** : en haut de la page, l'appli montre les photos prises le même jour les années passées, ou la même semaine s'il n'y en a pas. La croix les masque ; **Paramètres** → **Photos et fichiers** → **Souvenirs** les remet.
 - **Nuage jaune barré** : avec la sauvegarde automatique des photos, cette photo n'est encore dans aucun cloud.
 - **Sélectionner un groupe** : appuyez longtemps sur une photo, puis touchez la case à droite de la date.
 - **Supprimer** : si la même photo existe ailleurs, l'appli demande ce qu'il faut supprimer. **Seulement sur ce téléphone** garde les copies des clouds. **Partout** supprime aussi ces copies. L'appli prévient quand une photo choisie n'a pas de copie dans un cloud.
@@ -346,6 +348,16 @@ Pour lire le dossier commun sur un PC, suivez [Lire le dossier chiffré sur un P
 
 <a name="essais"></a>
 
+## Vérifier mes clés
+
+Un dossier chiffré ne s'ouvre qu'avec ses deux mots de passe. Si vous changez de téléphone et que votre note est fausse, les fichiers sont perdus. Mieux vaut donc la vérifier pendant que tout va bien :
+
+1. **Paramètres** → **Dossiers chiffrés** → **Vérifier mes clés** → **Vérifier**.
+2. Recopiez **Mot de passe 1** et **Mot de passe 2** depuis l'endroit où vous les avez notés.
+3. L'appli répond **C'est bon**, ou dit lequel est faux.
+
+Tout se passe sur l'appareil : rien n'est envoyé, et l'appli ne retient que la date de la vérification. Si vous ne retrouvez pas les bons mots de passe, ne retirez surtout pas le dossier de l'appli. Copiez ses fichiers ailleurs, créez un nouveau dossier chiffré en notant bien ses mots de passe, puis remettez-y les fichiers.
+
 ## Premiers essais
 
 Utilisez d'abord des fichiers sans importance.
@@ -364,7 +376,10 @@ Utilisez d'abord des fichiers sans importance.
 - [ ] Photos : regrouper par jour, puis afficher celles qui ne sont pas sauvegardées.
 - [ ] Photos : supprimer **Partout** une photo d'essai, puis vérifier le téléphone et le site du cloud.
 - [ ] Photos : ouvrir une photo, la supprimer, puis toucher **Annuler**.
-- [ ] Photos : ouvrir une vidéo du téléphone et une vidéo d'un cloud.
+- [ ] Photos : lire une vidéo du téléphone, une vidéo d'un cloud et une vidéo d'un dossier chiffré, puis avancer avec le curseur.
+- [ ] Photos : pincer l'écran pour passer des jours aux mois, puis aux années.
+- [ ] Photos : modifier une photo, puis vérifier que l'original n'a pas changé.
+- [ ] Paramètres : **Vérifier mes clés**, avec les mots de passe que vous avez notés.
 - [ ] Photos : vérifier que les dates sont celles des prises de vue.
 - [ ] Libérer de la place : d'abord avec **De plus d'un an**, puis ouvrir quelques photos.
 - [ ] Gros fichiers et doublons : lancer la recherche avec vos vrais clouds.

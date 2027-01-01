@@ -63,6 +63,7 @@ type App struct {
 	backup   *backup
 	offline  *offline
 	trash    *trash
+	media    *media
 	dates    *dates
 
 	handlers map[string]func(json.RawMessage) (any, error)
@@ -110,6 +111,9 @@ func NewApp(dir string, host Host, docs Documents) (*App, error) {
 	a.backup = newBackup(a)
 	a.offline = newOffline(a)
 	a.trash = &trash{app: a}
+	a.media = &media{app: a}
+	// Only if the app was closed by force.
+	os.RemoveAll(filepath.Join(dir, editDir))
 	a.dates = newDates(a)
 	a.addHandlers()
 	if a.attached {
@@ -869,6 +873,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if r.URL.Path == mediaPath {
+		a.serveMedia(w, r)
+		return
+	}
 	resource, err := a.load(r.Context(), r.URL.Path, r.URL.Query().Get("id"))
 	if err != nil {
 		http.NotFound(w, r)
@@ -1040,7 +1048,8 @@ func (a *App) addHandlers() {
 			_, err := a.host.Call("show", string(input))
 			return nil, err
 		}),
-		"text": with(func(p idArgs) (any, error) { return a.text(p.ID) }),
+		"text":       with(func(p idArgs) (any, error) { return a.text(p.ID) }),
+		"photo.edit": with(a.editPhoto),
 
 		"conflicts": with(func(p transferRequest) (any, error) { return countConflicts(p) }),
 		"transfer":  with(func(p transferRequest) (any, error) { return nil, a.startTransfer(p) }),
@@ -1168,7 +1177,8 @@ func (a *App) addHandlers() {
 		}),
 		"received.text": with(func(p struct{ Name, Text string }) (any, error) { return a.receiveText(p.Name, p.Text) }),
 
-		"usage": with(func(p struct{ Name string }) (any, error) { return getUsage(p.Name) }),
+		"usage":       with(func(p struct{ Name string }) (any, error) { return getUsage(p.Name) }),
+		"vault.check": with(a.checkKeys),
 		"connection.rename": with(func(p struct{ From, To string }) (any, error) {
 			return nil, a.renameConnection(p.From, p.To)
 		}),

@@ -209,3 +209,18 @@ func (r *RbDocReader) ReadAt(p []byte, off int64) (n int, err error) {
 	}
 	return n, err
 }
+
+// RbDocOpenFrom reads a document from a position until its end. This needs only
+// one request, no matter how much is read.
+func RbDocOpenFrom(ctx context.Context, doc string, start int64) (in io.ReadCloser, err error) {
+	defer recoverAsError(&err)
+
+	reader, err := RbDocOpenParts(ctx, doc)
+	if err != nil {
+		return nil, err
+	}
+	if start == 0 {
+		return reader.o.Open(ctx)
+	}
+	return reader.o.Open(ctx, &fs.RangeOption{Start: start, End: -1})
+}

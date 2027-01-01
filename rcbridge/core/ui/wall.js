@@ -286,7 +286,8 @@ const firstVisible = () => wall.rows[Math.max(0, lastIndex(wall.rows, row => row
 // Without photos behind it, the bar looks like on other pages.
 function wallTitle() {
     if (onYears() && shown.length) {
-        return ["", ""];
+        // Something else may be above the years.
+        return $("content").scrollTop < $("content").querySelector(".years").offsetTop - WALL_TOP / 2 ? ["Photos", countPhotos(shown)] : ["", ""];
     }
     const group = wall && wallScroll() > -WALL_TOP / 2 && wall.groups[lastIndex(wall.groups, ({ start }) => start <= firstVisible())];
     return group ? [groupTitle(group, 16), groupDetails(group)]
@@ -379,6 +380,149 @@ function setPeriod(period) {
     setPhotoView({ period });
     item && wall && scrollWall(wall.tiles[shown.indexOf(item)].y);
 }
+
+// Two fingers change the period: years, months, days. The photo between them stays
+// there. On a PC, this is a touchpad, or the wheel together with Ctrl.
+
+const PINCH_OUT = 1.3;
+const PINCH_IN = .77;
+let pinch = null;
+
+// Weeks are between months and days, but they are only used by who chose them.
+const finerPeriod = period => ({ year: "month", month: "day", none: "day", week: "day" })[period];
+const coarserPeriod = period => ({ day: "month", week: "month", month: "year", none: "year" })[period];
+
+const pinchElement = () => wall?.element ?? $("content").querySelector(".years");
+
+// The photo that is the closest one to this point of the window.
+function photoAt(x, y) {
+    const { left, top } = wall.element.getBoundingClientRect();
+    const [px, py] = [x - left, y - top];
+    const row = Math.max(0, lastIndex(wall.rows, other => other.top <= py));
+    const end = wall.rows[row + 1]?.start ?? wall.tiles.length;
+    let best = null;
+    for (let index = wall.rows[row].start; index < end; index++) {
+        const tile = wall.tiles[index];
+        const distance = Math.hypot(Math.max(0, tile.x - px, px - tile.x - tile.width), Math.max(0, tile.y - py, py - tile.y - tile.height));
+        best = !best || distance < best.distance ? { distance, index } : best;
+    }
+    return shown[best.index];
+}
+
+// Returns whether there is another period.
+function zoomPeriod(isFiner, x, y) {
+    const { period } = photoView();
+    const next = (isFiner ? finerPeriod : coarserPeriod)(period);
+    const content = $("content");
+    if (!next || !pinchElement()) {
+        return false;
+    }
+    let item = null;
+    if (wall) {
+        item = photoAt(x, y);
+    } else {
+        const years = [...content.querySelectorAll(".year")];
+        const distance = year => {
+            const { top, bottom, left, right } = year.getBoundingClientRect();
+            return Math.hypot(Math.max(0, top - y, y - bottom), Math.max(0, left - x, x - right));
+        };
+        item = years.sort((a, b) => distance(a) - distance(b))[0].firstPhoto;
+    }
+    setPhotoView({ period: next });
+    if (wall) {
+        const tile = wall.tiles[shown.indexOf(item)];
+        // The start of a year belongs to the top, and not below the fingers.
+        period === "year" ? showStart(shown.indexOf(item))
+            : tile && scrollWall(tile.y + tile.height / 2 - (y - content.getBoundingClientRect().top));
+    } else {
+        const starts = [...content.querySelectorAll(".year")];
+        const year = starts.findLast(({ firstPhoto }) => shown.indexOf(firstPhoto) <= shown.indexOf(item));
+        if (year) {
+            const { top, height } = year.getBoundingClientRect();
+            content.scrollTop += top + height / 2 - y;
+        }
+    }
+    const element = pinchElement();
+    setPinchOrigin(element, x, y);
+    element?.animate([{ transform: "scale(" + (isFiner ? .8 : 1.2) + ")", opacity: .3 }, { transform: "none", opacity: 1 }],
+        { duration: 220, easing: "cubic-bezier(.2, .7, .3, 1)" });
+    android?.vibrate?.();
+    return true;
+}
+
+function setPinchOrigin(element, x, y) {
+    const { left, top } = element.getBoundingClientRect();
+    element.style.transformOrigin = x - left + "px " + (y - top) + "px";
+}
+
+const pinchDistance = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+
+function startPinch(event) {
+    if (event.touches.length !== 2 || !onPhotos() || searching || !pinchElement()) {
+        return endPinch();
+    }
+    event.cancelable && event.preventDefault();
+    ignorePress();
+    const [a, b] = event.touches;
+    pinch = { distance: pinchDistance(event.touches), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2, element: pinchElement() };
+    setPinchOrigin(pinch.element, pinch.x, pinch.y);
+}
+
+function movePinch(event) {
+    if (!pinch || event.touches.length !== 2) {
+        return;
+    }
+    event.cancelable && event.preventDefault();
+    const { period } = photoView();
+    const scale = pinchDistance(event.touches) / Math.max(1, pinch.distance);
+    const isPossible = !!(scale > 1 ? finerPeriod : coarserPeriod)(period);
+    if (isPossible && (scale > PINCH_OUT || scale < PINCH_IN)) {
+        pinch.element.style.transform = "";
+        zoomPeriod(scale > 1, pinch.x, pinch.y);
+        // The next period needs another movement of the same size.
+        pinch.element = pinchElement();
+        pinch.distance = pinchDistance(event.touches);
+        return;
+    }
+    // There is some resistance at both ends.
+    const shownScale = isPossible ? scale : 1 + Math.max(-.06, Math.min(.06, (scale - 1) / 6));
+    pinch.element.style.transform = "scale(" + shownScale + ")";
+}
+
+function endPinch() {
+    if (!pinch) {
+        return;
+    }
+    const { element } = pinch;
+    pinch = null;
+    const { transform } = element.style;
+    element.style.transform = "";
+    transform && element.animate([{ transform }, { transform: "none" }], { duration: 160, easing: "ease-out" });
+}
+
+$("content").addEventListener("touchstart", startPinch, { passive: false });
+$("content").addEventListener("touchmove", movePinch, { passive: false });
+$("content").addEventListener("touchend", endPinch);
+$("content").addEventListener("touchcancel", endPinch);
+
+let wheelZoom = { amount: 0, time: 0 };
+$("content").addEventListener("wheel", event => {
+    if (!event.ctrlKey || !onPhotos()) {
+        return;
+    }
+    event.preventDefault();
+    const now = event.timeStamp;
+    // Only the last movement counts, and one step is enough for a while.
+    if (now < wheelZoom.pause) {
+        return;
+    }
+    wheelZoom.amount = (now - wheelZoom.time < 300 ? wheelZoom.amount : 0) + event.deltaY;
+    wheelZoom.time = now;
+    if (Math.abs(wheelZoom.amount) >= 30) {
+        zoomPeriod(wheelZoom.amount < 0, event.clientX, event.clientY);
+        wheelZoom = { amount: 0, time: now, pause: now + 350 };
+    }
+}, { passive: false });
 
 // The handle at the right side goes to any date quickly. Large windows show the
 // dates next to it.
@@ -528,13 +672,15 @@ function photoYears() {
         const items = headingItems({ start: heading.start, count: heading.count });
         const pictures = yearPictures(items);
         const first = items[0];
-        return el("button.year", { type: "button", "aria-label": heading.text + ", " + countPhotos(items), onclick: () => {
+        const card = el("button.year", { type: "button", "aria-label": heading.text + ", " + countPhotos(items), onclick: () => {
             setPhotoView({ period: "month" });
             showStart(shown.indexOf(first));
         } },
         el("span.pictures.n" + pictures.length, {}, pictures.length ? pictures.map((item, i) => el("span.picture", {}, thumbnail(item, i ? "/photo" : "/cover")))
             : el("span.picture", {}, icon("image"))),
         el("b", {}, heading.text), el("span", {}, countPhotos(items)));
+        card.firstPhoto = first;
+        return card;
     }).filter(Boolean));
 }
 
