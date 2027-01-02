@@ -1110,6 +1110,8 @@ class SharedTest {
             tap("Montrer aussi dans Mes photos")
             waitUntil("added folder") { js("home.prefs.photoFolders?.length") == "1" }
             screenshot("64-dossier")
+            // The messages would be above the folders.
+            js("document.getElementById('toasts').replaceChildren()")
             back()
             waitFor("Aussi dans Mes photos")
             tap("shared-test")

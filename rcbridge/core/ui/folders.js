@@ -120,7 +120,7 @@ function photoParts() {
 function folderHint() {
     const id = openedFolder();
     return id && !folderKind(id).isCamera && el("label.card.folder-option", {},
-        el("span.grow", {}, "Montrer aussi dans Mes photos", el("span.soft", {}, "Pour ce dossier seulement")),
+        el("span.grow", {}, el("span", {}, "Montrer aussi dans Mes photos"), el("span.soft", {}, "Pour ce dossier seulement")),
         el("input.switch", { type: "checkbox", role: "switch", checked: folderKind(id).isAdded, onchange: event => {
             const others = addedFolders().filter(other => other !== id);
             savePrefs({ photoFolders: event.target.checked ? [...others, id] : others });
