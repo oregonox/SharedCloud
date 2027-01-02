@@ -197,7 +197,7 @@ function photoCopies() {
                 same.forEach(other => doubles.add(other.id));
             }
         }
-        knownCopies = { items, copies, doubles };
+        knownCopies = { items, copies, doubles, hasClouds: bySize.size > 0 };
     }
     return knownCopies;
 }
@@ -227,7 +227,10 @@ const isSaved = item => !isDevicePhoto(item) || photoCopies().copies.has(item.id
 const knowsSaved = () => !photos?.loading || photos.old;
 const hasClouds = () => home.places.some(place => place.kind === "cloud");
 
-const unsavedBadge = item => onPhotos() && hasClouds() && knowsSaved() && !isSaved(item)
+// Without a connection, nothing is known about any photo.
+const isOffline = () => photos?.failures.length > 0 && !photoCopies().hasClouds;
+
+const unsavedBadge = item => onPhotos() && hasClouds() && knowsSaved() && !isOffline() && !isSaved(item)
     && el("span.unsaved", { title: "Pas encore sauvegardée" }, icon("cloud-off"));
 
 const startOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
