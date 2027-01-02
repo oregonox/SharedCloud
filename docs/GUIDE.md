@@ -121,15 +121,19 @@ Dans **Chiffrés** et **Drives**, les boutons du haut passent d'un emplacement �
 
 L'affichage est le même que celui de [MesDrives pour Windows](WINDOWS.md).
 
-Les **Paramètres** réunissent les connexions, le dossier commun, l'accès au téléphone, l'import et l'export. **Sécurité et réglages** y ouvre le reste : verrouillage, notifications et mode avancé. Vous pouvez y connecter plusieurs comptes du même cloud : donnez à chacun un nom différent.
+Les **Paramètres** montrent de haut en bas :
+
+- **L'état** : par exemple si vos photos sont sauvegardées, ou si des clés restent à vérifier. Une carte rouge signale un problème ; touchez son bouton pour en savoir plus.
+- **Mes clouds** : la place utilisée dans chacun. Touchez un cloud pour l'ouvrir, se reconnecter, le renommer ou le retirer. **Ajouter un cloud** en connecte un autre. Vous pouvez connecter plusieurs comptes du même cloud : donnez à chacun un nom différent.
+- **Réglages** : **Dossiers chiffrés**, **Photos**, **Libérer de la place**, **Fichiers et recherche**, **Ce téléphone** (accès aux fichiers, verrouillage, import et export) et **Aide**. Touchez une ligne pour l'ouvrir.
 
 ### Revenir à l'ancien affichage
 
-L'affichage commun est récent. En cas de souci : **Paramètres**, **Sécurité et réglages**, puis activez **Ancien affichage**. Vos fichiers, vos connexions et le dossier commun ne changent pas. Le même réglage permet de revenir au nouvel affichage.
+L'affichage commun est récent. En cas de souci : **Paramètres**, **Ce téléphone**, **Sécurité et réglages**, puis activez **Ancien affichage**. Vos fichiers, vos connexions et le dossier commun ne changent pas. Le même réglage permet de revenir au nouvel affichage.
 
 ### Choisir ce que l'appli voit du téléphone
 
-Au départ, elle ne voit rien. Touchez **Donner accès** sur la page d'accueil (ou allez dans **Paramètres**, partie **Téléphone**), puis choisissez :
+Au départ, elle ne voit rien. Touchez **Donner accès** sur la page d'accueil (ou allez dans **Paramètres** → **Ce téléphone** → **Fichiers du téléphone**), puis choisissez :
 
 - **Autoriser tout le téléphone** : Android ouvre une page où vous activez l'accès. L'appli voit alors tous vos fichiers, sauf les données privées des autres applis.
 - **Choisir un dossier** : l'appli ne voit que ce dossier. Vous pouvez en ajouter plusieurs. Android refuse Téléchargements et la mémoire entière.
@@ -149,14 +153,14 @@ Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifi
 
 - **Mes photos** : **Photos**, en bas, montre les images et les vidéos de l'appareil photo du téléphone et toutes celles de vos clouds, dossiers chiffrés compris. Touchez-en une pour l'agrandir, puis glissez pour voir la suivante.
 - **Autres dossiers** : ce bouton, en haut de la page, montre les autres dossiers du téléphone qui contiennent des photos : captures d'écran, WhatsApp, téléchargements… Touchez un dossier pour voir ses photos. Pour les avoir aussi dans **Mes photos**, activez **Montrer aussi dans Mes photos**, en haut du dossier. Une photo de ces dossiers qui a une copie dans un cloud affiché est aussi dans **Mes photos**.
-- **Choisir ce que montre Mes photos** : touchez les trois points en haut, puis **Dossiers de Mes photos** (ou **Paramètres** → **Photos et fichiers** → **Dossiers de Mes photos** → **Choisir**). Cochez les dossiers du téléphone, les clouds et les dossiers chiffrés à afficher. La flèche à droite ouvre les sous-dossiers, pour n'en choisir que certains. Décocher ne supprime rien : ces photos restent visibles dans **Autres dossiers** et comptent toujours comme sauvegardées. Un nouveau cloud est affiché dès sa connexion. Une photo qui existe à deux endroits reste affichée si l'un des deux est coché. **Réglages de départ** remet l'appareil photo et tous les clouds. Ce choix vaut pour cet appareil seulement.
+- **Choisir ce que montre Mes photos** : touchez les trois points en haut, puis **Dossiers de Mes photos** (ou **Paramètres** → **Photos** → **Dossiers de Mes photos**). Cochez les dossiers du téléphone, les clouds et les dossiers chiffrés à afficher. La flèche à droite ouvre les sous-dossiers, pour n'en choisir que certains. Décocher ne supprime rien : ces photos restent visibles dans **Autres dossiers** et comptent toujours comme sauvegardées. Un nouveau cloud est affiché dès sa connexion. Une photo qui existe à deux endroits reste affichée si l'un des deux est coché. **Réglages de départ** remet l'appareil photo et tous les clouds. Ce choix vaut pour cet appareil seulement.
 - **Photo ouverte** : glissez à gauche ou à droite pour changer de photo, touchez une fois pour cacher les boutons, deux fois pour agrandir, et glissez vers le bas pour fermer. Les boutons du bas permettent de la **partager**, de la mettre en **favori**, de la ranger dans un **album**, de la **modifier** ou de la **supprimer**.
 - **Modifier une photo** : touchez **Modifier**, puis déplacez les coins ou les bords du cadre. Les boutons **Carré**, **4:3**… donnent une forme précise. On peut aussi tourner la photo ou l'inverser comme dans un miroir. **Enregistrer** crée une copie, « IMG_1234 (modifiée).jpg », dans le même dossier et avec la même date. La photo d'origine ne change jamais.
 - **Vidéos** : elles portent un petit triangle. Touchez-en une : elle se lit dans l'appli, même si elle vient d'un cloud ou d'un dossier chiffré. Touchez l'écran pour montrer ou cacher les boutons, et faites glisser le curseur pour avancer ou reculer. Une vidéo chiffrée est déchiffrée au fur et à mesure, sans copie lisible sur l'appareil. Si une vidéo ne se lit pas, touchez **Autre appli**. **Filtrer** peut montrer seulement les photos ou seulement les vidéos.
 - **Années, Mois, Jours** : les boutons du bas changent la taille des groupes. Vous pouvez aussi pincer l'écran avec deux doigts : resserrez-les pour voir plus de photos, écartez-les pour les voir en plus grand. Touchez une année pour voir ses photos. La date des photos affichées est écrite en haut.
 - **Aller vite à une date** : faites défiler un peu, puis tirez la poignée blanche à droite. Le mois s'affiche à côté. Ou touchez les trois points, puis **Aller à une date**.
 - **Filtrer** : le bouton rond, en bas à droite, permet de voir seulement les photos **sauvegardées** dans un cloud ou **pas sauvegardées**, un type, un lieu, un dossier, un album ou vos favoris. On y trouve aussi les groupes par **Semaine** ou **Sans dates**, **Classer par dossier** et l'ordre. Les filtres actifs sont écrits en haut : touchez-en un pour le retirer.
-- **Souvenirs** : en haut de la page, l'appli montre les photos prises le même jour les années passées, ou la même semaine s'il n'y en a pas. La croix les masque ; **Paramètres** → **Photos et fichiers** → **Souvenirs** les remet.
+- **Souvenirs** : en haut de la page, l'appli montre les photos prises le même jour les années passées, ou la même semaine s'il n'y en a pas. La croix les masque ; **Paramètres** → **Photos** → **Souvenirs** les remet.
 - **Nuage jaune barré** : cette photo n'est encore dans aucun cloud. Ce petit logo apparaît dès qu'un cloud est connecté et que l'appli a fini de chercher vos photos. Sans connexion, il n'est pas affiché.
 - **Sélectionner un groupe** : appuyez longtemps sur une photo, puis touchez la case à droite de la date.
 - **Supprimer** : si la même photo existe ailleurs, l'appli demande ce qu'il faut supprimer. **Seulement sur ce téléphone** garde les copies des clouds. **Partout** supprime aussi ces copies. L'appli prévient quand une photo choisie n'a pas de copie dans un cloud.
@@ -174,13 +178,13 @@ Pour que vos photos s'affichent tout de suite, MesDrives garde leurs petites ima
 - Celles des photos qui sont encore sur le téléphone se font sans Internet, au moment de la sauvegarde.
 - Celles des photos qui ne sont que dans un cloud sont préparées peu à peu, en Wi-Fi seulement. L'appli doit pour cela télécharger chaque photo une fois : avec des milliers de photos, cela représente beaucoup de données.
 - Elles prennent 500 Mo au maximum. Quand c'est plein, les moins regardées sont effacées. Vos photos ne sont jamais touchées.
-- **Paramètres** → **Photos et fichiers** → **Miniatures** permet de changer cette limite, de mettre la préparation en pause, de tout effacer ou de ne plus rien garder.
+- **Paramètres** → **Photos** → **Miniatures** permet de changer cette limite, de mettre la préparation en pause, de tout effacer ou de ne plus rien garder.
 
 ### Faire de la place
 
-Tout est dans **Paramètres** → **Faire de la place**.
+Tout est dans **Paramètres** → **Libérer de la place**.
 
-- **Libérer de la place** : supprime du téléphone les photos et les vidéos qui ont déjà une copie dans un cloud. Choisissez leur âge, puis touchez **Libérer**. Juste avant de supprimer, MesDrives compare chaque photo avec sa copie. Si la copie manque ou est différente, la photo reste sur le téléphone. Cette suppression est définitive : il ne reste ensuite que la copie du cloud.
+- **Photos déjà sauvegardées** : supprime du téléphone les photos et les vidéos qui ont déjà une copie dans un cloud. Choisissez leur âge, puis touchez **Libérer**. Juste avant de supprimer, MesDrives compare chaque photo avec sa copie. Si la copie manque ou est différente, la photo reste sur le téléphone. Cette suppression est définitive : il ne reste ensuite que la copie du cloud.
 - **Gros fichiers et doublons** : cherche sur le téléphone et dans tous vos clouds.
   - **Gros fichiers** montre ceux de plus de 10 Mo.
   - **Doublons** montre les fichiers présents plusieurs fois au même endroit. **Choisir les copies en trop** en garde un de chaque. Vérifiez le choix, puis touchez la corbeille en haut.
@@ -189,7 +193,7 @@ Tout est dans **Paramètres** → **Faire de la place**.
 
 ### La corbeille du téléphone
 
-Un fichier supprimé du téléphone reste 30 jours dans **Paramètres** → **Faire de la place** → **Corbeille**. Juste après une suppression, **Annuler** le remet aussi à sa place.
+Un fichier supprimé du téléphone reste 30 jours dans **Paramètres** → **Libérer de la place** → **Corbeille**. Juste après une suppression, **Annuler** le remet aussi à sa place.
 
 - **Restaurer** : appuyez longuement sur le fichier, puis touchez la flèche en haut.
 - La corbeille prend de la place. Pour en gagner tout de suite, touchez **Vider la corbeille**, ou cochez **Supprimer définitivement** au moment de supprimer.
@@ -198,7 +202,7 @@ Un fichier supprimé du téléphone reste 30 jours dans **Paramètres** → **Fa
 
 ### Sauvegarder les photos automatiquement
 
-1. **Paramètres** → **Photos et fichiers** → **Sauvegarde des photos** → **Activer**.
+1. **Paramètres** → **Photos** → **Sauvegarde des photos**.
 2. Vérifiez le dossier des photos : `DCIM` est celui de l'appareil photo. **Ajouter un dossier** permet d'en choisir d'autres.
 3. **Choisir un dossier** : le cloud ou le dossier chiffré qui recevra les copies. **Nouveau dossier** en crée un.
 4. Choisissez **Toutes les photos** ou **Seulement les nouvelles**, puis touchez **Activer** en bas.
@@ -223,7 +227,7 @@ Google ne laisse pas les autres applis lire toutes vos photos. Il peut par contr
 
 **Étape 1 : demander la copie à Google**
 
-1. **Paramètres** → **Photos et fichiers** → **Importer Google Photos** → **Importer**, puis **Ouvrir Google Takeout**.
+1. **Paramètres** → **Photos** → **Importer Google Photos**, puis **Ouvrir Google Takeout**.
 2. Touchez **Tout désélectionner**, puis cochez seulement **Google Photos**.
 3. Tout en bas, **Étape suivante**. Gardez le format `.zip`. Google envoie ensuite un e-mail, parfois après quelques jours.
 4. Téléchargez **tous** les fichiers `takeout-….zip` dans un même dossier. **Ne les décompressez pas.**
@@ -262,7 +266,7 @@ Appuyez longuement sur un fichier ou un dossier d'un cloud, touchez les trois po
 - **Mises à jour** : la copie suit les changements du cloud, en Wi-Fi sauf réglage contraire. Un fichier ajouté dans un dossier gardé est téléchargé aussi.
 - **Sans Internet** : vous pouvez lire ces fichiers, pas les modifier. Ce que vous changez dans une autre appli n'est pas renvoyé dans le cloud.
 - **Vie privée** : les copies sont chiffrées dans la mémoire privée de l'appli.
-- **Place** : MesDrives s'arrête avant de remplir l'appareil. **Paramètres** → **Fichiers hors connexion** montre la taille de chaque copie et permet de les retirer. Cela ne supprime rien dans le cloud.
+- **Place** : MesDrives s'arrête avant de remplir l'appareil. **Paramètres** → **Fichiers et recherche** → **Fichiers hors connexion** montre la taille de chaque copie et permet de les retirer. Cela ne supprime rien dans le cloud.
 
 ### Scanner un document
 
@@ -341,7 +345,7 @@ La recherche se fait dans l'appli : ce que vous tapez n'est envoyé nulle part.
 
 Au départ, MesDrives cherche seulement dans les noms. Pour chercher aussi dans le texte des documents :
 
-1. **Paramètres** → **Recherche** → **Chercher dans le contenu** → **Choisir**.
+1. **Paramètres** → **Fichiers et recherche** → **Chercher dans le contenu**.
 2. **Ajouter un dossier**, ouvrez le dossier voulu, puis **Lire ce dossier**. Ses sous-dossiers sont compris.
 3. Gardez MesDrives ouvert pendant la première lecture. Si vous le fermez, elle reprendra à la prochaine ouverture.
 
@@ -373,7 +377,7 @@ Un dossier commun est un dossier chiffré que MesDrives garde à l'identique dan
 ### En créer un
 
 1. Connectez vos clouds dans les **Paramètres**.
-2. Dans les **Paramètres**, partie **Dossiers chiffrés**, touchez **Créer** à côté de **Dans plusieurs clouds (dossier commun)**. Si vous en avez déjà un, la ligne s'appelle **Un autre dossier commun**.
+2. **Paramètres** → **Dossiers chiffrés** → **Dans plusieurs clouds (dossier commun)**. Si vous en avez déjà un, la ligne s'appelle **Un autre dossier commun**.
 3. Donnez-lui un nom et cochez les clouds qui doivent l'avoir.
 4. **Copier aussi dans les clouds que je connecterai plus tard** : laissez la case cochée si ce dossier doit aller partout, même dans un futur cloud.
 5. Choisissez le cloud qui garde l'original. Vous travaillerez dans celui-ci, et les autres en reçoivent une copie.
@@ -427,7 +431,7 @@ Pour lire un dossier commun sur un PC, suivez [Lire le dossier chiffré sur un P
 
 Un dossier chiffré ne s'ouvre qu'avec ses deux mots de passe. Si vous changez de téléphone et que votre note est fausse, les fichiers sont perdus. Mieux vaut donc la vérifier pendant que tout va bien :
 
-1. **Paramètres** → **Dossiers chiffrés** → **Vérifier mes clés** → **Vérifier**.
+1. **Paramètres** → **Dossiers chiffrés** → **Vérifier mes clés**.
 2. Recopiez **Mot de passe 1** et **Mot de passe 2** depuis l'endroit où vous les avez notés.
 3. L'appli répond **C'est bon**, ou dit lequel est faux.
 

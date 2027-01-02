@@ -247,6 +247,9 @@ function atTop() {
     if (onPhotos() && view.id) {
         return false;
     }
+    if (settingsPart()) {
+        return false;
+    }
     // Other pages can also open the settings.
     return !searching && !(currentTab() === "settings" && past.length) && !isCleaning() && view.page !== "trash" && (!dir || placeOf(dir)?.id === dir);
 }
@@ -284,7 +287,7 @@ function renderTop() {
         return;
     }
     const title = searching ? "" : atTop() || !currentDir()
-        ? { vaults: "Dossiers chiffrés", drives: "Mes drives", photos: "Photos", settings: PAGE_TITLES[view.page] ?? "Paramètres" }[currentTab()] : nameOf(currentDir());
+        ? { vaults: "Dossiers chiffrés", drives: "Mes drives", photos: "Photos", settings: settingsPart() ? valueOf(SETTINGS[view.id].title) : PAGE_TITLES[view.page] ?? "Paramètres" }[currentTab()] : nameOf(currentDir());
     if (!onPhotos()) {
         $("crumbs").replaceChildren(el("span", { title }, title));
     }
@@ -468,6 +471,8 @@ function goBack() {
         stopSearch();
     } else if (onPhotos() && view.id) {
         leavePhotoPart();
+    } else if (settingsPart()) {
+        showSettingsPart();
     } else if (past.length) {
         go(past.pop(), false);
     } else if (compact.matches && !onStartPage()) {
@@ -859,7 +864,7 @@ function hints() {
     }
     if (view.page === "all" && !clouds.length) {
         cards.push(el("div.card", {}, el("p", {}, "Aucun cloud connecté. Connectez un cloud, ou reprenez les connexions de " + otherDevice() + "."),
-            button("", onPhone() ? "Importer du PC" : "Importer du téléphone", importConfig), button("", "Ajouter un cloud", () => go({ page: "settings" }))));
+            button("", onPhone() ? "Importer du PC" : "Importer du téléphone", importConfig), button("", "Ajouter un cloud", addCloud)));
     } else if (view.page === "all" && !home.commons.length && !home.prefs.commonHintHidden) {
         cards.push(el("div.card", {}, el("p", {}, "Créez un dossier chiffré, copié dans les clouds que vous choisissez : un dossier commun."),
             button("", "Masquer", () => {
@@ -871,7 +876,7 @@ function hints() {
         cards.push(el("div.card", {}, el("p", {}, clouds.length
             ? "Vous n'avez pas encore de dossier chiffré. Un dossier commun est chiffré et copié dans les clouds que vous choisissez."
             : "Connectez d'abord un cloud. Vous pourrez ensuite y créer un dossier chiffré."),
-            clouds.length ? button("", "Créer", setupCommon) : button("", "Ajouter un cloud", () => go({ page: "settings" }))));
+            clouds.length ? button("", "Créer", setupCommon) : button("", "Ajouter un cloud", addCloud)));
     }
     if (["all", "photos"].includes(view.page) && !openedFolder() && onPhone() && !home.prefs.accessHintHidden && !home.places.some(isDevicePlace)) {
         cards.push(el("div.card", {}, el("p", {}, "MesDrives peut aussi montrer les fichiers de votre téléphone. Vous choisissez : tout, ou certains dossiers."),

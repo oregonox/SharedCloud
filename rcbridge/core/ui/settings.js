@@ -20,7 +20,7 @@ function usageText(name) {
         return usage ?? "";
     }
     if (usage.free !== null && usage.total) {
-        return formatSize(usage.free) + " libres sur " + formatSize(usage.total);
+        return formatSize(Math.max(0, usage.total - usage.free)) + " sur " + formatSize(usage.total);
     }
     return usage.used === null ? "" : formatSize(usage.used) + " utilisés";
 }
@@ -47,70 +47,195 @@ function accessDialog() {
     return dialog.done;
 }
 
-function renderSettings() {
-    const clouds = home.places.filter(p => p.kind === "cloud");
-    const vaults = home.places.filter(p => p.kind === "vault");
-    const manage = place => {
-        const type = CLOUD_TYPES[place.type];
-        return button("text", "Gérer", event => {
-            const { left, bottom } = event.currentTarget.getBoundingClientRect();
-            openMenu(left, bottom, [
-                ["Ouvrir", "folder", () => go({ page: "dir", id: place.id })],
-                type && ["Se reconnecter", "sync", () => type.setup({ reconnect: place.name })],
-                ["Renommer", "edit", () => renameConnection(place)],
-                place.kind === "vault" && ["Vérifier mes clés", "check", () => checkKeys(place.name)],
-                "-",
-                ["Retirer de l'appli", "delete", () => deleteConnection(place), "warn"],
-            ]);
-        });
-    };
+// A whole line that opens something.
+function linkEntry(iconName, title, text, action, id) {
+    return el("button.entry", { type: "button", onclick: action }, icon(iconName),
+        el("span.grow", {}, el("b", {}, title), text && el("span.details", id ? { id } : {}, text)), icon("chevron"));
+}
 
-    const group = (title, ...entries) => el("section", {}, el("h2", {}, title), el("div.group", {}, entries.flat().filter(Boolean)));
+const entryGroup = (title, ...entries) => el("section", {}, title && el("h2", {}, title), el("div.group", {}, entries.flat().filter(Boolean)));
+
+// The parts of the settings. Small screens show them one at a time, and large ones
+// next to the menu. What is in "clouds" is above the menu on small screens.
+const SETTINGS = {
+    clouds: { title: "Mes clouds", icon: "cloud", text: () => "État et place", content: () => [settingsStatus(), cloudSettings()] },
+    vaults: { title: "Dossiers chiffrés", icon: "lock", text: () => encryptedFolders().map(([, name]) => name).join(", ") || "Créer, vérifier mes clés", content: () => vaultSettings() },
+    photos: { title: "Photos", icon: "image", text: () => "Sauvegarde, dossiers affichés", content: () => photoSettings() },
+    space: { title: "Libérer de la place", icon: "broom", text: () => "Gros fichiers, doublons" + (onPhone() ? ", corbeille" : ""), content: () => [entryGroup(null, cleanSettings())] },
+    files: { title: "Fichiers et recherche", icon: "search", text: () => "Hors connexion, documents", content: () => fileSettings() },
+    device: { title: () => onPhone() ? "Ce téléphone" : "Ce PC", icon: () => onPhone() ? "phone" : "desktop",
+        text: () => onPhone() ? "Accès aux fichiers, verrouillage" : "Importer, exporter mes réglages", content: () => deviceSettings() },
+    help: { title: "Aide", icon: "file", text: () => "Guide, version", content: () => helpSettings() },
+};
+const valueOf = value => typeof value === "function" ? value() : value;
+
+// The part that was opened on a small screen, if any.
+const settingsPart = () => view.page === "settings" && !searching && compact.matches && view.id !== "clouds" && SETTINGS[view.id] ? view.id : null;
+let settingsScroll = 0;
+
+// Like other parts of a page, these are not remembered as pages of their own.
+function showSettingsPart(id) {
+    if (view.page === "settings" && !settingsPart()) {
+        settingsScroll = $("content").scrollTop;
+    }
+    const isMenu = document.activeElement?.closest(".settings-menu");
+    go({ page: "settings", ...id && { id } }, false);
+    $("content").scrollTop = id ? 0 : settingsScroll;
+    isMenu && $("content").querySelector(".settings-menu [aria-current]")?.focus({ focusVisible: false });
+}
+
+// What works and what needs attention.
+function settingsStatus() {
+    const card = (kind, iconName, title, text, ...actions) => el("div.status" + kind, {}, icon(iconName),
+        el("div.grow", {}, el("b", {}, title), text && el("p", {}, text)), actions);
+    const cards = [];
+    const backup = home.backup;
+    if (backup?.enabled) {
+        const [text, isBad] = backupSummary();
+        const isDone = !isBad && !backup.running && !backup.waiting && backup.lastSuccess;
+        cards.push(isBad ? card(".bad", "cloud-off", "Photos pas toutes sauvegardées", text, button("", "Voir", showBackup))
+            : isDone ? card(".good", "check", "Photos sauvegardées", "Dernière vérification : " + timeFormat.format(backup.lastSuccess) + ".")
+            : card("", "sync", "Sauvegarde des photos", text));
+    }
+    for (const group of home.commons) {
+        const [text, isBad] = commonSummary(group);
+        isBad && cards.push(card(".bad", "sync", commonTitle(group), text, button("", "Voir", () => showCommon(group.id))));
+    }
+    if (home.google?.active) {
+        const [text, isBad] = googleSummary();
+        cards.push(card(isBad ? ".bad" : "", "download", "Importation de Google Photos", text, button("", "Voir", showGoogle)));
+    }
+    const unknown = encryptedFolders().filter(([id]) => !checkedKeys()[id]).map(([, name]) => name);
+    if (unknown.length) {
+        cards.push(card(".warn", "lock", "Vos clés sont-elles notées\u00a0?", "À vérifier : " + unknown.join(", ") + ".", button("", "Vérifier", () => checkKeys())));
+    }
+    return el("div.statuses", { id: "settings-status" }, cards);
+}
+
+function updateSettingsStatus() {
+    $("settings-status")?.replaceWith(settingsStatus());
+}
+
+function manageConnection(place, event) {
+    const type = CLOUD_TYPES[place.type];
+    const { right, bottom } = event.currentTarget.getBoundingClientRect();
+    openMenu(right - 230, bottom, [
+        ["Ouvrir", "folder", () => go({ page: "dir", id: place.id })],
+        type && ["Se reconnecter", "sync", () => type.setup({ reconnect: place.name })],
+        ["Renommer", "edit", () => renameConnection(place)],
+        place.kind === "vault" && ["Vérifier mes clés", "check", () => checkKeys(place.name)],
+        "-",
+        ["Retirer de l'appli", "delete", () => deleteConnection(place), "warn"],
+    ]);
+}
+
+const cloudChoices = () => [
+    ["Google Drive", "Connexion avec votre compte Google.", setupGoogle],
+    ["kDrive", "Connexion avec votre compte Infomaniak.", setupKdrive],
+    ["Filen", "Connexion avec votre e-mail et votre mot de passe.", setupFilen],
+];
+
+function addCloud() {
+    const dialog = new Dialog();
+    dialog.show("Ajouter un cloud", el("div.choices", {}, cloudChoices().map(([name, text, setup]) =>
+        el("button.tonal.explained", { type: "button", onclick: () => {
+            dialog.close();
+            setup();
+        } }, icon("cloud"), el("span", {}, el("b", {}, name), el("span", {}, text))))),
+    [button("text", "Annuler", () => dialog.close())]);
+}
+
+function cloudSettings() {
+    const clouds = home.places.filter(p => p.kind === "cloud");
+    if (!clouds.length) {
+        return entryGroup("Connecter un cloud",
+            cloudChoices().map(([name, text, setup]) => linkEntry("cloud", name, text, () => setup())),
+            linkEntry(onPhone() ? "desktop" : "phone", "Importer la configuration", "Reprend les connexions de " + otherDevice() + ".", importConfig));
+    }
+    return entryGroup("Mes clouds", clouds.map(place => {
+        const usage = usages.get(place.name);
+        const used = usage?.total && usage.free !== null ? Math.min(1, Math.max(0, 1 - usage.free / usage.total)) : null;
+        const bar = used !== null && el("span.bar" + (used > .9 ? ".full" : ""), {}, el("span"));
+        bar && (bar.firstChild.style.width = Math.round(used * 100) + "%");
+        const type = CLOUD_TYPES[place.type]?.name ?? place.type;
+        // An error can be a long text.
+        const isError = typeof usage === "string" && usage;
+        return el("button.entry.cloud", { type: "button", onclick: event => manageConnection(place, event) }, icon("cloud"),
+            el("span.grow", {}, el("span.names", {}, el("b", {}, place.name),
+                el("span.details", {}, [!place.name.startsWith(type) && type, used > .9 && "Presque plein", !isError && usageText(place.name)].filter(Boolean).join(" · "))),
+            bar, isError && el("span.details.bad", {}, usage)), icon("chevron"));
+    }), el("button.entry.add", { type: "button", onclick: addCloud }, icon("add"), el("b", {}, "Ajouter un cloud")));
+}
+
+function vaultSettings() {
+    const vaults = home.places.filter(p => p.kind === "vault");
+    return [
+        home.commons.length + vaults.length > 0 && entryGroup("Mes dossiers chiffrés",
+            home.commons.map(group => linkEntry("sync", commonTitle(group), commonSummary(group)[0], () => showCommon(group.id))),
+            vaults.map(p => linkEntry("lock", p.name, "Dans " + (p.wrapped ?? "").replace(":", " / "), event => manageConnection(p, event)))),
+        entryGroup("Créer",
+            linkEntry("sync", home.commons.length ? "Un autre dossier commun" : "Dans plusieurs clouds (dossier commun)",
+                "Le même dossier, copié dans les clouds que vous choisissez. MesDrives le chiffre, sauf sur Filen qui le fait déjà.", setupCommon),
+            linkEntry("lock", "Dans un seul cloud", "Un dossier chiffré à part, sur Google Drive ou kDrive.", () => setupVault())),
+        encryptedFolders().length > 0 && entryGroup("Sécurité", linkEntry("check", "Vérifier mes clés", keysSummary(), () => checkKeys())),
+    ];
+}
+
+function photoSettings() {
+    const memories = home.prefs.memories !== false;
+    return [
+        entryGroup("Affichage",
+            linkEntry("folder", "Dossiers de Mes photos", photoChoiceSummary(), showPhotoChoice),
+            el("label.entry", {}, icon("album"), el("span.grow", {}, el("b", {}, "Souvenirs"),
+                el("span.details", {}, "Le même jour, les années passées, en haut de la page Photos.")),
+            el("input.switch", { type: "checkbox", role: "switch", checked: memories, onchange: event => showMemories(event.target.checked) }))),
+        entryGroup("Mettre à l'abri",
+            linkEntry("sync", "Sauvegarde des photos", backupSummary()[0], showBackup, "backup-summary"),
+            linkEntry("download", "Importer Google Photos", googleSummary()[0], showGoogle, "google-summary")),
+        entryGroup("Avancé", linkEntry("image", "Miniatures", thumbsSummary(), showThumbs, "thumbs-summary")),
+    ];
+}
+
+const fileSettings = () => [entryGroup(null,
+    linkEntry("offline", "Fichiers hors connexion", offlineSummary(), showOffline, "offline-summary"),
+    linkEntry("search", "Chercher dans le contenu", contentSummary(), showContents, "contents-summary"))];
+
+const deviceSettings = () => [
+    onPhone() && entryGroup(null,
+        linkEntry("phone", "Fichiers du téléphone", home.device.access ? "Accès à tout le téléphone."
+            : home.places.some(p => p.kind === "folder") ? "Accès à certains dossiers." : "Aucun accès pour le moment.", accessDialog),
+        linkEntry("lock", "Sécurité et réglages", "Verrouillage, notifications, mode avancé, ancien affichage.", () => attempt(() => call("device.settings")))),
+    entryGroup("Utiliser MesDrives sur un autre appareil",
+        linkEntry("download", "Exporter la configuration", "Enregistre les connexions de " + thisDevice() + " dans un fichier protégé par un mot de passe.", exportConfig),
+        linkEntry(onPhone() ? "desktop" : "phone", "Importer la configuration", "Reprend toutes les connexions d'un autre appareil, depuis le fichier que MesDrives y a exporté.", importConfig)),
+];
+
+const helpSettings = () => [entryGroup(null,
+    linkEntry("file", "Guide", "Explications et réponses aux questions courantes.", () => attempt(() => call("guide"))),
+    entry("cloud", "MesDrives " + (home.device.version ?? ""), "Basé sur RSAF, logiciel libre d'Andrew Gunnerson (GPL-3.0), qui utilise rclone."
+        + (onPhone() ? "" : " L'affichage utilise Wails (MIT).")))];
+
+function renderSettings() {
+    const small = compact.matches;
+    const opened = small ? settingsPart() : SETTINGS[view.id] ? view.id : "clouds";
+    const menuEntry = ([id, part]) => {
+        const button = linkEntry(valueOf(part.icon), valueOf(part.title), part.text(), () => showSettingsPart(id));
+        button.firstChild.replaceWith(el("span.spot." + id, {}, icon(valueOf(part.icon))));
+        !small && id === opened && button.setAttribute("aria-current", "page");
+        return button;
+    };
+    const menu = () => el("nav.settings-menu", { "aria-label": "Réglages" }, entryGroup(small ? "Réglages" : null,
+        Object.entries(SETTINGS).filter(([id]) => !small || id !== "clouds").map(menuEntry)));
+    const content = id => SETTINGS[id].content().flat().filter(Boolean);
 
     $("toolbar").replaceChildren();
-    $("content").replaceChildren(el("div.settings", {},
-        home.broken && hints(),
-        clouds.length + vaults.length > 0 && group("Connexions",
-            clouds.map(p => entry("cloud", p.name,
-                [CLOUD_TYPES[p.type]?.name ?? p.type, usageText(p.name)].filter(Boolean).join(" · "), manage(p))),
-            vaults.map(p => entry("lock", p.name, "Dossier chiffré dans " + (p.wrapped ?? "").replace(":", " / "), manage(p)))),
-        group("Ajouter",
-            entry("cloud", "Google Drive", "Connexion avec votre compte Google.", button("tonal", "Ajouter", () => setupGoogle())),
-            entry("cloud", "kDrive", "Connexion avec votre compte Infomaniak.", button("tonal", "Ajouter", () => setupKdrive())),
-            entry("cloud", "Filen", "Connexion avec votre e-mail et votre mot de passe.", button("tonal", "Ajouter", () => setupFilen()))),
-        group("Dossiers chiffrés",
-            home.commons.map(group => entry("sync", commonTitle(group), commonSummary(group)[0], button("text", "Détails", () => showCommon(group.id)))),
-            entry("sync", home.commons.length ? "Un autre dossier commun" : "Dans plusieurs clouds (dossier commun)",
-                "Le même dossier, copié dans les clouds que vous choisissez. MesDrives le chiffre, sauf sur Filen qui le fait déjà.", button("tonal", "Créer", setupCommon)),
-            entry("lock", "Dans un seul cloud", "Un dossier chiffré à part, sur Google Drive ou kDrive.", button("tonal", "Ajouter", () => setupVault())),
-            encryptedFolders().length > 0 && entry("check", "Vérifier mes clés", keysSummary(), button("text", "Vérifier", () => checkKeys()))),
-        group("Photos et fichiers",
-            entry("image", "Sauvegarde des photos", el("span", { id: "backup-summary" }, backupSummary()[0]),
-                button(home.backup?.enabled ? "text" : "tonal", home.backup?.enabled ? "Gérer" : "Activer", showBackup)),
-            entry("download", "Importer Google Photos", el("span", { id: "google-summary" }, googleSummary()[0]),
-                button(home.google?.active || home.google?.finished ? "text" : "tonal", home.google?.active || home.google?.finished ? "Détails" : "Importer", showGoogle)),
-            entry("image", "Miniatures", el("span", { id: "thumbs-summary" }, thumbsSummary()), button("text", "Gérer", showThumbs)),
-            entry("folder", "Dossiers de Mes photos", photoChoiceSummary(), button("text", "Choisir", showPhotoChoice)),
-            entry("offline", "Fichiers hors connexion", el("span", { id: "offline-summary" }, offlineSummary()), button("text", "Gérer", showOffline)),
-            entry("album", "Souvenirs", "En haut de la page Photos : ce que vous avez photographié le même jour, les années passées.",
-                button(home.prefs.memories === false ? "tonal" : "text", home.prefs.memories === false ? "Afficher" : "Masquer", () => showMemories(home.prefs.memories === false)))),
-        group("Faire de la place", cleanSettings()),
-        group("Recherche",
-            entry("search", "Chercher dans le contenu", el("span", { id: "contents-summary" }, contentSummary()),
-                button(home.contents.length ? "text" : "tonal", home.contents.length ? "Gérer" : "Choisir", showContents))),
-        onPhone() && group("Téléphone",
-            entry("phone", "Fichiers du téléphone", home.device.access ? "Accès à tout le téléphone."
-                : home.places.some(p => p.kind === "folder") ? "Accès à certains dossiers." : "Aucun accès pour le moment.",
-            button("text", "Choisir", accessDialog)),
-            entry("lock", "Sécurité et réglages", "Verrouillage, notifications, mode avancé, ancien affichage.",
-                button("text", "Ouvrir", () => attempt(() => call("device.settings"))))),
-        group(onPhone() ? "Ordinateur et sauvegarde" : "Téléphone",
-            entry(onPhone() ? "desktop" : "phone", "Importer la configuration", "Reprend toutes les connexions d'un autre appareil, depuis le fichier que MesDrives y a exporté.", button("tonal", "Importer", importConfig)),
-            entry("download", "Exporter la configuration", "Enregistre les connexions de " + thisDevice() + " dans un fichier protégé par un mot de passe.", button("text", "Exporter", exportConfig))),
-        group("À propos",
-            entry("file", "Guide", "Explications et réponses aux questions courantes.", button("text", "Ouvrir", () => attempt(() => call("guide")))),
-            entry("cloud", "MesDrives " + (home.device.version ?? ""), "Basé sur RSAF, logiciel libre d'Andrew Gunnerson (GPL-3.0), qui utilise rclone."
-                + (onPhone() ? "" : " L'affichage utilise Wails (MIT).")))));
+    const scroll = $("content").scrollTop;
+    $("content").replaceChildren(el("div.settings", {}, [
+        home.broken && el("div.settings-part", {}, hints()),
+        small ? el("div.settings-part", {}, opened ? content(opened) : [...content("clouds"), menu()])
+            : [menu(), el("div.settings-part", {}, opened !== "clouds" && el("h1", {}, valueOf(SETTINGS[opened].title)), content(opened))],
+    ].flat().filter(Boolean)));
+    $("content").scrollTop = scroll;
 
     if (home.contents.length && !contentStatus) {
         call("contents").then(contentsChanged, () => {});
@@ -121,7 +246,7 @@ function renderSettings() {
     if (home.offline.length && !offlineStatus) {
         call("offline").then(offlineChanged, () => {});
     }
-    for (const place of clouds) {
+    for (const place of home.places.filter(p => p.kind === "cloud")) {
         if (!usages.has(place.name)) {
             usages.set(place.name, "");
             call("usage", { name: place.name }).then(usage => usages.set(place.name, usage), error => usages.set(place.name, error.message))

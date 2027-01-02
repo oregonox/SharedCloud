@@ -302,8 +302,7 @@ async function freePhotos(dialog, items) {
 }
 
 const cleanSettings = () => [
-    onPhone() && entry("image", "Libérer de la place", "Supprime du téléphone les photos qui ont déjà une copie dans un cloud.",
-        hasClouds() && button("tonal", "Choisir", freeSpace)),
-    entry("broom", "Gros fichiers et doublons", "Ce qui prend le plus de place sur " + thisDevice() + " et dans vos clouds.", button("text", "Chercher", () => go({ page: "large" }))),
-    onPhone() && entry("delete", "Corbeille", "Ce que vous avez supprimé de ce téléphone depuis 30 jours.", button("text", "Ouvrir", () => go({ page: "trash" }))),
+    onPhone() && hasClouds() && linkEntry("image", "Photos déjà sauvegardées", "Supprime du téléphone les photos qui ont déjà une copie dans un cloud.", freeSpace),
+    linkEntry("broom", "Gros fichiers et doublons", "Ce qui prend le plus de place sur " + thisDevice() + " et dans vos clouds.", () => go({ page: "large" })),
+    onPhone() && linkEntry("delete", "Corbeille", "Ce que vous avez supprimé de ce téléphone depuis 30 jours.", () => go({ page: "trash" })),
 ];

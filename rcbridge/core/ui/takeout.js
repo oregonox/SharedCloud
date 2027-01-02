@@ -43,6 +43,7 @@ function googleChanged(status) {
         const text = document.getElementById(id);
         text && (text.textContent = googleSummary()[0]);
     }
+    updateSettingsStatus();
     if (searching || view.page === "settings") {
         return;
     }

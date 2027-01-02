@@ -288,6 +288,9 @@ class SharedTest {
     /** The names of the clouds are also shown next to their files. */
     private fun tapTab(name: String) = touch(name, 40, "#tabs")
 
+    /** Some parts of the settings have the same name as something in the menu. */
+    private fun tapSetting(name: String) = touch(name, 40, ".settings-menu")
+
     /** Encrypted folders and everything else are in two different parts of the menu. */
     private fun tapPlace(name: String) {
         tapTab(if (name == VAULT) "Chiffrés" else "Drives")
@@ -791,6 +794,7 @@ class SharedTest {
         start()
         waitFor(VAULT)
         tapTab("Paramètres")
+        tapSetting("Fichiers et recherche")
         waitFor("Chercher dans le contenu")
         js("showContents()")
         tap("Ajouter un dossier")
@@ -802,6 +806,8 @@ class SharedTest {
         waitFor("2 documents peuvent être trouvés par leur contenu.")
         screenshot("31-contenu")
         tap("Fermer")
+        // First to all settings.
+        back()
         back()
 
         tap("Rechercher")
@@ -864,8 +870,8 @@ class SharedTest {
             start()
             waitFor(VAULT)
             tapTab("Paramètres")
-            waitFor("Sauvegarde des photos")
-            js("document.querySelector('#backup-summary').closest('.entry').querySelector('button').click()")
+            tapSetting("Photos")
+            tap("Sauvegarde des photos")
             waitFor("$PHONE / DCIM (appareil photo)")
             screenshot("34-sauvegarde")
             tap("Choisir un dossier")
@@ -967,8 +973,8 @@ class SharedTest {
 
             // The other one is still in the trash.
             tapTab("Paramètres")
-            waitFor("Corbeille")
-            js("go({ page: 'trash' })")
+            tapSetting("Libérer de la place")
+            tap("Corbeille")
             waitFor("Encore 30 jours")
             screenshot("46-corbeille")
             tap("shared-2.jpg")
@@ -1170,6 +1176,7 @@ class SharedTest {
             back()
 
             tapTab("Paramètres")
+            tapSetting("Dossiers chiffrés")
             waitFor("Vérifier mes clés")
             js("checkKeys(${JSONObject.quote(VAULT)})")
             waitFor("Mot de passe 1")
@@ -1260,8 +1267,8 @@ class SharedTest {
             start()
             waitFor(VAULT)
             tapTab("Paramètres")
-            waitFor("Importer Google Photos")
-            js("showGoogle()")
+            tapSetting("Photos")
+            tap("Importer Google Photos")
             waitFor("Ouvrir Google Takeout")
             screenshot("58-google")
             tap("Choisir le dossier")
@@ -1312,8 +1319,8 @@ class SharedTest {
             assertTrue(hidden.renameTo(folder))
 
             tapTab("Paramètres")
-            waitFor("Miniatures")
-            js("showThumbs()")
+            tapSetting("Photos")
+            tap("Miniatures")
             waitFor("Place maximale")
             screenshot("62-miniatures")
             tap("Tout effacer")
@@ -1466,8 +1473,11 @@ class SharedTest {
     fun useSettings() {
         start()
         tapTab("Paramètres")
-        waitFor("Sécurité et réglages")
+        waitFor("Ajouter un cloud")
         screenshot("11-parametres")
+        tapSetting("Ce téléphone")
+        waitFor("Sécurité et réglages")
+        screenshot("68-ce-telephone")
 
         // Secrets must not be in screenshots.
         fun isSecure() = onMain {

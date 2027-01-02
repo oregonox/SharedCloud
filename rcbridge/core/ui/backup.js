@@ -36,6 +36,7 @@ function backupChanged(status) {
     if (view.page === "settings" && !searching) {
         const summary = document.getElementById("backup-summary");
         summary && (summary.textContent = backupSummary()[0]);
+        updateSettingsStatus();
         return;
     }
     const isDone = old?.running && !status.running;
