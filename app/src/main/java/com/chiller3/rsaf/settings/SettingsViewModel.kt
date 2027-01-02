@@ -87,7 +87,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 configs
                     .asSequence()
                     // These have their own settings.
-                    .filter { !CommonFolder.isMember(it.value) }
+                    .filter { !CommonFolder.isInternal(it.value) }
                     // Silently ignore remote types that are no longer supported.
                     .mapNotNull { providers[it.value["type"]]?.let { p -> Remote(it.key, p) } }
                     .sortedBy { it.name }

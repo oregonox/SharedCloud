@@ -52,6 +52,7 @@ object CommonFolder {
     private const val NAME = "Commun"
     private const val TYPE_CRYPT = "crypt"
     private const val TYPE_ALIAS = "alias"
+    private const val RULE_ONLY = "only:"
 
     /** These are encrypted by the cloud's own client. */
     private val TYPES_ENCRYPTED = setOf("filen")
@@ -67,6 +68,24 @@ object CommonFolder {
 
     fun isMember(config: Map<String, String>): Boolean = RcloneRpc.CUSTOM_OPT_COMMON in config
 
+    /** Changes in the copies would be lost, so they are never shown. */
+    fun isInternal(config: Map<String, String>): Boolean =
+        isMember(config) || config[RcloneRpc.CUSTOM_OPT_GROUP_ROLE] == RcloneRpc.COMMON_COPY
+
+    private fun mainConfig(configs: Map<String, Map<String, String>>) =
+        configs.values.find { it[RcloneRpc.CUSTOM_OPT_COMMON] == RcloneRpc.COMMON_MAIN }
+
+    /** Whether the user has deleted the folder, but some clouds still have it. */
+    fun isDeleting(configs: Map<String, Map<String, String>>): Boolean =
+        mainConfig(configs)?.get(RcloneRpc.CUSTOM_OPT_COMMON_DELETING) == true.toString()
+
+    /** Which clouds the user has chosen for the copies. Keep in sync with cloudRule in common.go. */
+    private fun isChosen(rule: String, cloud: String): Boolean {
+        val names = rule.substringAfter(':', "").split(',')
+
+        return (cloud in names) == rule.startsWith(RULE_ONLY)
+    }
+
     fun members(configs: Map<String, Map<String, String>>): List<CommonMember> = configs
         .filterValues(::isMember)
         .map { [remote, config] ->
@@ -78,8 +97,16 @@ object CommonFolder {
         }
         .sortedBy { it.cloud.lowercase() }
 
-    /** All accounts that can contain the folder. */
-    fun clouds(configs: Map<String, Map<String, String>>): List<String> = configs
+    /** All accounts that should contain the folder. */
+    fun clouds(configs: Map<String, Map<String, String>>): List<String> {
+        val main = mainConfig(configs) ?: return possibleClouds(configs)
+        val rule = main[RcloneRpc.CUSTOM_OPT_COMMON_CLOUDS].orEmpty()
+        val mainCloud = main["remote"].orEmpty().substringBefore(':')
+
+        return possibleClouds(configs).filter { it == mainCloud || isChosen(rule, it) }
+    }
+
+    private fun possibleClouds(configs: Map<String, Map<String, String>>): List<String> = configs
         .filter { [remote, config] ->
             !config["type"].isNullOrEmpty()
                     && config["type"] !in ignoredTypes
@@ -219,7 +246,10 @@ object CommonFolder {
             val newMain = members.maxBy { lastSuccess(it.cloud) }
             Log.w(TAG, "The main cloud was removed. Using another one.")
 
-            RcloneRpc.setCommonMain(newMain.remote)
+            RcloneRpc.setCommonMain(
+                newMain.remote,
+                mainConfig(configs)?.get(RcloneRpc.CUSTOM_OPT_COMMON_CLOUDS),
+            )
         }
         // This also deletes the passwords if there is no cloud left.
         for (member in all - members.toSet()) {
@@ -245,6 +275,13 @@ object CommonFolder {
     fun cloudRenamed(oldName: String, newName: String) {
         for ([remote, config] in RcloneRpc.remoteConfigsRaw) {
             val target = config["remote"] ?: continue
+            val rule = config[RcloneRpc.CUSTOM_OPT_COMMON_CLOUDS].orEmpty()
+            val names = rule.substringAfter(':', "").split(',')
+
+            if (oldName in names) {
+                val newNames = names.joinToString(",") { if (it == oldName) newName else it }
+                RcloneRpc.setCommonClouds(remote, rule.substringBefore(':') + ":" + newNames)
+            }
 
             if (target.substringBefore(':', "") == oldName) {
                 RcloneRpc.setWrappedRemote(remote, newName + target.substring(oldName.length))

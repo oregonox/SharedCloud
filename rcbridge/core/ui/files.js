@@ -82,15 +82,9 @@ const isText = item => !item.dir && TEXTS.has(extension(item.name));
 
 // Places.
 
-const COMMON = { id: "", name: "Commun", kind: "common" };
-
-function commonPlace() {
-    return home.common.files ? { ...COMMON, id: home.common.files } : null;
-}
-
 // The place that contains something. More specific ones win.
 function placeOf(id) {
-    const places = [commonPlace(), ...home.places].filter(Boolean);
+    const places = [...commonPlaces(), ...home.places];
     return places.filter(place => place.id === id || inside(id, place.id))
         .sort((a, b) => b.id.length - a.id.length)[0];
 }
@@ -122,12 +116,12 @@ function currentDir() {
     if (searching) {
         return null;
     }
-    return view.page === "common" ? home.common.files ?? null : view.page === "dir" ? view.id : null;
+    return view.page === "common" ? shownCommon()?.files ?? null : view.page === "dir" ? view.id : null;
 }
 
-// The pages with encrypted folders. The common folder is first.
-const vaultPages = () => [home.common.active && { page: "common" },
-    ...home.places.filter(p => p.kind === "vault").map(p => ({ page: "dir", id: p.id }))].filter(Boolean);
+// The pages with encrypted folders. The common folders are first.
+const vaultPages = () => [...home.commons.map(({ id }) => ({ page: "common", id })),
+    ...home.places.filter(p => p.kind === "vault").map(p => ({ page: "dir", id: p.id }))];
 
 // The entry of the menu that the current page belongs to.
 function currentTab() {
@@ -149,7 +143,7 @@ function rememberPage() {
         return;
     }
     if (view.page !== "dir" || place) {
-        lastPages[currentTab()] = place ? { page: "dir", id: place.id } : { page: view.page };
+        lastPages[currentTab()] = place ? pageOf(place.id) : { page: view.page, id: view.page === "common" ? view.id : undefined };
     }
 }
 
@@ -157,7 +151,7 @@ function openTab(tab) {
     const last = lastPages[tab];
     // It may have been removed in the meantime.
     const exists = last && (last.page !== "dir" || home.places.some(p => p.id === last.id))
-        && (last.page !== "common" || home.common.active);
+        && (last.page !== "common" || commonOf(last.id));
     past = [];
     go(exists ? last : { page: tab === "drives" ? "all" : tab }, false);
 }
@@ -181,9 +175,9 @@ function renderSidebar() {
     renderTabs();
     const chips = compact.matches;
     const entry = (label, iconName, target) => {
-        const current = target.page === view.page && (target.page !== "dir" || target.id === view.id
-            || (placeOf(view.id)?.id === target.id));
-        const id = target.page === "common" ? home.common.files : target.id;
+        const id = target.page === "common" ? commonOf(target.id).files : target.id;
+        const current = target.page === view.page && (!["dir", "common"].includes(target.page) || target.id === view.id
+            || target.page === "dir" && placeOf(view.id)?.id === target.id);
         return el("button.place", {
             type: "button",
             onclick: () => {
@@ -210,9 +204,9 @@ function renderSidebar() {
 
     const clouds = home.places.filter(p => p.kind === "cloud");
     const vaults = [
-        home.common.active && entry("Commun", "sync", { page: "common" }),
+        ...home.commons.map(({ id, name }) => entry(name, "sync", { page: "common", id })),
         ...home.places.filter(p => p.kind === "vault").map(p => place(p)),
-    ].filter(Boolean);
+    ];
 
     if (chips) {
         const scroll = $("sidebar").scrollLeft;
@@ -304,7 +298,8 @@ function viewMenu() {
     const dir = currentDir();
     openMenu(0, 0, [
         dir && ["Nouveau dossier", "folder", createFolder],
-        !home.common.active && ["Dossier chiffré dans tous mes clouds", "lock", setupCommon],
+        shownCommon() && ["Gérer ce dossier commun", "sync", () => showCommon(view.id)],
+        (!home.commons.length || currentTab() === "vaults") && ["Nouveau dossier commun", "lock", setupCommon],
         favoriteDirEntry(),
         offlineDirEntry(),
         gridEntry(),
@@ -396,9 +391,9 @@ function renderCrumbs() {
         add(PAGE_TITLES[view.page], refresh);
     } else {
         const dir = currentDir();
-        const place = dir ? placeOf(dir) : COMMON;
+        const place = dir ? placeOf(dir) : { ...shownCommon(), id: "" };
         const root = place?.id ?? (dir && !isLocal(dir) ? dir.split(":")[0] + ":" : dir);
-        add(place?.name ?? root, () => go(place?.kind === "common" ? { page: "common" } : { page: "dir", id: root }), root);
+        add(place?.name ?? root, () => dir && go(pageOf(root)), root);
         let path = root ?? "";
         for (const name of (dir ?? "").slice(path.length).split("/").filter(Boolean)) {
             path = childOf(path, name);
@@ -414,10 +409,12 @@ function renderCrumbs() {
 // Navigation.
 
 function go(target, remember = true) {
-    if (target.page === "common" && !home.common.files) {
-        target = home.common.active ? target : { page: "all" };
-    } else if (target.page === "dir" && target.id === home.common.files) {
-        target = { page: "common" };
+    if (target.page === "common") {
+        // Without an ID, it's the first one.
+        const group = commonOf(target.id ?? home.commons[0]?.id);
+        target = group ? { ...target, id: group.id } : { page: "all" };
+    } else if (target.page === "dir") {
+        target = { ...target, ...pageOf(target.id) };
     } else if (target.page === "vaults") {
         // This page only explains how to create one.
         target = vaultPages()[0] ?? target;
@@ -459,7 +456,11 @@ function go(target, remember = true) {
     load();
 }
 
-const startPage = () => ({ page: home.common.files ? "common" : "all" });
+const startPage = () => {
+    const [first] = commonPlaces();
+    return first ? pageOf(first.id) : { page: "all" };
+};
+const onStartPage = () => view.page === startPage().page && (view.page !== "common" || view.id === startPage().id);
 
 function goBack() {
     if (searching) {
@@ -468,7 +469,7 @@ function goBack() {
         leavePhotoPart();
     } else if (past.length) {
         go(past.pop(), false);
-    } else if (compact.matches && view.page !== startPage().page) {
+    } else if (compact.matches && !onStartPage()) {
         // Everything that has a parent is below the start page.
         atTop() || !currentDir() ? go(startPage(), false) : go({ page: "dir", id: parentOf(currentDir()) }, false);
     }
@@ -543,7 +544,7 @@ async function load(forget = false) {
     if (view.page === "all") {
         const isOpen = p => p.kind === "cloud" || p.open;
         opened = home.places.filter(isOpen);
-        places = [commonPlace(), ...home.places.filter(p => !isOpen(p))].filter(Boolean);
+        places = [...commonPlaces(), ...home.places.filter(p => !isOpen(p))];
     } else if (currentDir()) {
         const dir = currentDir();
         opened = [{ id: dir }];
@@ -858,8 +859,8 @@ function hints() {
     if (view.page === "all" && !clouds.length) {
         cards.push(el("div.card", {}, el("p", {}, "Aucun cloud connecté. Connectez un cloud, ou reprenez les connexions de " + otherDevice() + "."),
             button("", onPhone() ? "Importer du PC" : "Importer du téléphone", importConfig), button("", "Ajouter un cloud", () => go({ page: "settings" }))));
-    } else if (view.page === "all" && !home.common.active && !home.prefs.commonHintHidden) {
-        cards.push(el("div.card", {}, el("p", {}, "Créez un dossier chiffré copié dans tous vos clouds : le dossier commun."),
+    } else if (view.page === "all" && !home.commons.length && !home.prefs.commonHintHidden) {
+        cards.push(el("div.card", {}, el("p", {}, "Créez un dossier chiffré, copié dans les clouds que vous choisissez : un dossier commun."),
             button("", "Masquer", () => {
                 savePrefs({ commonHintHidden: true });
                 render();
@@ -867,7 +868,7 @@ function hints() {
     }
     if (view.page === "vaults") {
         cards.push(el("div.card", {}, el("p", {}, clouds.length
-            ? "Vous n'avez pas encore de dossier chiffré. Le dossier commun est chiffré et copié dans tous vos clouds."
+            ? "Vous n'avez pas encore de dossier chiffré. Un dossier commun est chiffré et copié dans les clouds que vous choisissez."
             : "Connectez d'abord un cloud. Vous pourrez ensuite y créer un dossier chiffré."),
             clouds.length ? button("", "Créer", setupCommon) : button("", "Ajouter un cloud", () => go({ page: "settings" }))));
     }
@@ -881,10 +882,11 @@ function hints() {
     const parts = photoParts();
     parts && cards.unshift(parts);
     cards.push(...[folderHint(), memoryCards(), activeFilters(), backupHint(), googleHint(), offlineHint(), photoHint(), albumHint(), cleanHint(), trashHint()].filter(Boolean));
-    if (view.page === "common") {
-        const [text, bad] = commonSummary();
+    if (shownCommon()) {
+        const { id } = view;
+        const [text, bad] = commonSummary(shownCommon());
         cards.push(el("div.card" + (bad ? ".bad" : ""), { id: "common-card" }, icon("sync"), el("p", {}, text),
-            button("", "Détails", showCommon)));
+            button("", "Détails", () => showCommon(id))));
     }
     return cards;
 }
@@ -893,7 +895,7 @@ const showsOrigin = () => searching || ["all", "favorites", "offline", "large", 
 
 function originCell(item) {
     if (item.isPlace) {
-        const kinds = { common: "Dans tous vos clouds", vault: "Dossier chiffré" };
+        const kinds = { common: "Dossier commun chiffré", vault: "Dossier chiffré" };
         return el("span.origin." + originClass(item.place), {}, el("b", {}, kinds[item.place.kind] ?? (onPhone() ? "Téléphone" : "Ce PC")));
     }
     const place = item.place.name ? item.place : placeOf(item.id);
@@ -1334,7 +1336,7 @@ async function createFolder() {
 
 function openAddMenu() {
     clearSelection();
-    if (!commonPlace() && !home.places.length) {
+    if (!commonPlaces().length && !home.places.length) {
         return toast("Ajoutez d'abord un cloud dans les paramètres.");
     }
     openMenu(0, 0, [
@@ -1380,8 +1382,8 @@ const deletionLines = (items, forever) => [
         : forever ? "Les fichiers du téléphone sont supprimés définitivement."
             : "Les fichiers du téléphone restent 30 jours dans la corbeille de MesDrives, dans les paramètres."),
     items.some(item => !isLocal(item.id)) && "Selon le cloud, ses fichiers vont dans sa corbeille ou sont supprimés définitivement.",
-    home.common.files && items.some(item => inside(item.id, home.common.files))
-        && "Ils seront aussi supprimés des copies du dossier commun. Ils y restent 30 jours dans « Corbeille ».",
+    items.some(item => commonPlaces().some(place => inside(item.id, place.id)))
+        && "Ceux d'un dossier commun seront aussi supprimés de ses copies. Ils y restent 30 jours dans « Corbeille ».",
 ].filter(Boolean);
 
 // The part of the dialog that depends on what was chosen.
@@ -1713,11 +1715,11 @@ let searchTimer = 0;
 let contentsTimer = 0;
 
 // Whole drives would take too long. They can still be searched when they are open.
-const searchPlaces = () => [home.common.files, ...home.places.filter(p => p.kind !== "drive" || p.open).map(p => p.id)].filter(Boolean);
+const searchPlaces = () => [...commonPlaces(), ...home.places.filter(p => p.kind !== "drive" || p.open)].map(p => p.id);
 
 // What was found and what went wrong, with the places instead of their IDs.
 function withPlaces(result) {
-    const places = new Map([commonPlace(), ...home.places].filter(Boolean).map(p => [p.id, p]));
+    const places = new Map([...commonPlaces(), ...home.places].map(p => [p.id, p]));
     return {
         items: result.items.map(item => ({ ...item, place: places.get(item.place) ?? { id: item.place } })),
         failures: result.failures.map(f => ({ ...f, name: places.get(f.name)?.name ?? "" })),
@@ -1744,7 +1746,7 @@ async function startSearch(everywhere) {
     }
 }
 
-const searchDir = () => view.page === "common" ? home.common.files : view.page === "dir" ? view.id : null;
+const searchDir = () => view.page === "common" ? shownCommon()?.files : view.page === "dir" ? view.id : null;
 
 function queryChanged() {
     $("clear").hidden = !$("query").value;

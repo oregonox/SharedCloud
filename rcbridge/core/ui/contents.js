@@ -106,7 +106,7 @@ let folderDialog = null;
 function chooseFolder(title, action, { places: isAllowed = () => true, start = currentDir(), canCreate = false } = {}) {
     const dialog = folderDialog = new Dialog();
     dialog.onclose = () => folderDialog = null;
-    const places = [commonPlace(), ...home.places].filter(place => place && isAllowed(place));
+    const places = [...commonPlaces(), ...home.places].filter(isAllowed);
     if (start && !places.some(place => place.id === placeOf(start)?.id)) {
         start = null;
     }

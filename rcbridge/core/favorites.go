@@ -43,8 +43,10 @@ func visibleFavorites(all []favorite, h *home) []Item {
 	for _, place := range h.Places {
 		places = append(places, place.ID)
 	}
-	if h.Common != nil && h.Common.Files != "" {
-		places = append(places, h.Common.Files)
+	for _, group := range h.Commons {
+		if group.Files != "" {
+			places = append(places, group.Files)
+		}
 	}
 
 	items := []Item{}

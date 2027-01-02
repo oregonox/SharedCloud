@@ -486,8 +486,10 @@ func (t *thumbs) find(ctx context.Context) ([]Item, map[string]string, bool) {
 		return nil, nil, false
 	}
 	places := []string{}
-	if h.Common.Files != "" {
-		places = append(places, h.Common.Files)
+	for _, group := range h.Commons {
+		if group.Files != "" {
+			places = append(places, group.Files)
+		}
 	}
 	sources := t.app.state.get().Backup.Sources
 	for _, p := range h.Places {

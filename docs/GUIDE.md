@@ -5,7 +5,7 @@
 - [Identifiant client Google](#google) : facultatif mais recommandé
 - [Voir et gérer vos fichiers](#fichiers)
 - [Importer Google Photos](#importer-google-photos)
-- [Le dossier commun](#commun)
+- [Les dossiers communs](#commun)
 - [Vérifier mes clés](#cles)
 - [Premiers essais](#essais)
 - [Lire le dossier chiffré sur un PC](#pc)
@@ -109,9 +109,9 @@ Sans identifiant personnel, l'appli utilise celui de rclone. Il est partagé ent
 
 ## Voir et gérer vos fichiers
 
-L'appli s'ouvre sur votre [dossier commun](#commun) s'il existe, sinon sur tous vos fichiers. Le menu du bas change de page :
+L'appli s'ouvre sur votre premier [dossier commun](#commun) s'il existe, sinon sur tous vos fichiers. Le menu du bas change de page :
 
-- **Chiffrés** : le dossier commun et vos autres dossiers chiffrés.
+- **Chiffrés** : les dossiers communs et vos autres dossiers chiffrés.
 - **Drives** : tous vos fichiers réunis dans **Tout**, puis chacun de vos clouds et le téléphone. **Favoris** et **Hors connexion** y apparaissent dès que vous en avez.
 - **Ajouter** : scanner un document, envoyer des fichiers ou créer un dossier, depuis n'importe quelle page. Si aucun dossier n'est ouvert, l'appli demande où les ranger.
 - **Photos** : les photos et les vidéos de l'appareil photo et de vos clouds, et les autres dossiers du téléphone.
@@ -245,7 +245,7 @@ Google peut aussi les mettre dans Google Drive, s'il y reste assez de place. Mes
 Ne supprimez rien dans Google Photos tant que :
 
 - l'appli n'affiche pas **Importation terminée** sans fichier abîmé ;
-- le dossier commun n'est pas à jour dans tous vos clouds ;
+- le dossier commun n'est pas à jour dans tous ses clouds ;
 - vous n'avez pas ouvert quelques photos et vidéos d'années différentes, sur le téléphone et sur le PC.
 
 **Attention** : si l'appli Google Photos est installée sur le téléphone, y supprimer une photo sauvegardée la supprime aussi du téléphone.
@@ -365,38 +365,60 @@ Pour la date de création, l'appli affiche « Créé le… » quand elle la conn
 
 <a name="commun"></a>
 
-## Le dossier commun
+## Les dossiers communs
 
-C'est un dossier que MesDrives garde à l'identique dans tous vos clouds.
+Un dossier commun est un dossier chiffré que MesDrives garde à l'identique dans plusieurs de vos clouds. Vous pouvez en avoir autant que vous voulez, et choisir les clouds de chacun. Par exemple : `Commun` partout, et `Photos` seulement dans Filen et kDrive.
 
-### Le créer
+### En créer un
 
 1. Connectez vos clouds dans les **Paramètres**.
-2. Dans les **Paramètres**, partie **Dossiers chiffrés**, touchez **Créer** à côté de **Dans tous mes clouds (dossier commun)**.
-3. Choisissez le cloud qui garde l'original. Vous travaillerez dans celui-ci, et les autres en reçoivent une copie.
-4. Sauvegardez les deux mots de passe affichés. **Sans eux, les fichiers chiffrés sont perdus.** Ce sont les mêmes pour tous les clouds.
+2. Dans les **Paramètres**, partie **Dossiers chiffrés**, touchez **Créer** à côté de **Dans plusieurs clouds (dossier commun)**. Si vous en avez déjà un, la ligne s'appelle **Un autre dossier commun**.
+3. Donnez-lui un nom et cochez les clouds qui doivent l'avoir.
+4. **Copier aussi dans les clouds que je connecterai plus tard** : laissez la case cochée si ce dossier doit aller partout, même dans un futur cloud.
+5. Choisissez le cloud qui garde l'original. Vous travaillerez dans celui-ci, et les autres en reçoivent une copie.
+6. Sauvegardez les deux mots de passe affichés. **Sans eux, les fichiers chiffrés sont perdus.** Ce sont les mêmes pour tous les clouds de ce dossier, mais chaque dossier commun a les siens : notez bien le nom du dossier à côté.
 
-Sur Google Drive et kDrive, MesDrives chiffre les fichiers et leurs noms avant l'envoi. Sur Filen, il n'ajoute rien, car Filen chiffre déjà tout. Dans chaque cloud, tout est dans un dossier nommé `MesDrives` : ne le renommez pas et ne modifiez pas son contenu depuis le site du cloud.
+Sur Google Drive et kDrive, MesDrives chiffre les fichiers et leurs noms avant l'envoi. Sur Filen, il n'ajoute rien, car Filen chiffre déjà tout. Dans chaque cloud, le dossier `Commun` s'appelle `MesDrives`, et un autre s'appelle par exemple `MesDrives - Photos`. Ne les renommez pas et ne modifiez pas leur contenu depuis le site du cloud.
 
 Un cloud ne répond pas ? Vous pouvez créer le dossier quand même : ce cloud recevra sa copie plus tard.
 
-L'appli demande des mots de passe que vous n'avez plus ? Un ancien dossier `MesDrives` existe déjà dans un cloud. Touchez **Je n'ai pas ces mots de passe** pour repartir avec de nouveaux. L'ancien dossier est gardé sous le nom `MesDrives (ancien)`.
+L'appli demande des mots de passe que vous n'avez plus ? Un ancien dossier du même nom existe déjà dans un cloud. Touchez **Je n'ai pas ces mots de passe** pour repartir avec de nouveaux. L'ancien dossier est gardé sous le nom `MesDrives (ancien)`.
+
+### Changer les clouds d'un dossier
+
+1. Ouvrez le dossier, touchez **Détails**, puis **Choisir les clouds**.
+2. Cochez un cloud pour qu'il reçoive une copie. Décochez-le pour arrêter.
+3. Si vous en décochez un, l'appli demande quoi faire de sa copie : la garder comme elle est, ou la supprimer de ce cloud. L'original n'est jamais touché.
+
+Le cloud de l'original ne peut pas être décoché. Une copie gardée n'est plus mise à jour. Si vous recochez ce cloud plus tard, les fichiers que vous avez supprimés entre-temps reviendront.
+
+### Supprimer un dossier
+
+Ouvrez le dossier, touchez **Détails**, puis **Supprimer…**. Il y a deux choix :
+
+- **Retirer de l'appli** : les fichiers restent dans vos clouds. Pour les revoir ici, il faudra vos deux mots de passe.
+- **Supprimer dans tous les clouds** : l'original, les copies et leur `Corbeille` sont supprimés. Selon le cloud, ils passent d'abord par sa propre corbeille ou disparaissent tout de suite. Vos autres dossiers ne sont pas touchés.
+
+Un cloud ne répond pas pendant la suppression ? L'appli le dit et garde le dossier dans la liste : touchez **Supprimer…** pour réessayer. L'original n'est supprimé qu'une fois toutes les copies parties.
+
+Si un autre appareil utilise ce dossier, retirez-le aussi là-bas. Cet appareil affichera que le dossier n'existe plus, et il ne recréera rien. Un cloud que vous aviez décoché en gardant sa copie n'est pas concerné : supprimez cette copie sur le site du cloud.
 
 ### Comment les copies se font
 
 - Elles partent seules après chaque changement fait dans l'appli, et sont vérifiées quand vous ouvrez l'appli.
-- Un cloud connecté plus tard reçoit une copie, s'il a assez de place. Sinon, l'appli l'indique et les autres copies continuent.
+- Si un cloud n'a pas assez de place, l'appli l'indique et les autres copies continuent.
 - S'il n'y a pas d'Internet, elles reprennent plus tard.
-- La ligne sous les boutons du haut dit si tout est à jour. Touchez-la pour voir chaque cloud, lancer une copie ou choisir **Copier seulement en Wi-Fi**.
+- La ligne sous les boutons du haut dit si tout est à jour. Touchez **Détails** pour voir chaque cloud, lancer une copie ou choisir **Copier seulement en Wi-Fi**.
 
 ### Ce qu'il faut savoir
 
-- Supprimer un fichier du dossier commun le supprime aussi des copies. Il y reste 30 jours dans un dossier `Corbeille`, à côté des fichiers. Il en va de même pour les anciennes versions des fichiers remplacés.
+- Supprimer un fichier d'un dossier commun le supprime aussi des copies. Il y reste 30 jours dans un dossier `Corbeille`, à côté des fichiers. Il en va de même pour les anciennes versions des fichiers remplacés.
 - Si vous retirez de l'appli le compte qui garde l'original, les copies s'arrêtent et MesDrives vous le dit. Reconnectez ce compte sous le même nom, ou retirez le dossier commun puis recréez-le avec un autre original et les mêmes mots de passe. Une copie ne devient jamais l'original toute seule : vos autres appareils utiliseraient encore l'ancien.
-- Nouveau téléphone : connectez vos clouds, puis créez le dossier commun. L'appli trouve l'ancien et demande vos deux mots de passe.
-- Plusieurs appareils en même temps : choisissez le même original partout. Sinon, chacun remplacerait les changements des autres.
+- Nouveau téléphone : connectez vos clouds, puis créez un dossier commun. L'appli montre ceux qui existent déjà : touchez-en un, puis donnez ses deux mots de passe.
+- Plusieurs appareils en même temps : choisissez le même original et les mêmes clouds partout. Sinon, chacun remplacerait les changements des autres, ou recréerait une copie que vous avez supprimée.
+- L'**ancien affichage** ne connaît que le premier dossier, `Commun`. Les autres y apparaissent comme des dossiers chiffrés simples, et leurs copies se mettent à jour quand vous revenez au nouvel affichage.
 
-Pour lire le dossier commun sur un PC, suivez [Lire le dossier chiffré sur un PC](#pc) avec le dossier `MesDrives` au lieu de `Coffre`. Vos fichiers sont dans `Fichiers`.
+Pour lire un dossier commun sur un PC, suivez [Lire le dossier chiffré sur un PC](#pc) avec le dossier `MesDrives` (ou `MesDrives - Photos`…) au lieu de `Coffre`. Vos fichiers sont dans `Fichiers`.
 
 <a name="cles"></a>
 
@@ -426,6 +448,7 @@ Utilisez d'abord des fichiers sans importance.
 - [ ] Copier un fichier du téléphone vers le dossier chiffré, puis de là vers un autre cloud.
 - [ ] Dossier commun : le créer, y copier un fichier, attendre « À jour », puis vérifier sur chaque site web que le dossier `MesDrives` est apparu.
 - [ ] Dossier commun : supprimer ce fichier et vérifier que les copies se mettent à jour.
+- [ ] Dossier commun : en créer un deuxième pour un essai, dans deux clouds seulement, puis le supprimer dans tous les clouds et vérifier sur les sites web.
 - [ ] Recherche : chercher **Partout** un fichier de chaque cloud, puis ouvrir le dossier qui le contient.
 - [ ] Photos : regrouper par jour, puis afficher celles qui ne sont pas sauvegardées.
 - [ ] Photos : vérifier que **Mes photos** montre celles de l'appareil photo, et **Autres dossiers** celles de WhatsApp et les captures d'écran.

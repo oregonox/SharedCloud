@@ -618,6 +618,8 @@ dialog.screen[open] { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); 
 label.field textarea { font: inherit; font-size: 16px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--raised); color: inherit; resize: vertical; width: 100%; }
 .choices { display: grid; gap: 10px; }
 .choices button { min-height: 52px; justify-content: flex-start; gap: 14px; }
+.explained { width: 100%; height: auto; padding-block: 10px; text-align: left; white-space: normal; }
+.explained span span { display: block; font-weight: 400; }
 .swatches { display: flex; align-items: center; gap: 6px; margin: 12px 0; }
 
 @media (max-height: 520px) and (orientation: landscape) {

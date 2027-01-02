@@ -1485,6 +1485,48 @@ class SharedTest {
         waitFor("Paramètres")
     }
 
+    /** A folder that only the shared code knows, next to another encrypted one. */
+    @Test
+    fun deleteCommonFolder() {
+        val remote = "Albums-$CLOUD"
+        val folder = File(cloudDir, "MesDrives - Albums")
+        RcloneRpc.createRemote(remote, "crypt", mapOf(
+            "remote" to "$CLOUD:${folder.name}",
+            "password" to "password",
+            "password2" to "password2",
+            "rsaf:group" to "essai",
+            RcloneRpc.CUSTOM_OPT_GROUP_ROLE to RcloneRpc.COMMON_MAIN,
+            "rsaf:group_name" to "Albums",
+        ))
+        try {
+            RcloneRpc.mkdir("$remote:${CommonFolder.FILES}/Vacances")
+            File(cloudDir, "Gardé.txt").writeText("x")
+
+            start()
+            waitFor("Vacances")
+            tap("Détails")
+            waitFor("Choisir les clouds")
+            screenshot("65-dossier-commun")
+            tap("Supprimer…")
+            tap("Supprimer dans tous les clouds")
+            tap("Je comprends que ces fichiers seront supprimés de tous ces clouds.")
+            screenshot("66-supprimer-partout")
+            assertTrue(folder.exists())
+            tap("Tout supprimer")
+            waitFor("Dossier supprimé")
+            assertFalse(folder.exists())
+            assertFalse(remote in RcloneRpc.remoteNames)
+            assertTrue(File(cloudDir, "Gardé.txt").exists())
+            assertTrue(File(cloudDir, "Coffre").exists())
+            tap("Fermer")
+            waitFor("Gardé.txt")
+        } finally {
+            if (remote in RcloneRpc.remoteNames) {
+                RcloneRpc.deleteRemote(remote)
+            }
+        }
+    }
+
     @Test
     fun useCommonFolder() {
         // This chooses another name if there is already one.

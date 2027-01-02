@@ -258,6 +258,10 @@ object CommonSync {
     }
 
     private fun updateAll(context: Context, prefs: Preferences): Boolean {
+        if (CommonFolder.isDeleting(RcloneRpc.remoteConfigsRaw)) {
+            return true
+        }
+
         val members = CommonFolder.cleanUp(prefs::getCommonLastSuccess)
         val main = members.find { it.isMain } ?: return true
 

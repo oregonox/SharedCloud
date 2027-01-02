@@ -181,7 +181,7 @@ async function appReceive({ files, failed, text, name }) {
     if (!files.length) {
         return;
     }
-    if (![commonPlace(), ...home.places].some(Boolean)) {
+    if (!commonPlaces().length && !home.places.length) {
         toast("Connectez d'abord un cloud, puis recommencez le partage.", 8000);
         return go({ page: "settings" });
     }

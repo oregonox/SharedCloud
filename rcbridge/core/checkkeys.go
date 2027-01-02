@@ -12,7 +12,7 @@ import (
 // still possible to do something about it. The saved ones are never returned.
 
 type keysCheck struct {
-	// Empty for the common folder.
+	// The remote, or the ID of a common folder. The first one has an empty one.
 	Name      string
 	Password  string
 	Password2 string
@@ -30,12 +30,10 @@ func (a *App) savedKeys(name string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	if name == "" {
-		members := commonMembers(configs)
-		if len(members) == 0 {
-			return "", "", errNotFound
-		}
-		name = members[0].remote
+	if group := findGroup(configs, name); group != nil {
+		name = group.members[0].remote
+	} else if name == "" {
+		return "", "", errNotFound
 	}
 	config := configs[name]
 	obscured, obscured2 := config["password"], config["password2"]

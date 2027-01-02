@@ -66,7 +66,6 @@ function renderSettings() {
     };
 
     const group = (title, ...entries) => el("section", {}, el("h2", {}, title), el("div.group", {}, entries.flat().filter(Boolean)));
-    const common = home.common;
 
     $("toolbar").replaceChildren();
     $("content").replaceChildren(el("div.settings", {},
@@ -80,9 +79,9 @@ function renderSettings() {
             entry("cloud", "kDrive", "Connexion avec votre compte Infomaniak.", button("tonal", "Ajouter", () => setupKdrive())),
             entry("cloud", "Filen", "Connexion avec votre e-mail et votre mot de passe.", button("tonal", "Ajouter", () => setupFilen()))),
         group("Dossiers chiffrés",
-            common.active
-                ? entry("sync", "Dans tous mes clouds (dossier commun)", commonSummary()[0], button("text", "Détails", showCommon))
-                : entry("sync", "Dans tous mes clouds (dossier commun)", "Le même dossier, copié dans tous vos clouds. MesDrives le chiffre, sauf sur Filen qui le fait déjà.", button("tonal", "Créer", setupCommon)),
+            home.commons.map(group => entry("sync", commonTitle(group), commonSummary(group)[0], button("text", "Détails", () => showCommon(group.id)))),
+            entry("sync", home.commons.length ? "Un autre dossier commun" : "Dans plusieurs clouds (dossier commun)",
+                "Le même dossier, copié dans les clouds que vous choisissez. MesDrives le chiffre, sauf sur Filen qui le fait déjà.", button("tonal", "Créer", setupCommon)),
             entry("lock", "Dans un seul cloud", "Un dossier chiffré à part, sur Google Drive ou kDrive.", button("tonal", "Ajouter", () => setupVault())),
             encryptedFolders().length > 0 && entry("check", "Vérifier mes clés", keysSummary(), button("text", "Vérifier", () => checkKeys()))),
         group("Photos et fichiers",
@@ -134,7 +133,7 @@ async function connectionsChanged() {
     usages.clear();
     photos = null;
     await refreshHome();
-    if (view.page === "dir" && !placeOf(view.id) && !isLocal(view.id) || view.page === "common" && !home.common.active) {
+    if (view.page === "dir" && !placeOf(view.id) && !isLocal(view.id) || view.page === "common" && !shownCommon()) {
         return go({ page: "all" }, false);
     }
     render();
@@ -158,8 +157,10 @@ async function deleteConnection(place) {
     const lines = ["Vos fichiers restent dans le cloud. Seul l'accès depuis " + thisDevice() + " est retiré."];
     if (place.kind === "vault") {
         lines.push("Pour revoir ce dossier ici, il faudra ses deux mots de passe.");
-    } else if (home.common.clouds.some(cloud => cloud.main && cloud.name === place.name)) {
-        lines.push("Attention : ce cloud garde l'original du dossier commun. Il ne sera plus accessible ici tant que vous ne reconnectez pas ce cloud sous le même nom.");
+    }
+    const originals = home.commons.filter(group => group.clouds.some(cloud => cloud.main && cloud.name === place.name));
+    if (originals.length) {
+        lines.push("Attention : ce cloud garde l'original de : " + originals.map(commonTitle).join(", ") + ". Il ne sera plus accessible ici tant que vous ne reconnectez pas ce cloud sous le même nom.");
     }
     if (home.places.some(p => p.kind === "vault" && vaultCloud(p) === place.name)) {
         lines.push("Ses dossiers chiffrés ne s'ouvriront plus tant que vous ne reconnectez pas ce cloud sous le même nom.");
@@ -172,20 +173,21 @@ async function deleteConnection(place) {
 
 // Connecting clouds.
 
-async function setupDone(dialog, result, isCommon) {
+async function setupDone(dialog, result, common) {
     dialog.onclose = null;
-    forgetChecked(isCommon ? "" : result.remote);
     await connectionsChanged();
-    if (isCommon) {
-        // This is the start page from now on.
+    const group = common && home.commons.find(group => group.name === common.name);
+    forgetChecked(common ? group?.id ?? "" : result.remote);
+    if (group) {
         past = [];
-        go({ page: "common" }, false);
+        go({ page: "common", id: group.id }, false);
     }
     if (!dialog.element.isConnected) {
         return;
     }
-    dialog.show(isCommon ? "Le dossier commun est prêt" : result.remote + " est prêt", [
-        el("p", {}, isCommon ? "Déposez-y vos fichiers : MesDrives les copie dans tous vos clouds." : "Vos fichiers sont disponibles dans MesDrives."),
+    const copies = group?.clouds.filter(cloud => !cloud.main).map(cloud => cloud.name) ?? [];
+    dialog.show(common ? "Le dossier « " + common.name + " » est prêt" : result.remote + " est prêt", [
+        el("p", {}, common ? "Déposez-y vos fichiers" + (copies.length ? " : MesDrives les copie aussi dans " + inWords(copies) + "." : ".") : "Vos fichiers sont disponibles dans MesDrives."),
         result.canVault && el("p", {}, "Vous pouvez aussi y créer un dossier chiffré, que seul MesDrives peut lire."),
     ], [
         result.canVault && button("text", "Créer un dossier chiffré", () => {
@@ -343,7 +345,7 @@ async function setupVault(cloud) {
 }
 
 // Either ask for the passwords of a folder or show the ones of a new folder.
-function passwordStep(dialog, step, isCommon = false, startAgain = null) {
+function passwordStep(dialog, step, common = null, startAgain = null) {
     if (step.existing) {
         const password = field("Mot de passe 1", { type: "password" });
         const password2 = field("Mot de passe 2", { type: "password" });
@@ -355,7 +357,7 @@ function passwordStep(dialog, step, isCommon = false, startAgain = null) {
         ], [
             button("text", "Annuler", () => dialog.close()),
             button("main", "Ouvrir", () => dialog.run(async () => setupDone(dialog,
-                await call("setup.open", { password: password.input.value, password2: password2.input.value }), isCommon))),
+                await call("setup.open", { password: password.input.value, password2: password2.input.value }), common))),
         ]);
         return;
     }
@@ -390,18 +392,17 @@ function passwordStep(dialog, step, isCommon = false, startAgain = null) {
         ], [
             button("text", "Revoir les mots de passe", showPasswords),
             button("main", "Créer le dossier", () => dialog.run(async () => setupDone(dialog,
-                await call("setup.create", { password: last.input.value.trim(), password2: last2.input.value.trim() }), isCommon))),
+                await call("setup.create", { password: last.input.value.trim(), password2: last2.input.value.trim() }), common))),
         ]);
     };
     showPasswords();
 }
 
 // Losing the passwords means losing the files, so it must be possible to find out
-// whether the saved ones are right. Nothing is stored except the day. The common
-// folder has no name.
+// whether the saved ones are right. Nothing is stored except the day.
 
 const encryptedFolders = () => [
-    home.common.active && ["", "Dossier commun"],
+    ...home.commons.filter(group => !group.deleting).map(group => [group.id, commonTitle(group)]),
     ...home.places.filter(place => place.kind === "vault").map(({ name }) => [name, name]),
 ].filter(Boolean);
 
@@ -469,142 +470,6 @@ function checkKeys(first = null) {
     dialog.element.querySelector(".body").append(el("details.help", {}, el("summary", {}, "Je ne les retrouve pas"),
         el("p", {}, "Rien n'est perdu tant que ce dossier s'ouvre sur " + thisDevice() + ". Ne retirez pas le dossier de l'appli. Copiez son contenu ailleurs, créez un nouveau dossier chiffré en notant bien ses deux mots de passe, puis remettez-y vos fichiers.")));
     return dialog.done;
-}
-
-// The common folder.
-
-function commonSummary() {
-    const { clouds, running, waiting, dirty, lost } = home.common;
-    const failed = clouds.filter(cloud => cloud.error);
-    if (lost) {
-        return ["L'original du dossier commun est dans un cloud qui n'est plus connecté" + (lost === "?" ? "." : " : reconnectez-le sous le nom « " + lost + " »."), true];
-    } else if (running) {
-        return [clouds.some(cloud => cloud.main && cloud.name === running) ? "Vérification…" : "Copie vers " + running + "…", false];
-    } else if (failed.length) {
-        return ["Copie incomplète : " + failed.map(cloud => cloud.name).join(", "), true];
-    } else if (waiting && dirty) {
-        return [waiting === "wifi" ? "En attente du Wi-Fi" : "En attente d'Internet", false];
-    } else if (clouds.length < 2) {
-        return ["Un seul cloud pour le moment. Connectez-en un autre pour avoir une copie.", false];
-    } else if (dirty || clouds.some(cloud => !cloud.main && !cloud.lastSuccess)) {
-        return ["Copies en attente", false];
-    }
-    return [plural(clouds.length, "À jour dans %d cloud", "À jour dans %d clouds"), false];
-}
-
-let commonDialog = null;
-
-function showCommon() {
-    const dialog = commonDialog ?? new Dialog();
-    if (!commonDialog) {
-        commonDialog = dialog;
-        dialog.done.then(() => commonDialog = null);
-    }
-    const { clouds, running, bytes, lost } = home.common;
-    const state = cloud => running === cloud.name
-        ? cloud.main ? "Vérification…" : "Copie en cours : " + (formatSize(bytes) || "0 octet")
-        : cloud.error ? el("span.error", {}, cloud.error)
-            : cloud.main ? "Original"
-                : cloud.lastSuccess ? "Copie à jour : " + timeFormat.format(cloud.lastSuccess) : "Pas encore copié";
-    dialog.show("Dossier commun", [
-        lost && el("p.warning", {}, commonSummary()[0]),
-        clouds.map(cloud => el("div", {}, el("b", {}, cloud.name), el("p.soft", {}, state(cloud)))),
-        el("p.soft.small", {}, "Modifiez ce dossier depuis MesDrives, pas dans les copies. Un fichier remplacé ou supprimé reste 30 jours dans le dossier « Corbeille » des copies. " + (onPhone()
-            ? "Les copies continuent même si vous quittez MesDrives." : "Les copies se font tant que MesDrives est ouverte.")),
-        onPhone() && el("label.check", {}, el("input", { type: "checkbox", checked: home.device.wifiOnly, onchange: event => attempt(async () => {
-            home.device.wifiOnly = event.target.checked;
-            await call("device.wifiOnly", { enabled: event.target.checked });
-        }) }), "Copier seulement en Wi-Fi"),
-        button("tonal", "Vérifier mes clés", () => {
-            dialog.close();
-            checkKeys("");
-        }, "check"),
-    ].flat(), [
-        button("text.warn", "Retirer de l'appli", async () => {
-            dialog.close();
-            if (await confirmDialog("Retirer le dossier commun ?", ["Les fichiers restent dans vos clouds, mais ils ne seront plus copiés depuis " + thisDevice() + ". Pour les revoir ici, il faudra vos deux mots de passe."], "Retirer")) {
-                await attempt(() => call("common.remove"));
-                await connectionsChanged();
-            }
-        }),
-        running
-            ? button("text", "Arrêter", () => attempt(() => call("common.stop")))
-            : button("text", "Copier maintenant", () => attempt(() => call("common.sync"))),
-        button("main", "Fermer", () => dialog.close()),
-    ]);
-}
-
-let commonTimer = 0;
-
-function commonChanged(status) {
-    const wasActive = home.common.files;
-    if (home.common.running && !status.running) {
-        // The folders of new copies have to be hidden.
-        const before = home.hidden.length;
-        refreshHome().then(() => home.hidden.length !== before && view.page !== "settings" && !searching && load(), () => {});
-    }
-    home.common = status;
-    clearTimeout(commonTimer);
-    if (status.running) {
-        // Nothing tells how much was copied, so ask from time to time.
-        commonTimer = setTimeout(async () => commonChanged(await call("common.status")), 1500);
-    }
-    if (commonDialog) {
-        showCommon();
-    }
-    if (wasActive !== status.files) {
-        render();
-    } else if (view.page === "settings" && !searching) {
-        renderSettings();
-    } else if ($("common-card")) {
-        const card = hints().find(card => card.id === "common-card");
-        card && $("common-card").replaceWith(card);
-    }
-}
-
-async function setupCommon() {
-    const waiting = toast("Vérification de vos clouds…", 0);
-    const clouds = await attempt(() => call("setup.commonClouds"));
-    waiting.remove();
-    if (!clouds) {
-        return;
-    }
-    const dialog = new Dialog();
-    if (!clouds.length) {
-        dialog.show("Dossier commun", el("p", {}, "Connectez d'abord un cloud."), [button("main", "Fermer", () => dialog.close())]);
-        return;
-    }
-    const existing = clouds.filter(cloud => cloud.hasFiles).map(cloud => cloud.cloud);
-    const failed = clouds.filter(cloud => cloud.error);
-    if (failed.length === clouds.length) {
-        dialog.show("Aucun cloud ne répond", failed.map(({ cloud, error }) => el("p", {}, el("b", {}, cloud), " : " + error)),
-            [button("text", "Fermer", () => dialog.close()), button("main", "Réessayer", () => {
-                dialog.close();
-                setupCommon();
-            })]);
-        return;
-    }
-    let choice = clouds[0].cloud;
-    // The folders with the lost passwords are kept under another name.
-    const startAgain = () => dialog.show("Repartir avec de nouveaux mots de passe ?", [
-        el("p", {}, "MesDrives crée un nouveau dossier commun. L'ancien reste dans vos clouds sous le nom « MesDrives (ancien) » : rien n'est supprimé, mais ses fichiers chiffrés ne s'ouvrent qu'avec leurs mots de passe."),
-        el("p.warning", {}, "Si " + otherDevice() + " utilise encore l'ancien dossier, ne continuez pas : exportez plutôt la configuration de cet appareil, puis importez-la ici."),
-    ], [
-        button("text", "Annuler", () => dialog.close()),
-        button("main", "Continuer", () => dialog.run(async () => passwordStep(dialog, await call("setup.common", { cloud: choice, fresh: true }), true))),
-    ]);
-    dialog.show("Dossier commun", [
-        el("p", {}, "MesDrives garde le même dossier dans tous vos clouds. Un cloud connecté plus tard reçoit aussi une copie, s'il a assez de place."),
-        failed.map(({ cloud, error }) => el("p.warning", {}, cloud + " ne répond pas : " + error + " Vous pouvez continuer : il recevra sa copie quand il répondra.")),
-        existing.length > 0 && el("p.warning", {}, "Un dossier commun existe déjà dans : " + existing.join(", ") + ". Ses fichiers seront repris. Il faudra ses deux mots de passe s'il est chiffré par MesDrives. Si " + otherDevice() + " l'utilise, choisissez le même original que là-bas. Sinon, chaque appareil remplacerait les changements de l'autre."),
-        el("p", {}, "Quel cloud garde l'original ? Vous travaillerez dans celui-ci, et les autres en reçoivent une copie."),
-        clouds.filter(cloud => !cloud.error).map(({ cloud, encrypted }) => el("label.check.choice", {},
-            el("input", { type: "radio", name: "cloud", checked: cloud === choice, onchange: () => choice = cloud }),
-            el("span", {}, cloud, el("p.soft.small", {}, encrypted ? "Pas de chiffrement en plus, ce cloud chiffre déjà vos fichiers" : "Chiffré par MesDrives avant l'envoi")))),
-    ].flat(), [
-        button("text", "Annuler", () => dialog.close()),
-        button("main", "Continuer", () => dialog.run(async () => passwordStep(dialog, await call("setup.common", { cloud: choice }), true, startAgain))),
-    ]);
 }
 
 // The configuration.

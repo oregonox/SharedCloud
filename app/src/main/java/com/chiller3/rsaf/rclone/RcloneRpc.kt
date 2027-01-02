@@ -28,6 +28,13 @@ object RcloneRpc {
     // Only for remotes that don't have (obscured) passwords themselves.
     const val CUSTOM_OPT_COMMON_PASSWORD = CUSTOM_OPT_PREFIX + "common_password"
     const val CUSTOM_OPT_COMMON_PASSWORD2 = CUSTOM_OPT_PREFIX + "common_password2"
+    // These are only used by the shared code, see common.go. The old file manager only knows the
+    // first common folder.
+    const val CUSTOM_OPT_COMMON_CLOUDS = CUSTOM_OPT_PREFIX + "common_clouds"
+    const val CUSTOM_OPT_COMMON_DELETING = CUSTOM_OPT_PREFIX + "common_deleting"
+    private const val CUSTOM_OPT_GROUP = CUSTOM_OPT_PREFIX + "group"
+    const val CUSTOM_OPT_GROUP_ROLE = CUSTOM_OPT_PREFIX + "group_role"
+    private const val CUSTOM_OPT_GROUP_NAME = CUSTOM_OPT_PREFIX + "group_name"
 
     // Keep in sync with preferences_edit_remote.xml
     private const val DEFAULT_HARD_BLOCKED = false
@@ -47,6 +54,11 @@ object RcloneRpc {
                 || key == CUSTOM_OPT_COMMON
                 || key == CUSTOM_OPT_COMMON_PASSWORD
                 || key == CUSTOM_OPT_COMMON_PASSWORD2
+                || key == CUSTOM_OPT_COMMON_CLOUDS
+                || key == CUSTOM_OPT_COMMON_DELETING
+                || key == CUSTOM_OPT_GROUP
+                || key == CUSTOM_OPT_GROUP_ROLE
+                || key == CUSTOM_OPT_GROUP_NAME
                 || key.startsWith(CUSTOM_OPT_VFS_OPTIONS_PREFIX)
 
     /**
@@ -582,10 +594,15 @@ object RcloneRpc {
     }
 
     /** Make a copy of the common folder the one that the user works in. */
-    fun setCommonMain(remote: String) = setRemoteOptions(remote, mapOf(
+    fun setCommonMain(remote: String, clouds: String?) = setRemoteOptions(remote, mapOf(
         CUSTOM_OPT_COMMON to COMMON_MAIN,
+        CUSTOM_OPT_COMMON_CLOUDS to clouds,
         CUSTOM_OPT_HARD_BLOCKED to null,
     ))
+
+    /** Change which clouds have a copy of the common folder. */
+    fun setCommonClouds(remote: String, clouds: String) =
+        setRemoteOptions(remote, mapOf(CUSTOM_OPT_COMMON_CLOUDS to clouds))
 
     /** Change what an encrypted folder or an alias refers to. */
     fun setWrappedRemote(remote: String, target: String) =

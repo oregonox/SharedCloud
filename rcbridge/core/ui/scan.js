@@ -172,7 +172,7 @@ class Scan extends Screen {
     async save() {
         const { target } = this.session;
         const place = placeOf(target);
-        const folder = home.common.files === target ? "Dossier commun" : place?.id === target ? place.name : nameOf(target);
+        const folder = place?.id === target ? place.name : nameOf(target);
         const now = new Date();
         const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(part => String(part).padStart(2, "0")).join("-");
 

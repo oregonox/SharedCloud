@@ -20,8 +20,15 @@ const (
 	optCommon          = "rsaf:common"
 	optCommonPassword  = "rsaf:common_password"
 	optCommonPassword2 = "rsaf:common_password2"
-	commonMain         = "main"
-	commonCopy         = "copy"
+	// The same for all common folders except for the first one, see common.go.
+	optGroup     = "rsaf:group"
+	optGroupRole = "rsaf:group_role"
+	optGroupName = "rsaf:group_name"
+	// These are only stored for the original.
+	optCommonClouds   = "rsaf:common_clouds"
+	optCommonDeleting = "rsaf:common_deleting"
+	commonMain        = "main"
+	commonCopy        = "copy"
 )
 
 // Called after every change.

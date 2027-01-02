@@ -13,6 +13,8 @@ import (
 
 type commonState struct {
 	Dirty bool `json:"dirty"`
+	// When something was changed the last time.
+	Changed int64 `json:"changed"`
 	// When all copies were last checked.
 	LastRun int64             `json:"lastRun"`
 	Success map[string]int64  `json:"success"`

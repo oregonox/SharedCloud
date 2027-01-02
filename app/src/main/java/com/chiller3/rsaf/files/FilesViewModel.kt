@@ -310,7 +310,7 @@ class FilesViewModel(application: Application) : AndroidViewModel(application) {
                         clouds = raw
                             // These are meant to be hidden.
                             .filterKeys { configs[it]?.hardBlockedOrDefault != true }
-                            .filterValues { !CommonFolder.isMember(it) }
+                            .filterValues { !CommonFolder.isInternal(it) }
                             .map { [name, config] ->
                                 CloudPlace(
                                     CloudStore.root(name), config["type"] ?: "", config["remote"])

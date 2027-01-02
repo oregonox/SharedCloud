@@ -61,11 +61,11 @@ function googleHint() {
         el("p", {}, "Google Photos. ", el("span", { id: "google-hint" }, googleSummary()[0])), button("", "Détails", showGoogle));
 }
 
-// Where there may not be enough space. Every cloud of the common folder needs all of
+// Where there may not be enough space. Every cloud of a common folder needs all of
 // it.
 async function missingSpace(target, bytes) {
     const place = placeOf(target);
-    const names = place?.kind === "common" ? home.common.clouds.map(cloud => cloud.name) : [place?.wrapped ? vaultCloud(place) : place?.name];
+    const names = place?.kind === "common" ? commonOf(place.group).clouds.map(cloud => cloud.name) : [place?.wrapped ? vaultCloud(place) : place?.name];
     const found = await Promise.all(names.filter(Boolean).map(async name => {
         const { free } = await call("usage", { name }).catch(() => ({}));
         return typeof free === "number" && free < bytes && name + " (" + formatSize(free) + " libres)";
@@ -87,7 +87,7 @@ function showGoogle() {
     let draft = null;
     const reset = () => draft = {
         source: "", found: null, small: [], albums: true,
-        target: home.backup?.target || (home.common.files ? childOf(home.common.files, "Photos") : ""),
+        target: home.backup?.target || (commonPlaces().length ? childOf(commonPlaces()[0].id, "Photos") : ""),
     };
     reset();
 
@@ -186,7 +186,7 @@ function showGoogle() {
             damaged > 0 && el("ul.plain", {}, bad.map(name => el("li", {}, name))),
             damaged > 0 && el("p", {}, "Téléchargez de nouveau les fichiers de Google, puis recommencez : seul ce qui manque sera copié."),
             el("p", {}, "Avant de supprimer quoi que ce soit dans Google Photos, ouvrez quelques photos d'années différentes dans MesDrives"
-                + (placeOf(target)?.kind === "common" ? " et attendez que le dossier commun soit à jour dans tous vos clouds." : ".")),
+                + (placeOf(target)?.kind === "common" ? " et attendez que le dossier commun soit à jour dans tous ses clouds." : ".")),
         ].filter(Boolean), [button("text", "Nouvelle importation", end), button("main", "Fermer", () => dialog.close())]);
     };
     const show = () => {

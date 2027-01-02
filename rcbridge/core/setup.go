@@ -52,6 +52,7 @@ type setup struct {
 	// The clouds whose common folders get another name because their passwords
 	// are lost.
 	setAside  []string
+	settings  groupSettings
 	passwords [2]string
 
 	// Waiting for a cloud that doesn't respond takes a while, so only do it once.
@@ -108,7 +109,7 @@ func (s *setup) forget() {
 	s.options = nil
 	s.passwords = [2]string{}
 	s.cloud, s.folder, s.existing, s.reconnect, s.name, s.kind = "", "", "", "", "", ""
-	s.empty, s.setAside = false, nil
+	s.empty, s.setAside, s.settings = false, nil, groupSettings{}
 }
 
 func (s *setup) start(kind string, name string, reconnect string) error {
@@ -131,7 +132,7 @@ func (s *setup) start(kind string, name string, reconnect string) error {
 func (s *setup) finish(remote string) *setupResult {
 	canVault := s.reconnect == "" && (s.kind == typeGoogle || s.kind == typeKdrive)
 	s.forget()
-	// Every cloud gets a copy of the common folder.
+	// A new cloud may have to get copies of the common folders.
 	s.app.common.request()
 	return &setupResult{Remote: remote, CanVault: canVault}
 }
@@ -142,7 +143,7 @@ func (s *setup) connect(options remoteConfig) (*setupResult, error) {
 		if err := reconnect(s.reconnect, options); err != nil {
 			return nil, err
 		}
-		s.app.common.clearError(s.reconnect)
+		s.app.common.clearErrors(s.reconnect)
 		return s.finish(s.reconnect), nil
 	}
 
@@ -504,13 +505,13 @@ func (s *setup) open(password string, password2 string) (*setupResult, error) {
 func (s *setup) useFolder(password string, password2 string, existing bool) (*setupResult, error) {
 	if s.kind == kindCommon {
 		if len(s.setAside) > 0 {
-			if err := s.app.common.setAside(s.setAside); err != nil {
+			if err := s.app.common.setAside(s.settings.Name, s.setAside); err != nil {
 				return nil, err
 			}
 			// This must not happen again if the next step fails.
 			s.setAside = nil
 		}
-		remote, err := s.app.common.create(s.cloud, s.existing, password, password2)
+		remote, err := s.app.common.create(s.settings, s.existing, password, password2)
 		if err != nil {
 			return nil, err
 		}
@@ -541,7 +542,7 @@ func (s *setup) useFolder(password string, password2 string, existing bool) (*se
 	return s.finish(remote), nil
 }
 
-// The common folder.
+// Common folders.
 
 const kindCommon = "common"
 
@@ -549,8 +550,8 @@ type commonChoice struct {
 	Cloud string `json:"cloud"`
 	// Whether the cloud encrypts everything itself.
 	Encrypted bool `json:"encrypted"`
-	// Whether there is already a common folder, for example from the phone.
-	HasFiles bool `json:"hasFiles"`
+	// The common folders that are already there, for example from the phone.
+	Found []string `json:"found"`
 	// It can't be reached right now. It gets its copy later, and it is checked
 	// then whether the passwords fit to what it already contains.
 	Error string `json:"error,omitempty"`
@@ -567,22 +568,39 @@ func commonChoices() ([]commonChoice, error) {
 	var group sync.WaitGroup
 	for i, cloud := range clouds {
 		group.Go(func() {
-			encrypted := encryptsItself(configs[cloud])
-			hasFiles, err := hasCommonFiles(cloud, encrypted)
-			choices[i] = commonChoice{cloud, encrypted, hasFiles, friendly(err)}
+			choices[i] = newCommonChoice(cloud, configs[cloud])
 		})
 	}
 	group.Wait()
-	rank := func(choice commonChoice) int {
-		if choice.Error != "" {
-			return 2
-		} else if !choice.HasFiles {
-			return 1
-		}
-		return 0
-	}
-	sort.SliceStable(choices, func(i, j int) bool { return rank(choices[i]) < rank(choices[j]) })
+	sort.SliceStable(choices, func(i, j int) bool { return choices[i].Error == "" && choices[j].Error != "" })
 	return choices, nil
+}
+
+// A cloud that doesn't respond is tried for about a minute, which is too long.
+const choiceTimeout = 20 * time.Second
+
+func newCommonChoice(cloud string, config remoteConfig) commonChoice {
+	choice := commonChoice{Cloud: cloud, Encrypted: encryptsItself(config), Found: []string{}}
+	type result struct {
+		found []string
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		found, err := foundFolders(cloud, choice.Encrypted)
+		done <- result{found, err}
+	}()
+	select {
+	case r := <-done:
+		if r.err != nil {
+			choice.Error = friendly(r.err)
+		} else {
+			choice.Found = r.found
+		}
+	case <-time.After(choiceTimeout):
+		choice.Error = "Ce cloud met trop de temps à répondre."
+	}
+	return choice
 }
 
 func (s *setup) commonChoices() ([]commonChoice, error) {
@@ -604,12 +622,11 @@ func (s *setup) currentChoices(cloud string, config remoteConfig) ([]commonChoic
 	if i < 0 || time.Since(s.choicesTime) > 10*time.Minute {
 		return commonChoices()
 	}
-	hasFiles, err := hasCommonFiles(cloud, encryptsItself(config))
-	s.choices[i].HasFiles, s.choices[i].Error = hasFiles, friendly(err)
+	s.choices[i] = newCommonChoice(cloud, config)
 	return s.choices, nil
 }
 
-func (s *setup) startCommon(cloud string, fresh bool) (*setupResult, error) {
+func (s *setup) startCommon(settings groupSettings, fresh bool) (*setupResult, error) {
 	end, err := s.begin()
 	if err != nil {
 		return nil, err
@@ -620,9 +637,14 @@ func (s *setup) startCommon(cloud string, fresh bool) (*setupResult, error) {
 	configs, err := remoteConfigs()
 	if err != nil {
 		return nil, err
-	} else if len(commonMembers(configs)) > 0 {
-		return nil, clearError("Il y a déjà un dossier commun.")
 	}
+	if settings.Name == "" {
+		settings.Name = commonName
+	}
+	if err := checkGroupName(configs, settings.Name); err != nil {
+		return nil, err
+	}
+	cloud, rule := settings.Cloud, settings.rule(configs)
 	choices, err := s.currentChoices(cloud, configs[cloud])
 	if err != nil {
 		return nil, err
@@ -637,20 +659,23 @@ func (s *setup) startCommon(cloud string, fresh bool) (*setupResult, error) {
 				return nil, clearError(cloud + " ne répond pas : " + choice.Error)
 			}
 			found = true
+		} else if !rule.allows(choice.Cloud) {
+			continue
 		}
-		if choice.HasFiles && !choice.Encrypted && (s.existing == "" || choice.Cloud == cloud) {
+		if !slices.Contains(choice.Found, settings.Name) || choice.Encrypted {
+			continue
+		}
+		if s.existing == "" || choice.Cloud == cloud {
 			s.existing = choice.Cloud
 		}
-		if choice.HasFiles && !choice.Encrypted {
-			occupied = append(occupied, choice.Cloud)
-		}
+		occupied = append(occupied, choice.Cloud)
 	}
 	if !found {
 		s.forget()
 		return nil, errNotFound
 	}
 
-	s.kind, s.cloud = kindCommon, cloud
+	s.kind, s.cloud, s.settings = kindCommon, cloud, settings
 	if fresh && s.existing != "" {
 		s.existing, s.setAside = "", occupied
 	}

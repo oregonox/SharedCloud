@@ -217,7 +217,7 @@ function otherCopies(items) {
 // For example "sur ce téléphone, dans Google Drive et dans kDrive".
 function whereText(items) {
     const places = new Set(items.filter(item => !isDevicePhoto(item))
-        .map(item => item.place.kind === "common" ? "dans le dossier commun" : "dans " + (item.place.name ?? "un cloud")));
+        .map(item => item.place.kind === "common" && !item.place.group ? "dans le dossier commun" : "dans " + (item.place.name ?? "un cloud")));
     const names = [items.some(isDevicePhoto) && "sur " + thisDevice(), ...places].filter(Boolean);
     return names.length > 1 ? names.slice(0, -1).join(", ") + " et " + names.at(-1) : names[0];
 }

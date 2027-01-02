@@ -194,8 +194,7 @@ func TestCommon(t *testing.T) {
 	a.Start()
 
 	synced := func() bool {
-		status, err := a.common.status()
-		a.noError(err)
+		status := a.commonStatus("")
 		for _, cloud := range status.Clouds {
 			if cloud.Error != "" {
 				t.Fatal(cloud.Name + ": " + cloud.Error)
@@ -206,7 +205,7 @@ func TestCommon(t *testing.T) {
 		}
 		return !status.Dirty && status.Running == ""
 	}
-	status, _ := a.common.status()
+	status := a.commonStatus("")
 	files := status.Files
 	safe := filepath.Join(a.clouds, "Safe", commonFolder, commonFiles)
 	a.wait("first copy", synced)
@@ -244,11 +243,10 @@ func TestCommon(t *testing.T) {
 
 	// Never use a copy as the original by itself.
 	a.mustCall("connection.delete", params{"name": "Un"})
-	status, err := a.common.status()
-	a.noError(err)
+	status = a.commonStatus("")
 	expect(t, status.Lost, "Un")
 	a.connect("Un", fakeCloud)
-	status, _ = a.common.status()
+	status = a.commonStatus("")
 	expect(t, status.Lost, "")
 	expect(t, status.Files, files)
 
@@ -275,8 +273,8 @@ func TestCommonSetup(t *testing.T) {
 	choices, err := commonChoices()
 	a.noError(err)
 	expect(t, len(choices), 3)
-	expect(t, choices[0], commonChoice{Cloud: "Un", HasFiles: true})
-	expect(t, choices[1], commonChoice{Cloud: "Safe", Encrypted: true})
+	expect(t, choices[1], commonChoice{Cloud: "Un", Found: []string{"Commun"}})
+	expect(t, choices[0], commonChoice{Cloud: "Safe", Encrypted: true, Found: []string{}})
 	expect(t, choices[2].Cloud, "Deux")
 	expect(t, choices[2].Error != "", true)
 	if _, message := a.call("setup.common", params{"cloud": "Deux"}); !strings.Contains(message, "ne répond pas") {
@@ -294,7 +292,7 @@ func TestCommonSetup(t *testing.T) {
 
 	a.Start()
 	a.write(a.pc+"/a.txt", "a")
-	files := a.mustCall("common.status", params{}).(map[string]any)["files"].(string)
+	files := a.commonStatus("").Files
 	expect(t, a.transfer(files, false, keepBoth, a.pc+"/a.txt").Failures, none)
 	a.common.request()
 	a.wait("copy", func() bool { _, err := os.Stat(a.clouds + "/Safe/MesDrives/Fichiers/a.txt"); return err == nil })
@@ -632,13 +630,13 @@ func TestAttached(t *testing.T) {
 	<-a.host.Wanted
 
 	expect(t, a.SyncCommon("wifi"), false)
-	status, _ := a.common.status()
+	status := a.commonStatus("")
 	expect(t, []any{status.Waiting, status.Dirty}, []any{"wifi", true})
 	a.host.Uploading["Commun-Un"] = true
 	expect(t, a.SyncCommon(""), false)
 	delete(a.host.Uploading, "Commun-Un")
 	expect(t, a.SyncCommon(""), true)
-	status, _ = a.common.status()
+	status = a.commonStatus("")
 	expect(t, []any{status.Waiting, status.Dirty}, []any{"", false})
 	a.CheckCommon()
 	expect(t, len(a.host.Wanted), 0)

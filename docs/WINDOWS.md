@@ -86,9 +86,11 @@ La colonne de gauche montre vos photos, vos dossiers chiffrés (dont le dossier 
 
 Un fichier du PC supprimé va dans la Corbeille de Windows. Une clé USB et un disque réseau n'en ont pas : la suppression y est définitive.
 
-### Le dossier commun
+### Les dossiers communs
 
-- Il se met à jour quand MesDrives est ouverte sur le PC.
+Vous pouvez en avoir plusieurs et choisir leurs clouds, comme sur le téléphone : le [guide](GUIDE.md#commun) explique comment les créer, les changer et les supprimer.
+
+- Ils se mettent à jour quand MesDrives est ouverte sur le PC.
 - Choisissez **le même original** sur le téléphone et sur le PC. Avec l'import, c'est automatique.
 - Si vous changez d'original sur le téléphone, exportez et importez de nouveau la configuration.
 - Évitez de modifier le même fichier sur les deux appareils au même moment.

@@ -25,7 +25,7 @@ function showSaved({ id, name, dir }, more = "") {
     if (dir === currentDir()) {
         load();
     } else {
-        go(home.common.files === dir ? { page: "common" } : { page: "dir", id: dir });
+        go({ page: "dir", id: dir });
     }
 }
 

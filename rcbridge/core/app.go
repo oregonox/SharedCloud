@@ -262,7 +262,7 @@ func (a *App) Busy() string {
 	case a.broken == "" && a.opened.hasChanges():
 		return "Un fichier modifié n'est pas encore enregistré dans le cloud. Si vous quittez, il sera envoyé à la prochaine ouverture de MesDrives."
 	case a.common.isRunning():
-		return "Le dossier commun est en cours de copie. Si vous quittez, la copie reprendra à la prochaine ouverture de MesDrives."
+		return "Un dossier commun est en cours de copie. Si vous quittez, la copie reprendra à la prochaine ouverture de MesDrives."
 	}
 	return ""
 }
@@ -429,8 +429,9 @@ type home struct {
 	Broken string          `json:"broken,omitempty"`
 	Device json.RawMessage `json:"device"`
 	Prefs  map[string]any  `json:"prefs"`
-	Common *commonStatus   `json:"common"`
-	Places []place         `json:"places"`
+	// All common folders.
+	Commons []commonStatus `json:"commons"`
+	Places  []place        `json:"places"`
 	// Folders whose contents are shown decrypted elsewhere.
 	Hidden []string `json:"hidden"`
 	// The details are loaded later.
@@ -451,12 +452,12 @@ func (a *App) home() (*home, error) {
 		return nil, err
 	}
 	h := &home{
-		Broken: a.broken,
-		Device: data,
-		Prefs:  a.state.get().Prefs,
-		Common: &commonStatus{Clouds: []commonCloud{}},
-		Places: append([]place{}, d.Places...),
-		Hidden: []string{},
+		Broken:  a.broken,
+		Device:  data,
+		Prefs:   a.state.get().Prefs,
+		Commons: []commonStatus{},
+		Places:  append([]place{}, d.Places...),
+		Hidden:  []string{},
 
 		Favorites: []Item{},
 		Contents:  append([]string{}, a.contents.folders()...),
@@ -473,7 +474,7 @@ func (a *App) home() (*home, error) {
 	if err != nil {
 		return nil, err
 	}
-	if h.Common, err = a.common.status(); err != nil {
+	if h.Commons, err = a.common.status(); err != nil {
 		return nil, err
 	}
 
@@ -560,13 +561,9 @@ func (a *App) renameConnection(from string, to string) error {
 		if err := renameRemote(from, to); err != nil {
 			return err
 		}
-		a.state.change(func(s *stateData) {
-			if value, ok := s.Common.Success[from]; ok {
-				s.Common.Success[to] = value
-				delete(s.Common.Success, from)
-			}
-			delete(s.Common.Errors, from)
-		})
+		if err := a.common.cloudRenamed(from, to); err != nil {
+			return err
+		}
 		a.opened.renamed(from+":", to+":")
 		a.moved(from+":", to+":")
 		return nil
@@ -586,10 +583,10 @@ func (a *App) deleteConnection(remote string) error {
 		} else if a.host.IsUploading(remote) {
 			return errUploading
 		}
-		// Copies of the common folder are useless without their cloud. The
+		// Copies of the common folders are useless without their cloud. The
 		// original is kept because it is the only one with the passwords.
-		for _, member := range commonMembers(configs) {
-			if member.cloud == remote && !member.main {
+		for _, group := range commonGroups(configs) {
+			if member := group.member(remote); member != nil && !member.main {
 				if err := deleteRemote(member.remote); err != nil {
 					return err
 				}
@@ -1278,10 +1275,10 @@ func (a *App) addHandlers() {
 		}),
 		"setup.commonClouds": with(func(none) (any, error) { return a.setup.commonChoices() }),
 		"setup.common": with(func(p struct {
-			Cloud string
+			groupSettings
 			Fresh bool
 		}) (any, error) {
-			return a.setup.startCommon(p.Cloud, p.Fresh)
+			return a.setup.startCommon(p.groupSettings, p.Fresh)
 		}),
 		"setup.create": with(func(p passwordArgs) (any, error) {
 			return a.setup.create(p.Password, p.Password2)
@@ -1304,7 +1301,15 @@ func (a *App) addHandlers() {
 			return nil, nil
 		}),
 		"common.status": with(func(none) (any, error) { return a.common.status() }),
-		"common.remove": with(func(none) (any, error) { return nil, a.common.remove() }),
+		"common.remove": with(func(p struct{ ID string }) (any, error) { return nil, a.common.remove(p.ID) }),
+		"common.delete": with(func(p struct{ ID string }) (any, error) { return a.common.deleteEverywhere(p.ID) }),
+		"common.clouds": with(func(p struct {
+			ID           string
+			Clouds       []string
+			Later, Purge bool
+		}) (any, error) {
+			return nil, a.common.setClouds(p.ID, p.Clouds, p.Later, p.Purge)
+		}),
 
 		"import.pick": with(func(none) (any, error) {
 			ids, err := a.pick("Choisir la configuration exportée", false)
