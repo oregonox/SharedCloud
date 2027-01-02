@@ -790,6 +790,7 @@ func (a *App) moved(from string, to string) {
 	a.contents.moved(from, to)
 	a.backup.moved(from, to)
 	a.offline.moved(from, to)
+	a.google.moved(from, to)
 	a.albumsMoved(from, to)
 }
 

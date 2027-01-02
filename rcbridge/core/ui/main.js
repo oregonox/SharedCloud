@@ -439,6 +439,8 @@ listen({
     contents: contentsChanged,
     backup: backupChanged,
     offline: offlineChanged,
+    thumbs: thumbsChanged,
+    google: googleChanged,
     search: () => onPhotos() ? findPhotos() : findFiles(),
     auth: authEvent,
     scanning: data => scan?.progress(data),

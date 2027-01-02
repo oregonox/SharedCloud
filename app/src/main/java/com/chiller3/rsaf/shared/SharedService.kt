@@ -30,6 +30,10 @@ enum class SharedWork {
     BACKUP,
     /** Files are downloaded for using them without a connection. */
     OFFLINE,
+    /** The photos of Google Photos are copied to a cloud. */
+    IMPORT,
+    /** Small pictures of the photos in the clouds are created. */
+    THUMBS,
 }
 
 /** Lets the shared code finish what it is doing when the app is not visible. */
@@ -43,6 +47,14 @@ class SharedService : Service() {
         private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1000L
         private const val WAKE_LOCK_RENEW_MS = 60 * 1000L
         private const val UPDATE_INTERVAL_MS = 500L
+
+        /** What happens without the user doing anything, starting with the most important. */
+        private val BACKGROUND_TITLES = linkedMapOf(
+            SharedWork.IMPORT to R.string.shared_import_title,
+            SharedWork.BACKUP to R.string.shared_backup_title,
+            SharedWork.OFFLINE to R.string.shared_offline_title,
+            SharedWork.THUMBS to R.string.shared_thumbs_title,
+        )
 
         private val handler = Handler(Looper.getMainLooper())
 
@@ -196,16 +208,12 @@ class SharedService : Service() {
             notifications.createTransferNotification(progress, cancelIntent(this))
         } else if (isWorkingOn(SharedWork.CONNECT)) {
             notifications.createAuthorizeNotification()
-        } else if (isWorkingOn(SharedWork.BACKUP) || isWorkingOn(SharedWork.OFFLINE)) {
+        } else if (BACKGROUND_TITLES.keys.any(::isWorkingOn)) {
             val [done, todo] = backgroundProgress
             notifications.createTransferNotification(
                 TransferProgress("", done, todo, 0, 0),
                 cancelBackgroundIntent(this),
-                if (isWorkingOn(SharedWork.BACKUP)) {
-                    R.string.shared_backup_title
-                } else {
-                    R.string.shared_offline_title
-                },
+                BACKGROUND_TITLES.entries.first { isWorkingOn(it.key) }.value,
             )
         } else {
             notifications.createTransferNotification(progress, cancelIntent(this))

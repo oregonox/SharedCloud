@@ -123,17 +123,15 @@ func newOffline(app *App) *offline {
 
 // The copies.
 
-// The mutex must be held.
-func (o *offline) load() error {
-	if o.store != nil {
-		return nil
-	}
-	password, err := o.app.configPassword()
+// Open an encrypted folder on the device. Its passwords come from the one of the
+// configuration, and are different for every purpose.
+func (a *App) openStore(dir string, purpose string) (fs.Fs, error) {
+	password, err := a.configPassword()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	derive := func(purpose string) (string, error) {
-		key, err := hkdf.Key(sha256.New, []byte(password), nil, "MesDrives hors connexion "+purpose, 32)
+	derive := func(number string) (string, error) {
+		key, err := hkdf.Key(sha256.New, []byte(password), nil, "MesDrives "+purpose+" "+number, 32)
 		if err != nil {
 			return "", err
 		}
@@ -141,24 +139,31 @@ func (o *offline) load() error {
 	}
 	first, err := derive("1")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	second, err := derive("2")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := os.MkdirAll(o.dir, 0o700); err != nil {
-		return err
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
 	}
-	ctx := context.Background()
 	// These are the default options, which are normally added by rclone.
-	store, err := crypt.NewFs(ctx, "hors-connexion", "", configmap.Simple{
-		"remote": o.dir, "password": first, "password2": second, "filename_encryption": "standard",
+	return crypt.NewFs(context.Background(), "hors-connexion", "", configmap.Simple{
+		"remote": dir, "password": first, "password2": second, "filename_encryption": "standard",
 		"directory_name_encryption": "true", "filename_encoding": "base32", "suffix": ".bin"})
+}
+
+// The mutex must be held.
+func (o *offline) load() error {
+	if o.store != nil {
+		return nil
+	}
+	store, err := o.app.openStore(o.dir, "hors connexion")
 	if err != nil {
 		return err
 	}
-
+	ctx := context.Background()
 	o.store, o.files = store, map[string]offlineFile{}
 	var files []offlineFile
 	data, err := readCopy(store, offlineIndex, -1)

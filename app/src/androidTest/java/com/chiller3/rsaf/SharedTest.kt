@@ -67,6 +67,8 @@ import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** The interface that is also used on Windows. The code behind it has its own tests. */
 @RunWith(AndroidJUnit4::class)
@@ -1173,6 +1175,109 @@ class SharedTest {
         } finally {
             js("savePrefs({ memories: true, checkedKeys: {}, photos: {} })")
             camera.deleteRecursively()
+        }
+    }
+
+    /** What Google creates, with the dates in separate files. */
+    private fun createTakeout(file: File) {
+        val photo = File(cloudDir, "shared-google.jpg")
+        createImage(photo)
+        val video = File(cloudDir, "shared-google.mp4")
+        createVideo(video)
+        val year = "Takeout/Google Photos/Photos de 2019"
+        ZipOutputStream(file.outputStream()).use { zip ->
+            fun add(name: String, data: ByteArray) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(data)
+                zip.closeEntry()
+            }
+            fun details(seconds: Long) =
+                """{"photoTakenTime":{"timestamp":"$seconds"}}""".toByteArray()
+            add("$year/PXL_0001.jpg", photo.readBytes())
+            add("$year/PXL_0001.jpg.supplemental-metadata.json", details(1_557_000_000))
+            add("$year/PXL_0002.mp4", video.readBytes())
+            add("$year/PXL_0002.mp4.supplemental-metadata.json", details(1_560_000_000))
+            add("Takeout/Google Photos/Vacances partagées/PXL_0001.jpg", photo.readBytes())
+        }
+        assertTrue(photo.delete())
+        assertTrue(video.delete())
+    }
+
+    @Test
+    fun importGooglePhotos() {
+        createTakeout(File(phoneDir, "takeout-20270101T000000Z-001.zip"))
+        fun value(script: String): String? {
+            js("window.testValue = null; (async () => $script)()"
+                + ".catch(error => error.message).then(value => testValue = value)")
+            waitUntil(script) { js("testValue") != null }
+            return js("testValue")
+        }
+
+        try {
+            start()
+            waitFor(VAULT)
+            tapTab("Paramètres")
+            waitFor("Importer Google Photos")
+            js("showGoogle()")
+            waitFor("Ouvrir Google Takeout")
+            screenshot("58-google")
+            tap("Choisir le dossier")
+            tap(PHONE)
+            tap("Download")
+            tap("shared-test")
+            tap("Choisir ce dossier")
+            waitFor("Recréer aussi les albums (1)")
+            tap("Choisir un dossier")
+            tap(VAULT)
+            tap("Copier ici")
+            waitFor("Importer")
+            screenshot("59-google")
+            tap("Importer")
+            waitFor("Importation terminée")
+            screenshot("60-google")
+            assertEquals(listOf("PXL_0001.jpg"), RcloneRpc.listNames("$VAULT:2019-05"))
+            assertEquals(listOf("PXL_0002.mp4"), RcloneRpc.listNames("$VAULT:2019-06"))
+            assertFalse(cloudDir.walk().any { it.name.contains("PXL") })
+            tap("Fermer")
+
+            tapTab("Photos")
+            waitFor("PXL_0001.jpg")
+            screenshot("61-importees")
+            assertEquals("\"Vacances partagées 1\"",
+                value("(await call('albums')).map(a => a.name + ' ' + a.items.length).join()"))
+
+            // The small pictures don't need the cloud anymore.
+            js("window.testPhotos = shown.filter(item => item.name.startsWith('PXL_'))")
+            assertEquals("2", js("testPhotos.length"))
+            val folder = File(cloudDir, "Coffre")
+            val hidden = File(cloudDir, "Ailleurs")
+            assertTrue(folder.renameTo(hidden))
+            assertEquals("\"384 384\"", value("""
+                (await Promise.all(testPhotos.map(async item => {
+                    const image = new Image();
+                    image.src = pictureURL("/photo", item) + "&again=1";
+                    await image.decode();
+                    return Math.min(384, Math.max(image.naturalWidth, image.naturalHeight));
+                }))).join(" ")
+            """.trim()))
+            assertTrue(hidden.renameTo(folder))
+
+            tapTab("Paramètres")
+            waitFor("Miniatures")
+            js("showThumbs()")
+            waitFor("Place maximale")
+            screenshot("62-miniatures")
+            tap("Tout effacer")
+            waitUntil("no thumbnails") { js("thumbsStatus.count") == "0" }
+            tap("Fermer")
+        } finally {
+            js("""(async () => {
+                await call("google.end");
+                for (const { id } of await call("albums")) {
+                    await call("albums.delete", { id });
+                }
+            })()""")
+            Thread.sleep(500)
         }
     }
 

@@ -136,6 +136,19 @@ func (d *dates) read(items []Item) datesResult {
 	return result
 }
 
+// Remember when a photo was taken without reading it again. This is 0 if its file
+// doesn't say anything about it.
+func (d *dates) remember(item Item, taken int64) {
+	if taken == 0 {
+		taken = -1
+	}
+	d.mutex.Lock()
+	defer d.mutex.Unlock()
+	d.load()
+	d.known[dateKey(item.Name, item.Size, item.Modified)] = taken
+	d.dirty = true
+}
+
 func (d *dates) store() {
 	d.mutex.Lock()
 	defer d.mutex.Unlock()

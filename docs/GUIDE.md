@@ -4,7 +4,9 @@
 - [Installer l'appli](#installer)
 - [Identifiant client Google](#google) : facultatif mais recommandé
 - [Voir et gérer vos fichiers](#fichiers)
+- [Importer Google Photos](#importer-google-photos)
 - [Le dossier commun](#commun)
+- [Vérifier mes clés](#cles)
 - [Premiers essais](#essais)
 - [Lire le dossier chiffré sur un PC](#pc)
 
@@ -161,7 +163,16 @@ Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifi
 
 Une photo est « sauvegardée » si l'appli trouve en ce moment la même dans un de vos clouds : même nom, même taille et, selon le type de fichier, même date. Dans ce cas, elle n'apparaît qu'une fois. Si un cloud ne répond pas, ses copies ne comptent pas. Avant d'effacer des photos du téléphone, ouvrez quand même quelques copies.
 
-La date est celle de la prise de vue : l'appli la lit dans le nom du fichier ou dans la photo elle-même. Si elle n'y est pas, c'est la date du fichier. Pour les photos des clouds, l'appli ne la lit qu'en Wi-Fi, peu à peu : certaines peuvent changer de place. Les photos des clouds sont téléchargées pour être affichées : sans Wi-Fi, cela utilise votre forfait.
+La date est celle de la prise de vue : l'appli la lit dans le nom du fichier ou dans la photo elle-même. Si elle n'y est pas, c'est la date du fichier. Pour les photos des clouds, l'appli ne la lit qu'en Wi-Fi, peu à peu : certaines peuvent changer de place. La première fois qu'une photo d'un cloud s'affiche, elle est téléchargée : sans Wi-Fi, cela utilise votre forfait.
+
+### Les miniatures
+
+Pour que vos photos s'affichent tout de suite, MesDrives garde leurs petites images sur le téléphone. Elles y sont chiffrées, comme les fichiers hors connexion.
+
+- Celles des photos qui sont encore sur le téléphone se font sans Internet, au moment de la sauvegarde.
+- Celles des photos qui ne sont que dans un cloud sont préparées peu à peu, en Wi-Fi seulement. L'appli doit pour cela télécharger chaque photo une fois : avec des milliers de photos, cela représente beaucoup de données.
+- Elles prennent 500 Mo au maximum. Quand c'est plein, les moins regardées sont effacées. Vos photos ne sont jamais touchées.
+- **Paramètres** → **Photos et fichiers** → **Miniatures** permet de changer cette limite, de mettre la préparation en pause, de tout effacer ou de ne plus rien garder.
 
 ### Faire de la place
 
@@ -197,6 +208,46 @@ Un fichier supprimé du téléphone reste 30 jours dans **Paramètres** → **Fa
 - **Si les photos n'arrivent pas** : retournez dans **Sauvegarde des photos**, le problème y est écrit. Certains téléphones bloquent les applis en arrière-plan : dans les réglages d'Android, mettez la batterie de MesDrives sur **Sans restriction**.
 
 Avant d'effacer des photos du téléphone, vérifiez toujours que quelques copies s'ouvrent. **Libérer de la place** compare ensuite chaque photo avec sa copie.
+
+### Importer Google Photos
+
+Google ne laisse pas les autres applis lire toutes vos photos. Il peut par contre vous en préparer une copie, avec son service **Google Takeout**. MesDrives la range ensuite dans le dossier de votre choix, même chiffré.
+
+**Avant de commencer**
+
+- Connectez vos clouds, créez le [dossier commun](#commun) si vous en voulez un, et [vérifiez vos clés](#cles).
+- Vérifiez la place. Chaque cloud du dossier commun reçoit toutes les photos. Google Photos et Google Drive partagent le même espace : si Google Drive fait partie du dossier commun, vos photos y seront deux fois tant que vous ne les avez pas supprimées de Google Photos.
+- Avec beaucoup de photos, faites l'importation **sur le PC** : les fichiers de Google prennent autant de place que vos photos. Le résultat est visible aussi sur le téléphone.
+
+**Étape 1 : demander la copie à Google**
+
+1. **Paramètres** → **Photos et fichiers** → **Importer Google Photos** → **Importer**, puis **Ouvrir Google Takeout**.
+2. Touchez **Tout désélectionner**, puis cochez seulement **Google Photos**.
+3. Tout en bas, **Étape suivante**. Gardez le format `.zip`. Google envoie ensuite un e-mail, parfois après quelques jours.
+4. Téléchargez **tous** les fichiers `takeout-….zip` dans un même dossier. **Ne les décompressez pas.**
+
+Google peut aussi les mettre dans Google Drive, s'il y reste assez de place. MesDrives sait les lire là-bas : rien n'est alors à télécharger vous-même.
+
+**Étape 2 : importer**
+
+1. Revenez dans **Importer Google Photos**, puis **Choisir le dossier** : celui des fichiers `.zip`. L'appli compte les photos et signale les fichiers qui semblent manquer.
+2. Choisissez où copier les photos, puis touchez **Importer**.
+
+- **Rangement** : un dossier par mois, comme pour la sauvegarde automatique, avec la date de prise de vue. Si une photo contient sa date, c'est celle-là qui compte, même si vous l'avez corrigée dans Google Photos.
+- **Doublons** : une photo déjà présente dans le dossier choisi ou dans celui de la sauvegarde n'est pas copiée de nouveau.
+- **Albums** : ils sont recréés dans MesDrives, sur cet appareil seulement.
+- **Pas importés** : la corbeille de Google Photos, les descriptions et les visages reconnus.
+- **Durée** : elle dépend surtout de la vitesse d'envoi de votre connexion, et peut atteindre plusieurs jours. Vous pouvez fermer l'appli : l'importation reprend où elle en était. Sur le téléphone, elle attend toujours le Wi-Fi.
+
+**Étape 3 : vérifier avant de supprimer**
+
+Ne supprimez rien dans Google Photos tant que :
+
+- l'appli n'affiche pas **Importation terminée** sans fichier abîmé ;
+- le dossier commun n'est pas à jour dans tous vos clouds ;
+- vous n'avez pas ouvert quelques photos et vidéos d'années différentes, sur le téléphone et sur le PC.
+
+**Attention** : si l'appli Google Photos est installée sur le téléphone, y supprimer une photo sauvegardée la supprime aussi du téléphone.
 
 ### Enregistrer depuis une autre appli
 
@@ -346,7 +397,7 @@ L'appli demande des mots de passe que vous n'avez plus ? Un ancien dossier `MesD
 
 Pour lire le dossier commun sur un PC, suivez [Lire le dossier chiffré sur un PC](#pc) avec le dossier `MesDrives` au lieu de `Coffre`. Vos fichiers sont dans `Fichiers`.
 
-<a name="essais"></a>
+<a name="cles"></a>
 
 ## Vérifier mes clés
 
@@ -357,6 +408,8 @@ Un dossier chiffré ne s'ouvre qu'avec ses deux mots de passe. Si vous changez d
 3. L'appli répond **C'est bon**, ou dit lequel est faux.
 
 Tout se passe sur l'appareil : rien n'est envoyé, et l'appli ne retient que la date de la vérification. Si vous ne retrouvez pas les bons mots de passe, ne retirez surtout pas le dossier de l'appli. Copiez ses fichiers ailleurs, créez un nouveau dossier chiffré en notant bien ses mots de passe, puis remettez-y les fichiers.
+
+<a name="essais"></a>
 
 ## Premiers essais
 

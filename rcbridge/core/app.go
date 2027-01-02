@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -62,9 +63,15 @@ type App struct {
 	contents *contents
 	backup   *backup
 	offline  *offline
+	thumbs   *thumbs
+	google   *google
 	trash    *trash
 	media    *media
 	dates    *dates
+
+	// New photos that are being copied or were just copied. Nothing else may use
+	// their names because two things could be adding photos at the same time.
+	reserved reservedNames
 
 	handlers map[string]func(json.RawMessage) (any, error)
 
@@ -110,6 +117,8 @@ func NewApp(dir string, host Host, docs Documents) (*App, error) {
 	a.contents = newContents(a)
 	a.backup = newBackup(a)
 	a.offline = newOffline(a)
+	a.thumbs = newThumbs(a)
+	a.google = newGoogle(a)
 	a.trash = &trash{app: a}
 	a.media = &media{app: a}
 	// Only if the app was closed by force.
@@ -149,6 +158,8 @@ func (a *App) startReading() {
 	a.contents.start()
 	a.backup.worker.start()
 	a.offline.worker.start()
+	a.google.worker.start()
+	time.AfterFunc(thumbDelay, a.thumbs.worker.start)
 	a.arrange()
 }
 
@@ -157,7 +168,7 @@ func (a *App) arrange() {
 	s := a.state.get()
 	input, _ := json.Marshal(params{
 		"photos":  s.Backup.Enabled,
-		"files":   len(s.Offline) > 0,
+		"files":   len(s.Offline) > 0 || s.Google.Active,
 		"metered": s.Backup.Enabled && s.Backup.Mobile || len(s.Offline) > 0 && s.OfflineMobile,
 	})
 	// Not every system can do that.
@@ -171,13 +182,21 @@ func (a *App) RunBackground() bool {
 		return true
 	}
 	photos := a.backup.worker.runNow()
-	return a.offline.worker.runNow() && photos
+	files := a.offline.worker.runNow()
+	google := a.google.worker.runNow()
+	// These can wait, so this is no reason for trying it again soon.
+	if a.thumbs.worker.isOld(thumbInterval) {
+		a.thumbs.worker.runNow()
+	}
+	return photos && files && google
 }
 
 // StopBackground interrupts RunBackground.
 func (a *App) StopBackground() {
 	a.backup.worker.stop()
 	a.offline.worker.stop()
+	a.thumbs.worker.stop()
+	a.google.worker.stop()
 }
 
 // CancelBackground is for the user. It also prevents that this starts again
@@ -185,6 +204,8 @@ func (a *App) StopBackground() {
 func (a *App) CancelBackground() {
 	a.backup.cancel()
 	a.offline.cancel()
+	a.thumbs.cancel()
+	a.google.cancel()
 }
 
 // Stop ends everything that Start has started. This is only needed if the whole
@@ -203,6 +224,8 @@ func (a *App) Stop() {
 	a.contents.close()
 	a.backup.worker.close()
 	a.offline.worker.close()
+	a.thumbs.worker.close()
+	a.google.worker.close()
 	syncs := !a.attached && a.broken == ""
 	if syncs {
 		a.common.close()
@@ -216,6 +239,8 @@ func (a *App) Stop() {
 		a.contents.wait()
 		a.backup.worker.wait()
 		a.offline.worker.wait()
+		a.thumbs.worker.wait()
+		a.google.worker.wait()
 		close(done)
 	}()
 	// Everything continues the next time the app is opened.
@@ -319,6 +344,7 @@ func (a *App) reset() error {
 	a.broken = ""
 	a.contents.reset()
 	a.offline.reset()
+	a.thumbs.clear()
 	a.startReading()
 	go a.opened.loop()
 	go a.common.loop()
@@ -414,6 +440,9 @@ type home struct {
 	// What is kept on the device.
 	Offline []favorite    `json:"offline"`
 	Backup  *backupStatus `json:"backup"`
+	Google  *googleStatus `json:"google"`
+	// Whether small pictures are kept on the device.
+	Thumbs bool `json:"thumbs"`
 }
 
 func (a *App) home() (*home, error) {
@@ -433,6 +462,8 @@ func (a *App) home() (*home, error) {
 		Contents:  append([]string{}, a.contents.folders()...),
 		Offline:   append([]favorite{}, a.state.get().Offline...),
 		Backup:    a.backup.getStatus(),
+		Google:    a.google.getStatus(),
+		Thumbs:    a.thumbs.isOn() && a.broken == "",
 	}
 	if a.broken != "" {
 		return h, nil
@@ -781,25 +812,28 @@ type Resource struct {
 // Load returns what the window needs for showing the interface. The ID is only
 // used for pictures.
 func (a *App) Load(path string, id string) (*Resource, error) {
-	return a.load(context.Background(), path, id)
+	return a.LoadPicture(path, id, 0, 0)
 }
 
-func (a *App) load(ctx context.Context, path string, id string) (*Resource, error) {
+// LoadPicture does the same for something in a list. The size and the date of the
+// file are needed for finding the picture on the device.
+func (a *App) LoadPicture(path string, id string, size int64, modified int64) (*Resource, error) {
+	return a.load(context.Background(), path, id, Item{Size: size, Modified: modified})
+}
+
+func (a *App) load(ctx context.Context, path string, id string, item Item) (*Resource, error) {
 	switch path {
 	case "/image":
 		return a.image(ctx, id)
 	case "/thumbnail":
-		return a.picture(id, thumbnailSize)
+		if !a.pictures {
+			return nil, errNotFound
+		}
+		return a.listPicture(ctx, id, thumbnailSize, item)
 	case "/photo":
-		if a.pictures {
-			return a.picture(id, photoSize)
-		}
-		return a.smallImage(ctx, id, photoSize)
+		return a.listPicture(ctx, id, photoSize, item)
 	case "/cover":
-		if a.pictures {
-			return a.picture(id, coverSize)
-		}
-		return a.smallImage(ctx, id, coverSize)
+		return a.listPicture(ctx, id, coverSize, item)
 	case "/scan":
 		return a.scanner.picture(id)
 	case "/pdf":
@@ -864,8 +898,10 @@ func (a *App) picture(id string, size int) (*Resource, error) {
 	if err == nil && len(data) == 0 {
 		err = errNotFound
 	}
-	return &Resource{http.DetectContentType(data), data}, err
+	return pictureResource(data), err
 }
+
+func pictureResource(data []byte) *Resource { return &Resource{http.DetectContentType(data), data} }
 
 // ServeHTTP does the same as Load for windows that use HTTP internally.
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -877,7 +913,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.serveMedia(w, r)
 		return
 	}
-	resource, err := a.load(r.Context(), r.URL.Path, r.URL.Query().Get("id"))
+	query := r.URL.Query()
+	size, _ := strconv.ParseInt(query.Get("size"), 10, 64)
+	modified, _ := strconv.ParseInt(query.Get("v"), 10, 64)
+	resource, err := a.load(r.Context(), r.URL.Path, query.Get("id"), Item{Size: size, Modified: modified})
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -1165,6 +1204,34 @@ func (a *App) addHandlers() {
 			a.offline.cancel()
 			return nil, nil
 		}),
+		"google.open": with(func(none) (any, error) { return nil, a.host.OpenURL(takeoutURL) }),
+		"google.look": with(func(p struct{ Source string }) (any, error) { return a.google.look(p.Source) }),
+		"google.start": with(func(p struct {
+			Source, Target string
+			Albums         bool
+		}) (any, error) {
+			return a.google.start(p.Source, p.Target, p.Albums)
+		}),
+		"google.run": with(func(none) (any, error) {
+			a.google.request()
+			return nil, nil
+		}),
+		"google.stop": with(func(none) (any, error) {
+			a.google.cancel()
+			return nil, nil
+		}),
+		"google.end": with(func(none) (any, error) { return a.google.end(), nil }),
+		"thumbs":     with(func(none) (any, error) { return a.thumbs.getStatus(), nil }),
+		"thumbs.set": with(func(p thumbsState) (any, error) { return a.thumbs.set(p) }),
+		"thumbs.run": with(func(none) (any, error) {
+			a.thumbs.request()
+			return nil, nil
+		}),
+		"thumbs.stop": with(func(none) (any, error) {
+			a.thumbs.cancel()
+			return nil, nil
+		}),
+		"thumbs.clear": with(func(none) (any, error) { return a.thumbs.empty(), nil }),
 		// The user has opened the app again.
 		"resumed": with(func(none) (any, error) {
 			a.contents.check()
@@ -1172,6 +1239,9 @@ func (a *App) addHandlers() {
 			a.backup.worker.request()
 			if a.offline.worker.isOld(offlineFreshTime) {
 				a.offline.worker.request()
+			}
+			if a.thumbs.worker.isOld(thumbInterval) {
+				a.thumbs.worker.request()
 			}
 			return nil, nil
 		}),

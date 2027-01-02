@@ -169,7 +169,7 @@ class SharedCore private constructor(private val context: Context) : Host {
                         totalBytes = progress.getLong("totalBytes"),
                     ))
                 }
-                "backup", "offline" -> {
+                "backup", "offline", "thumbs", "google" -> {
                     val status = JSONObject(data)
                     if (status.getBoolean("running")) {
                         SharedService.publishBackground(status.getInt("done"), status.getInt("todo"))
@@ -210,6 +210,8 @@ class SharedCore private constructor(private val context: Context) : Host {
             "connect" -> SharedWork.CONNECT
             "backup" -> SharedWork.BACKUP
             "offline" -> SharedWork.OFFLINE
+            "import" -> SharedWork.IMPORT
+            "thumbs" -> SharedWork.THUMBS
             else -> SharedWork.TRANSFER
         },
         active,

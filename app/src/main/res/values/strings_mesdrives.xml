@@ -266,6 +266,8 @@
     <string name="shared_receive_label">Save in MesDrives</string>
     <string name="shared_backup_title">Backing up photos</string>
     <string name="shared_offline_title">Downloading offline files</string>
+    <string name="shared_import_title">Importing Google Photos</string>
+    <string name="shared_thumbs_title">Preparing thumbnails</string>
     <string name="shared_error_classic">This only works with the new interface. You can choose it in the settings of MesDrives.</string>
     <string name="shared_error_receive">MesDrives has no access to this file.</string>
 </resources>

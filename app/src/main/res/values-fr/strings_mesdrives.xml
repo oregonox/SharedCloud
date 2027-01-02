@@ -275,6 +275,8 @@
     <string name="shared_receive_label">Enregistrer dans MesDrives</string>
     <string name="shared_backup_title">Sauvegarde des photos</string>
     <string name="shared_offline_title">Téléchargement des fichiers hors connexion</string>
+    <string name="shared_import_title">Importation de Google Photos</string>
+    <string name="shared_thumbs_title">Préparation des miniatures</string>
     <string name="shared_error_classic">Cela fonctionne seulement avec le nouvel affichage. Choisissez-le dans les réglages de MesDrives.</string>
     <string name="shared_error_receive">MesDrives n\'a pas accès à ce fichier.</string>
 </resources>

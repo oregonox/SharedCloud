@@ -38,13 +38,21 @@ const (
 
 var photoExtensions, videoExtensions = map[string]bool{}, map[string]bool{}
 
+// Files of these types practically never have the same size by accident. Keep this
+// in sync with photos.js.
+var compressedTypes = map[string]bool{}
+
 func init() {
 	for _, ext := range strings.Fields(`arw avif bmp cr2 cr3 dng gif heic heif jfif jpeg jpg nef orf png
 		raf rw2 webp`) {
 		photoExtensions[ext] = true
 	}
+	for _, ext := range strings.Fields("avif gif heic heif jfif jpeg jpg png webp") {
+		compressedTypes[ext] = true
+	}
 	for _, ext := range strings.Fields("3gp avi m4v mkv mov mp4 mpg mts webm") {
 		videoExtensions[ext] = true
+		compressedTypes[ext] = true
 	}
 }
 
@@ -307,9 +315,6 @@ type backupRun struct {
 	b     *backup
 	state backupState
 	rb    *rcbridge.RbTransfer
-	zone  *time.Location
-	// The folders in the cloud.
-	dirs map[string]*targetNames
 
 	mutex    sync.Mutex
 	failures []transferFailure
@@ -344,8 +349,7 @@ func (b *backup) run(ctx context.Context) bool {
 		waiting = "wifi"
 	}
 	r := &backupRun{
-		b: b, state: state, rb: rcbridge.RbNewTransfer(), zone: b.app.zone(), dirs: map[string]*targetNames{},
-		failures: []transferFailure{},
+		b: b, state: state, rb: rcbridge.RbNewTransfer(), failures: []transferFailure{},
 	}
 	defer r.rb.Cancel()
 	todo, complete := r.find(ctx)
@@ -446,27 +450,15 @@ func (r *backupRun) find(ctx context.Context) ([]Item, bool) {
 
 // Returns whether everything was copied.
 func (r *backupRun) copyAll(ctx context.Context, todo []Item) bool {
-	if r.state.Target == "" {
-		r.fail("", clearError("Le dossier de sauvegarde a été supprimé. Choisissez-en un autre."))
-		return false
-	}
-	if configs, err := remoteConfigs(); err == nil && configs[remoteOf(r.state.Target)] == nil {
-		r.fail(remoteOf(r.state.Target), clearError("Ce cloud n'est plus connecté. Reconnectez-le ou choisissez un autre dossier."))
-		return false
-	}
-	forget(r.state.Target)
-	items, err := until(ctx, func() ([]Item, error) { return list(r.state.Target) })
+	months, err := r.b.app.openMonths(ctx, r.state.Target)
 	if ctx.Err() != nil {
 		return false
 	}
 	if err != nil {
-		if isNotFound(err) {
-			err = clearError("Ce dossier n'existe plus. Choisissez-en un autre.")
-		}
-		r.fail(nameOf(r.state.Target), err)
+		r.fail(strings.TrimSuffix(nameOf(r.state.Target), ":"), err)
 		return false
 	}
-	months := newTargetNames(r.state.Target, items)
+	defer months.close()
 
 	type job struct {
 		item   Item
@@ -497,7 +489,7 @@ func (r *backupRun) copyAll(ctx context.Context, todo []Item) bool {
 			incomplete.Store(true)
 			break
 		}
-		target, err := r.prepare(ctx, item, months)
+		target, err := months.prepare(ctx, item, false)
 		if err != nil {
 			incomplete.Store(true)
 			if ctx.Err() == nil {
@@ -513,25 +505,108 @@ func (r *backupRun) copyAll(ctx context.Context, todo []Item) bool {
 	}
 	close(next)
 	group.Wait()
-	for dir := range r.dirs {
-		forget(dir)
-	}
 	return !incomplete.Load()
 }
 
-// Get the ID for a new file. It is empty if the file is already there.
-func (r *backupRun) prepare(ctx context.Context, item Item, months *targetNames) (string, error) {
-	month := time.UnixMilli(item.Modified).In(r.zone).Format("2006-01")
-	dir := childID(r.state.Target, month)
-	names := r.dirs[dir]
+// The lists of files that were read before don't contain these. They can be forgotten
+// as soon as nobody uses such a list anymore.
+type reservedNames struct {
+	mutex sync.Mutex
+	users int
+	ids   map[string]bool
+}
+
+func (r *reservedNames) open() {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.users++
+}
+
+func (r *reservedNames) close() {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	if r.users--; r.users == 0 {
+		r.ids = nil
+	}
+}
+
+func (r *reservedNames) has(id string) bool {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	return r.ids[id]
+}
+
+func (r *reservedNames) set(id string, reserved bool) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	if !reserved {
+		delete(r.ids, id)
+		return
+	}
+	if r.ids == nil {
+		r.ids = map[string]bool{}
+	}
+	r.ids[id] = true
+}
+
+// Names like "image.jpg" are used for many different photos.
+func isSpecificName(name string) bool {
+	digits := 0
+	for _, r := range name {
+		if r >= '0' && r <= '9' {
+			digits++
+		}
+	}
+	return digits >= 4
+}
+
+// A folder in a cloud with a folder for every month.
+type monthFolders struct {
+	app    *App
+	target string
+	zone   *time.Location
+	months *targetNames
+	dirs   map[string]*targetNames
+}
+
+func (a *App) openMonths(ctx context.Context, target string) (_ *monthFolders, err error) {
+	a.reserved.open()
+	defer func() {
+		if err != nil {
+			a.reserved.close()
+		}
+	}()
+	if target == "" {
+		return nil, clearError("Le dossier de sauvegarde a été supprimé. Choisissez-en un autre.")
+	}
+	if configs, err := remoteConfigs(); err == nil && configs[remoteOf(target)] == nil {
+		return nil, clearError("Ce cloud n'est plus connecté. Reconnectez-le ou choisissez un autre dossier.")
+	}
+	forget(target)
+	items, err := until(ctx, func() ([]Item, error) { return list(target) })
+	if isNotFound(err) {
+		err = clearError("Ce dossier n'existe plus. Choisissez-en un autre.")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &monthFolders{a, target, a.zone(), newTargetNames(target, items), map[string]*targetNames{}}, nil
+}
+
+// Get the ID for a new file. It is empty if the file is already there, unless it
+// is certain that it isn't.
+func (m *monthFolders) prepare(ctx context.Context, item Item, isNew bool) (string, error) {
+	month := time.UnixMilli(item.Modified).In(m.zone).Format("2006-01")
+	dir := childID(m.target, month)
+	names := m.dirs[dir]
 	if names == nil {
 		var items []Item
-		if existing := months.find(month); existing == nil {
-			created, err := until(ctx, func() (Item, error) { return createDir(r.state.Target, month) })
+		if existing := m.months.find(month); existing == nil {
+			created, err := until(ctx, func() (Item, error) { return createDir(m.target, month) })
 			if err != nil {
 				return "", err
 			}
-			months.add(created)
+			m.months.add(created)
 		} else if !existing.Dir {
 			return "", errTypeConflict
 		} else {
@@ -542,25 +617,38 @@ func (r *backupRun) prepare(ctx context.Context, item Item, months *targetNames)
 			}
 		}
 		names = newTargetNames(dir, items)
-		r.dirs[dir] = names
+		m.dirs[dir] = names
 	}
 
 	name := names.convert(item.Name)
 	isSame := func(other *Item) bool {
 		diff := other.Modified - item.Modified
-		return !other.Dir && other.Size == item.Size && diff <= backupTolerance && diff >= -backupTolerance
+		return !isNew && !other.Dir && other.Size == item.Size &&
+			(diff <= backupTolerance && diff >= -backupTolerance || compressedTypes[extension(name)] && isSpecificName(name))
 	}
 	unique := uniqueFileName(name, false, func(name string) bool {
-		other := names.find(name)
-		return other != nil && !isSame(other)
+		if other := names.find(name); other != nil {
+			return !isSame(other)
+		}
+		return m.app.reserved.has(childID(dir, name))
 	})
 	if names.find(unique) != nil {
-		// It was copied before, but the list of copied files got lost.
+		// It was copied before, but the list of copied files got lost. Or it comes
+		// from Google Photos, where the time is a bit different.
 		return "", nil
 	}
 	// The size is only set for what is really there.
 	names.add(Item{Name: unique, Size: -1})
-	return childID(dir, unique), nil
+	id := childID(dir, unique)
+	m.app.reserved.set(id, true)
+	return id, nil
+}
+
+func (m *monthFolders) close() {
+	m.app.reserved.close()
+	for dir := range m.dirs {
+		forget(dir)
+	}
 }
 
 func (r *backupRun) copy(item Item, target string) error {
@@ -570,6 +658,7 @@ func (r *backupRun) copy(item Item, target string) error {
 	}
 	defer in.Close()
 	if err := r.rb.UploadFrom(in, target, item.Modified); err != nil {
+		r.b.app.reserved.set(target, false)
 		return err
 	}
 	current, err := statLocal(item.ID)
@@ -577,8 +666,11 @@ func (r *backupRun) copy(item Item, target string) error {
 		// It was still being written. This copy is useless, and there was nothing
 		// with this name before.
 		removeFromCloud(target)
+		r.b.app.reserved.set(target, false)
 		return clearError("Ce fichier a changé pendant la copie. Il sera copié plus tard.")
 	}
 	r.b.remember(item)
+	// The photo may be deleted from the device later.
+	r.b.app.thumbs.addFrom(context.Background(), item.ID, item)
 	return nil
 }

@@ -78,6 +78,8 @@ La colonne de gauche montre vos photos, vos dossiers chiffrés (dont le dossier 
 - **Favoris** : clic droit sur un fichier ou un dossier, puis **Ajouter aux favoris**. Ils sont réunis dans **Favoris**, en haut de la colonne de gauche.
 - **Hors connexion** : clic droit sur un fichier ou un dossier d'un cloud, puis **Garder hors connexion**. Sans Internet, il s'ouvre en lecture seule. Les copies sont chiffrées sur le PC.
 - **Sauvegarde des photos** : dans les **Paramètres**, choisissez les dossiers du PC à copier et le cloud ou le dossier chiffré qui les reçoit. La copie se fait quand MesDrives est ouvert, et ne supprime jamais rien.
+- **Importer Google Photos** : dans les **Paramètres**, partie **Photos et fichiers**. Les étapes sont écrites dans la fenêtre et détaillées dans le [guide](GUIDE.md#importer-google-photos). Le PC est le meilleur endroit pour le faire quand il y a beaucoup de photos. Laissez MesDrives ouvert et empêchez la mise en veille ; si vous fermez, l'importation reprend à la prochaine ouverture.
+- **Miniatures** : les petites images des photos de vos clouds sont gardées sur le PC, chiffrées, pour s'afficher tout de suite. Les **Paramètres** permettent de changer la place qu'elles prennent ou de les effacer.
 - **Tout le reste** : clic droit.
 - **Rechercher** : en haut à droite, ou Ctrl+F. **Partout** cherche dans vos clouds et dans les dossiers habituels du PC. Pour chercher dans un disque entier, ouvrez-le d'abord. Pour chercher aussi dans le texte des documents, choisissez les dossiers à lire dans **Paramètres** → **Chercher dans le contenu**.
 - **Trier** : cliquez sur le nom d'une colonne, ou sur le bouton de tri.

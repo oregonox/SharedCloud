@@ -266,8 +266,10 @@ class SharedPage(
                 // This function is only called for one request at a time. A photo in a cloud
                 // would block everything else, but streams are read at the same time. The
                 // page recognizes the real type of a picture by itself.
+                val size = url.getQueryParameter("size")?.toLongOrNull() ?: 0
+                val modified = url.getQueryParameter("v")?.toLongOrNull() ?: 0
                 return respond(200, "OK", "image/jpeg", PictureStream {
-                    SharedCore.get(activity).app.load(path, id).data
+                    SharedCore.get(activity).app.loadPicture(path, id, size, modified).data
                 })
             }
 

@@ -30,6 +30,8 @@ Ce qui change par rapport à RSAF :
 * gros fichiers et doublons, dans tous les clouds ;
 * corbeille de 30 jours pour les fichiers du téléphone ;
 * sauvegarde automatique des nouvelles photos vers un cloud ou un dossier chiffré ;
+* importation de Google Photos à partir des fichiers de Google Takeout, avec les dates, les albums et sans doublons ;
+* miniatures chiffrées gardées sur l'appareil, pour afficher tout de suite les photos des clouds ;
 * fichiers et dossiers gardés hors connexion, dans des copies chiffrées sur l'appareil ;
 * enregistrement de ce que les autres applis partagent, directement dans un dossier, même chiffré (téléphone) ;
 * scanner de documents : photo, redressement automatique, PDF de plusieurs pages enregistré directement dans un dossier, même chiffré (téléphone) ;

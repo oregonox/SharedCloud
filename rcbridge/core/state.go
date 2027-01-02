@@ -31,6 +31,9 @@ type stateData struct {
 	Backup        backupState `json:"backup"`
 	Common        commonState `json:"common"`
 	Albums        []album     `json:"albums"`
+	Thumbs        thumbsState `json:"thumbs"`
+	// What comes from Google Photos, see takeout.go.
+	Google googleState `json:"google"`
 }
 
 func newCommonState() commonState {
@@ -73,6 +76,7 @@ func (s *state) get() stateData {
 	data.Contents = slices.Clone(data.Contents)
 	data.Offline = slices.Clone(data.Offline)
 	data.Backup.Sources = slices.Clone(data.Backup.Sources)
+	data.Google.Bad = slices.Clone(data.Google.Bad)
 	data.Common.Success = maps.Clone(data.Common.Success)
 	data.Common.Errors = maps.Clone(data.Common.Errors)
 	return data

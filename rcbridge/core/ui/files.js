@@ -857,7 +857,7 @@ function hints() {
                 render();
             }), button("", "Choisir", accessDialog)));
     }
-    cards.push(...[memoryCards(), activeFilters(), backupHint(), offlineHint(), photoHint(), albumHint(), cleanHint(), trashHint()].filter(Boolean));
+    cards.push(...[memoryCards(), activeFilters(), backupHint(), googleHint(), offlineHint(), photoHint(), albumHint(), cleanHint(), trashHint()].filter(Boolean));
     if (view.page === "common") {
         const [text, bad] = commonSummary();
         cards.push(el("div.card" + (bad ? ".bad" : ""), { id: "common-card" }, icon("sync"), el("p", {}, text),
@@ -887,6 +887,31 @@ function itemIcon(item) {
     return item.dir ? "folder" : isImage(item) ? "image" : isVideo(item) ? "video" : "file";
 }
 
+// The size and the date are needed for finding pictures that are kept on the device,
+// see thumbs.go.
+const pictureURL = (path, item) => path + "?v=" + (item.modified || 0) + "&size=" + Math.max(0, item.size || 0) + "&id=" + encodeURIComponent(item.id);
+
+// The small picture of a photo in a cloud is often there much earlier than the
+// large one.
+function showPicture(image, item, path) {
+    if (path !== "/cover" || isLocal(item.id) || !home.thumbs) {
+        image.src = pictureURL(path, item);
+        return;
+    }
+    const small = pictureURL("/photo", item);
+    image.src = small;
+    image.addEventListener("load", () => {
+        image.isReady = true;
+        // The image doesn't change until the other one is completely loaded.
+        const fail = image.onerror;
+        image.onerror = () => {
+            image.onerror = fail;
+            image.src = small;
+        };
+        image.src = pictureURL(path, item);
+    }, { once: true });
+}
+
 // Loading a thumbnail again would let it flicker, so the elements are reused.
 const thumbnails = new Map();
 
@@ -900,7 +925,7 @@ function thumbnail(item, path = "/thumbnail") {
             image.failed = true;
             image.replaceWith(icon(itemIcon(item)));
         };
-        image.src = path + "?v=" + item.modified + "&id=" + encodeURIComponent(item.id);
+        showPicture(image, item, path);
     }
     // The ones that weren't needed for the longest time come first.
     thumbnails.delete(key);

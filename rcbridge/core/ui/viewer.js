@@ -14,7 +14,7 @@ const isShowable = item => isImage(item) || isVideo(item);
 function loadedPicture(item) {
     for (const path of ["/cover", "/photo", "/thumbnail"]) {
         const image = thumbnails.get(path + "?" + item.id + "?" + item.modified);
-        if (image?.complete && image.naturalWidth) {
+        if ((image?.complete || image?.isReady) && image.naturalWidth) {
             const canvas = el("canvas", { width: image.naturalWidth, height: image.naturalHeight });
             canvas.getContext("2d").drawImage(image, 0, 0);
             return canvas;
@@ -60,7 +60,7 @@ class Slide {
     async show(path) {
         const image = el("img", { alt: this.item.name, draggable: false });
         this.images.push(image);
-        image.src = path + "?id=" + encodeURIComponent(this.item.id);
+        image.src = pictureURL(path, this.item);
         try {
             await image.decode();
         } catch {

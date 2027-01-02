@@ -154,26 +154,100 @@ func (a *App) LoadMedia(id string, size int64, start int64) ([]byte, error) {
 		return nil, errNotFound
 	}
 	data := make([]byte, min(MediaPart, size-start))
+	if err := a.media.read(id, start, data); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
 
-	s := a.media.take(id, start)
+func (m *media) read(id string, start int64, data []byte) error {
+	s := m.take(id, start)
 	if s != nil {
 		if err := s.read(start, data); err == nil {
-			a.media.keep(s)
-			return data, nil
+			m.keep(s)
+			return nil
 		}
 		// The connection may have been closed in the meantime.
 		s.close()
 	}
-	s, err := a.media.open(id, start)
+	s, err := m.open(id, start)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := s.read(start, data); err != nil {
 		s.close()
+		return err
+	}
+	m.keep(s)
+	return nil
+}
+
+func (m *media) close() {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	for _, s := range m.streams {
+		s.timer.Stop()
+		s.close()
+	}
+	m.streams = nil
+}
+
+// Reads any part of a large file. This only needs a new request when jumping to
+// another position, so reading from the beginning to the end needs a single one.
+type partReader struct {
+	media *media
+	id    string
+	size  int64
+
+	mutex sync.Mutex
+	// The last ones that were used come last.
+	parts []filePart
+}
+
+type filePart struct {
+	start int64
+	data  []byte
+}
+
+const maxParts = 4
+
+func (r *partReader) part(start int64) ([]byte, error) {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	for i, part := range r.parts {
+		if part.start == start {
+			r.parts = append(slices.Delete(r.parts, i, i+1), part)
+			return part.data, nil
+		}
+	}
+	data := make([]byte, min(MediaPart, r.size-start))
+	if err := r.media.read(r.id, start, data); err != nil {
 		return nil, err
 	}
-	a.media.keep(s)
+	if len(r.parts) == maxParts {
+		r.parts = slices.Delete(r.parts, 0, 1)
+	}
+	r.parts = append(r.parts, filePart{start, data})
 	return data, nil
+}
+
+// ReadAt implements io.ReaderAt.
+func (r *partReader) ReadAt(p []byte, off int64) (int, error) {
+	n := 0
+	for n < len(p) {
+		if off < 0 || off >= r.size {
+			return n, io.EOF
+		}
+		start := off / MediaPart * MediaPart
+		data, err := r.part(start)
+		if err != nil {
+			return n, err
+		}
+		count := copy(p[n:], data[off-start:])
+		n += count
+		off += int64(count)
+	}
+	return n, nil
 }
 
 // MediaStart returns the position that is wanted by the Range header.

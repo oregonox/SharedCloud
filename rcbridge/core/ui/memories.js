@@ -63,16 +63,17 @@ const memoryImages = new Map();
 
 function memoryImage(item) {
     const path = isVideo(item) ? "/photo" : "/cover";
-    const src = path + "?v=" + item.modified + "&id=" + encodeURIComponent(item.id);
-    let image = memoryImages.get(src);
+    const key = pictureURL(path, item);
+    let image = memoryImages.get(key);
     if (!image) {
-        image = el("img", { alt: "", draggable: false, src });
+        image = el("img", { alt: "", draggable: false });
         image.onerror = () => {
-            memoryImages.delete(src);
+            memoryImages.delete(key);
             image.replaceWith(icon(itemIcon(item)));
         };
         memoryImages.size > 30 && memoryImages.clear();
-        memoryImages.set(src, image);
+        memoryImages.set(key, image);
+        showPicture(image, item, path);
     }
     return image;
 }
