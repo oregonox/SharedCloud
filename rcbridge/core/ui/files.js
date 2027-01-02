@@ -250,6 +250,9 @@ function renderSidebar() {
 // Whether there is nothing above the current page.
 function atTop() {
     const dir = currentDir();
+    if (onPhotos() && view.id) {
+        return false;
+    }
     // Other pages can also open the settings.
     return !searching && !(currentTab() === "settings" && past.length) && !isCleaning() && view.page !== "trash" && (!dir || placeOf(dir)?.id === dir);
 }
@@ -262,6 +265,7 @@ function renderTop() {
     document.body.classList.toggle("searching", !!searching);
     document.body.classList.toggle("wall", onPhotos());
     document.body.classList.toggle("by-year", onYears());
+    document.body.classList.toggle("photo-dirs", onFolders());
     document.body.classList.toggle("selecting", selection.size > 0);
     onPhotos() || leaveWall();
     const items = small ? selectedItems() : [];
@@ -404,7 +408,7 @@ function renderCrumbs() {
     }
     crumbs.replaceChildren(...parts);
     crumbs.scrollLeft = crumbs.scrollWidth;
-    $("back").disabled = !past.length && !searching;
+    $("back").disabled = !past.length && !searching && !(onPhotos() && view.id);
 }
 
 // Navigation.
@@ -418,12 +422,24 @@ function go(target, remember = true) {
         // This page only explains how to create one.
         target = vaultPages()[0] ?? target;
     }
-    if (remember && (target.page !== view.page || target.id !== view.id)) {
+    const isPart = onPhotos() && target.page === "photos" && target.id !== view.id;
+    if (remember && !isPart && (target.page !== view.page || target.id !== view.id)) {
         past.push({ ...view, scroll: searching ? 0 : $("content").scrollTop });
         past = past.slice(-100);
     }
     stopSearch(false);
     leaveCleaning(target);
+    if (isPart) {
+        // All photos are already known.
+        view = target;
+        photoFilter = NO_FILTER;
+        restoreScroll = 0;
+        selection.clear();
+        anchor = null;
+        showPhotos();
+        $("content").scrollTop = target.scroll ?? 0;
+        return updateWallTop();
+    }
     if (view.page === "photos" && photos?.loading) {
         photos.loading = false;
         photos.time = 0;
@@ -448,6 +464,8 @@ const startPage = () => ({ page: home.common.files ? "common" : "all" });
 function goBack() {
     if (searching) {
         stopSearch();
+    } else if (onPhotos() && view.id) {
+        leavePhotoPart();
     } else if (past.length) {
         go(past.pop(), false);
     } else if (compact.matches && view.page !== startPage().page) {
@@ -834,6 +852,9 @@ function hints() {
     if (home.broken || searching) {
         return cards;
     }
+    if (onFolders()) {
+        return [photoParts(), ...cards];
+    }
     if (view.page === "all" && !clouds.length) {
         cards.push(el("div.card", {}, el("p", {}, "Aucun cloud connecté. Connectez un cloud, ou reprenez les connexions de " + otherDevice() + "."),
             button("", onPhone() ? "Importer du PC" : "Importer du téléphone", importConfig), button("", "Ajouter un cloud", () => go({ page: "settings" }))));
@@ -850,14 +871,16 @@ function hints() {
             : "Connectez d'abord un cloud. Vous pourrez ensuite y créer un dossier chiffré."),
             clouds.length ? button("", "Créer", setupCommon) : button("", "Ajouter un cloud", () => go({ page: "settings" }))));
     }
-    if (["all", "photos"].includes(view.page) && onPhone() && !home.prefs.accessHintHidden && !home.places.some(isDevicePlace)) {
+    if (["all", "photos"].includes(view.page) && !openedFolder() && onPhone() && !home.prefs.accessHintHidden && !home.places.some(isDevicePlace)) {
         cards.push(el("div.card", {}, el("p", {}, "MesDrives peut aussi montrer les fichiers de votre téléphone. Vous choisissez : tout, ou certains dossiers."),
             button("", "Masquer", () => {
                 savePrefs({ accessHintHidden: true });
                 render();
             }), button("", "Choisir", accessDialog)));
     }
-    cards.push(...[memoryCards(), activeFilters(), backupHint(), googleHint(), offlineHint(), photoHint(), albumHint(), cleanHint(), trashHint()].filter(Boolean));
+    const parts = photoParts();
+    parts && cards.unshift(parts);
+    cards.push(...[folderHint(), memoryCards(), activeFilters(), backupHint(), googleHint(), offlineHint(), photoHint(), albumHint(), cleanHint(), trashHint()].filter(Boolean));
     if (view.page === "common") {
         const [text, bad] = commonSummary();
         cards.push(el("div.card" + (bad ? ".bad" : ""), { id: "common-card" }, icon("sync"), el("p", {}, text),
@@ -1017,7 +1040,9 @@ function renderFiles() {
 
     const parts = hints();
     wall = null;
-    if (onPhotos() && shown.length) {
+    if (onFolders()) {
+        parts.push(photoFolders());
+    } else if (onPhotos() && shown.length) {
         parts.push(onYears() ? photoYears() : photoWall());
     } else if (shown.length && isGrid()) {
         parts.push(el("div.table.grid", { role: "grid" }, elementsFor(shown.slice(0, rowLimit), 0)));
@@ -1033,7 +1058,7 @@ function renderFiles() {
     if (listing.loading) {
         parts.push(el("div.empty", {}, el("div.waiting", {}, el("span.spinner"), searching ? "Recherche en cours…" : isTrash() ? "Chargement…" : onPhotos() ? "Recherche des photos et des vidéos…" : isCleaning() ? cleanProgress()
             : listing.onlyKept ? "Le cloud tarde à répondre. En attendant, seuls les fichiers gardés hors connexion sont affichés." : "Chargement…")));
-    } else if (!shown.length && (searching || view.page !== "vaults") && !(view.page === "common" && !currentDir())) {
+    } else if (!shown.length && !onFolders() && (searching || view.page !== "vaults") && !(view.page === "common" && !currentDir())) {
         parts.push(onPhotos() ? noPhotos() : el("div.empty", {}, !searching ? listing.failures.length ? "" : view.page === "favorites"
             ? "Aucun favori. " + (compact.matches ? "Appuyez longuement sur un fichier ou un dossier, puis sur les trois points"
                 : "Faites un clic droit sur un fichier ou un dossier") + " : « Ajouter aux favoris »."
@@ -1048,7 +1073,7 @@ function renderFiles() {
     if (searching?.contentsTotal > searching?.contents?.length) {
         parts.push(el("p.empty", {}, "Seuls les " + searching.contents.length + " documents les plus récents qui contiennent ces mots sont affichés."));
     }
-    parts.push(...[contentHint()].filter(Boolean));
+    parts.push(...[contentHint(), onFolders() && photoFoldersHint()].filter(Boolean));
     content.classList.toggle("droppable", !!currentDir());
     content.replaceChildren(...parts);
     if (wall && oldTop >= 0 && scroll > oldTop) {

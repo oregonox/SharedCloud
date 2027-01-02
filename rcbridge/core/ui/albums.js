@@ -95,6 +95,7 @@ function showAlbums() {
     const dialog = new Dialog();
     dialog.show("Albums", albums.length ? el("div.albums", {}, albums.map(album => albumButton(album, albumDetails(album), () => {
         dialog.close();
+        view.id && showPhotoPart();
         setPhotoFilter({ ...NO_FILTER, album: album.id });
     }))) : el("p", {}, "Un album regroupe des photos sans les déplacer. " + (compact.matches ? "Appuyez longuement sur une photo" : "Sélectionnez des photos")
         + ", puis choisissez « Ajouter à un album »."), [

@@ -18,19 +18,20 @@ function memories() {
         return ids ? knownMemories.found.filter(({ items }) => items.every(item => ids.has(item.id))) : [];
     }
     const now = new Date();
-    const key = [listing.items, photos, home.favorites, now.toDateString()];
+    const key = [listing.items, photos, home.favorites, photoFolderKey(), now.toDateString()];
     if (knownMemories.key?.every((part, i) => part === key[i])) {
         return knownMemories.found;
     }
 
     const { doubles } = photoCopies();
+    const isMain = mainPhotos();
     const days = new Map();
     const near = new Map();
     for (const item of listing.items) {
         const time = photoTime(item);
         const date = new Date(time);
         const years = now.getFullYear() - date.getFullYear();
-        if (time <= 0 || years < 0 || years > 100 || doubles.has(item.id) || isScreenshot(item)) {
+        if (time <= 0 || years < 0 || years > 100 || doubles.has(item.id) || isScreenshot(item) || !isMain(item)) {
             continue;
         }
         // The days around new year belong to the year before or after.
@@ -60,19 +61,19 @@ function memories() {
 
 // The same photo may also be visible below, and an image can only be in one place.
 const memoryImages = new Map();
+const memoryImage = item => ownImage(memoryImages, item, isVideo(item) ? "/photo" : "/cover", 30);
 
-function memoryImage(item) {
-    const path = isVideo(item) ? "/photo" : "/cover";
+function ownImage(images, item, path, max) {
     const key = pictureURL(path, item);
-    let image = memoryImages.get(key);
+    let image = images.get(key);
     if (!image) {
         image = el("img", { alt: "", draggable: false });
         image.onerror = () => {
-            memoryImages.delete(key);
+            images.delete(key);
             image.replaceWith(icon(itemIcon(item)));
         };
-        memoryImages.size > 30 && memoryImages.clear();
-        memoryImages.set(key, image);
+        images.size > max && images.clear();
+        images.set(key, image);
         showPicture(image, item, path);
     }
     return image;
@@ -84,7 +85,7 @@ function showMemories(isShown) {
 }
 
 function memoryCards() {
-    if (!onPhotos() || home.prefs.memories === false || isFiltered()) {
+    if (!onPhotos() || view.id || home.prefs.memories === false || isFiltered()) {
         return null;
     }
     const found = memories();

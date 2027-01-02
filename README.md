@@ -20,7 +20,7 @@ Ce qui change par rapport à RSAF :
 * le même affichage sur Android et Windows, avec un code commun dans [`rcbridge/core/`](rcbridge/core) ;
 * explorateur de fichiers intégré : téléphone, clouds et dossiers chiffrés, avec copie et déplacement de l'un à l'autre ;
 * dossier commun gardé à l'identique dans tous les clouds, chiffré par l'appli sur Google Drive et kDrive ;
-* page de toutes les photos et vidéos, par jour, semaine, mois, année ou dossier, avec un filtre « pas sauvegardées », et affichage de chaque dossier en grandes vignettes ;
+* page des photos et vidéos de l'appareil photo et des clouds, avec les autres dossiers de l'appareil à côté, par jour, semaine, mois, année ou dossier, avec un filtre « pas sauvegardées », et affichage de chaque dossier en grandes vignettes ;
 * lecture des vidéos dans l'appli, y compris celles des clouds et des dossiers chiffrés, sans copie déchiffrée sur l'appareil ;
 * recadrer, tourner ou inverser une photo, en gardant l'original ;
 * souvenirs : les photos prises le même jour, les années passées ;

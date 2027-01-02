@@ -227,7 +227,7 @@ const isSaved = item => !isDevicePhoto(item) || photoCopies().copies.has(item.id
 const knowsSaved = () => !photos?.loading || photos.old;
 const hasClouds = () => home.places.some(place => place.kind === "cloud");
 
-const unsavedBadge = item => onPhotos() && home.backup?.enabled && knowsSaved() && !isSaved(item)
+const unsavedBadge = item => onPhotos() && hasClouds() && knowsSaved() && !isSaved(item)
     && el("span.unsaved", { title: "Pas encore sauvegardée" }, icon("cloud-off"));
 
 const startOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -272,7 +272,7 @@ let arranged = { key: null };
 
 function arrangedPhotos() {
     const view = photoView();
-    const key = [listing.items, home.favorites, photos?.loading, JSON.stringify([view, photoFilter, home.places.length]), currentAlbum()];
+    const key = [listing.items, home.favorites, photos?.loading, JSON.stringify([view, photoFilter, openedFolder(), onFolders()]), photoFolderKey(), currentAlbum()];
     if (arranged.key?.every((part, i) => part === key[i])) {
         return arranged;
     }
@@ -281,8 +281,12 @@ function arrangedPhotos() {
     const { saved, where, folder, favorites, kind } = photoFilter;
     const isThere = where && photoPlaces()[where][2];
     const inAlbum = currentAlbum() && albumIds(currentAlbum());
-    const items = saved !== null && !knowsSaved() ? [] : listing.items.filter(item =>
-        (saved === null || isSaved(item) === saved)
+    const dir = openedFolder();
+    const isMain = mainPhotos();
+    // Everything that was chosen explicitly is shown, wherever it is.
+    const isPart = item => dir ? item.parent === dir : inAlbum || favorites || isMain(item);
+    const items = onFolders() || saved !== null && !knowsSaved() ? [] : listing.items.filter(item =>
+        isPart(item) && (saved === null || isSaved(item) === saved)
         && (!isThere || isThere(item))
         && (!folder || item.parent === folder)
         && (!favorites || isFavorite(item))
@@ -372,7 +376,8 @@ function photoHint() {
     }
     const text = countPhotos(arrangedPhotos().items) + plural(arrangedPhotos().items.length, " est seulement sur ", " sont seulement sur ") + thisDevice() + "."
         + (photos.failures.length ? " Un cloud n'a pas répondu : certaines y ont peut-être déjà une copie." : "");
-    const enabled = home.backup?.enabled;
+    // The backup only copies its own folders.
+    const enabled = home.backup?.enabled && arrangedPhotos().items.some(({ id }) => home.backup.sources.some(source => inside(id, source)));
     return el("div.card", { id: "unsaved-card" }, icon("cloud-off"), el("p", {}, text),
         button("", enabled ? "Sauvegarder maintenant" : "Sauvegarde automatique…",
             enabled ? () => attempt(async () => {
@@ -382,7 +387,10 @@ function photoHint() {
 }
 
 function noPhotos() {
-    return el("div.empty", {}, !isFiltered() ? "Aucune photo trouvée."
+    return el("div.empty", {}, !isFiltered() ? openedFolder() ? "Ce dossier ne contient plus de photos."
+        : otherFolders().length ? [el("p", {}, "Aucune photo de l'appareil photo ni des clouds."),
+            button("tonal", "Voir les autres dossiers", () => showPhotoPart(OTHER_FOLDERS))]
+            : "Aucune photo trouvée."
         : currentAlbum() ? el("p", {}, "Cet album est vide. " + (compact.matches ? "Appuyez longuement sur une photo" : "Sélectionnez des photos") + ", puis choisissez « Ajouter à un album ».")
         : [el("p", {}, photoFilter.saved === false ? "Toutes ces photos ont une copie dans un cloud." : "Aucune photo ne correspond à ces filtres."),
             button("text", "Retirer les filtres", () => setPhotoFilter(NO_FILTER))]);

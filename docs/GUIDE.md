@@ -114,7 +114,7 @@ L'appli s'ouvre sur votre [dossier commun](#commun) s'il existe, sinon sur tous 
 - **Chiffrés** : le dossier commun et vos autres dossiers chiffrés.
 - **Drives** : tous vos fichiers réunis dans **Tout**, puis chacun de vos clouds et le téléphone. **Favoris** et **Hors connexion** y apparaissent dès que vous en avez.
 - **Ajouter** : scanner un document, envoyer des fichiers ou créer un dossier, depuis n'importe quelle page. Si aucun dossier n'est ouvert, l'appli demande où les ranger.
-- **Photos** : toutes vos images et vos vidéos.
+- **Photos** : les photos et les vidéos de l'appareil photo et de vos clouds, et les autres dossiers du téléphone.
 - **Paramètres**.
 
 Dans **Chiffrés** et **Drives**, les boutons du haut passent d'un emplacement à l'autre.
@@ -147,7 +147,8 @@ Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifi
 
 ### Les photos
 
-- **Toutes vos photos** : **Photos**, en bas, réunit les images et les vidéos du téléphone, des clouds et des dossiers chiffrés. Touchez-en une pour l'agrandir, puis glissez pour voir la suivante.
+- **Mes photos** : **Photos**, en bas, montre les images et les vidéos de l'appareil photo du téléphone et toutes celles de vos clouds, dossiers chiffrés compris. Touchez-en une pour l'agrandir, puis glissez pour voir la suivante.
+- **Autres dossiers** : ce bouton, en haut de la page, montre les autres dossiers du téléphone qui contiennent des photos : captures d'écran, WhatsApp, téléchargements… Touchez un dossier pour voir ses photos. Pour les avoir aussi dans **Mes photos**, activez **Montrer aussi dans Mes photos**, en haut du dossier. Une photo de ces dossiers qui a une copie dans un cloud est toujours dans **Mes photos**.
 - **Photo ouverte** : glissez à gauche ou à droite pour changer de photo, touchez une fois pour cacher les boutons, deux fois pour agrandir, et glissez vers le bas pour fermer. Les boutons du bas permettent de la **partager**, de la mettre en **favori**, de la ranger dans un **album**, de la **modifier** ou de la **supprimer**.
 - **Modifier une photo** : touchez **Modifier**, puis déplacez les coins ou les bords du cadre. Les boutons **Carré**, **4:3**… donnent une forme précise. On peut aussi tourner la photo ou l'inverser comme dans un miroir. **Enregistrer** crée une copie, « IMG_1234 (modifiée).jpg », dans le même dossier et avec la même date. La photo d'origine ne change jamais.
 - **Vidéos** : elles portent un petit triangle. Touchez-en une : elle se lit dans l'appli, même si elle vient d'un cloud ou d'un dossier chiffré. Touchez l'écran pour montrer ou cacher les boutons, et faites glisser le curseur pour avancer ou reculer. Une vidéo chiffrée est déchiffrée au fur et à mesure, sans copie lisible sur l'appareil. Si une vidéo ne se lit pas, touchez **Autre appli**. **Filtrer** peut montrer seulement les photos ou seulement les vidéos.
@@ -155,7 +156,7 @@ Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifi
 - **Aller vite à une date** : faites défiler un peu, puis tirez la poignée blanche à droite. Le mois s'affiche à côté. Ou touchez les trois points, puis **Aller à une date**.
 - **Filtrer** : le bouton rond, en bas à droite, permet de voir seulement les photos **sauvegardées** dans un cloud ou **pas sauvegardées**, un type, un lieu, un dossier, un album ou vos favoris. On y trouve aussi les groupes par **Semaine** ou **Sans dates**, **Classer par dossier** et l'ordre. Les filtres actifs sont écrits en haut : touchez-en un pour le retirer.
 - **Souvenirs** : en haut de la page, l'appli montre les photos prises le même jour les années passées, ou la même semaine s'il n'y en a pas. La croix les masque ; **Paramètres** → **Photos et fichiers** → **Souvenirs** les remet.
-- **Nuage jaune barré** : avec la sauvegarde automatique des photos, cette photo n'est encore dans aucun cloud.
+- **Nuage jaune barré** : cette photo n'est encore dans aucun cloud. Ce petit logo apparaît dès qu'un cloud est connecté et que l'appli a fini de chercher vos photos.
 - **Sélectionner un groupe** : appuyez longtemps sur une photo, puis touchez la case à droite de la date.
 - **Supprimer** : si la même photo existe ailleurs, l'appli demande ce qu'il faut supprimer. **Seulement sur ce téléphone** garde les copies des clouds. **Partout** supprime aussi ces copies. L'appli prévient quand une photo choisie n'a pas de copie dans un cloud.
 - **Albums** : sélectionnez des photos, touchez les trois points, puis **Ajouter à un album**. Pour les voir, touchez les trois points en haut, puis **Albums**. Un album ne déplace et ne copie rien : supprimer l'album garde les photos. Les albums sont enregistrés sur cet appareil seulement.
@@ -427,6 +428,7 @@ Utilisez d'abord des fichiers sans importance.
 - [ ] Dossier commun : supprimer ce fichier et vérifier que les copies se mettent à jour.
 - [ ] Recherche : chercher **Partout** un fichier de chaque cloud, puis ouvrir le dossier qui le contient.
 - [ ] Photos : regrouper par jour, puis afficher celles qui ne sont pas sauvegardées.
+- [ ] Photos : vérifier que **Mes photos** montre celles de l'appareil photo, et **Autres dossiers** celles de WhatsApp et les captures d'écran.
 - [ ] Photos : supprimer **Partout** une photo d'essai, puis vérifier le téléphone et le site du cloud.
 - [ ] Photos : ouvrir une photo, la supprimer, puis toucher **Annuler**.
 - [ ] Photos : lire une vidéo du téléphone, une vidéo d'un cloud et une vidéo d'un dossier chiffré, puis avancer avec le curseur.

@@ -1085,6 +1085,8 @@ class SharedTest {
             createImage(old)
             val lastYear = Calendar.getInstance().apply { add(Calendar.YEAR, -1) }
             assertTrue(old.setLastModified(lastYear.timeInMillis))
+            // This one is not from the camera.
+            createImage(File(phoneDir, "shared-recue.jpg"))
 
             start()
             waitFor(VAULT)
@@ -1093,6 +1095,31 @@ class SharedTest {
             screenshot("52-souvenirs")
             tap("Masquer les souvenirs")
             waitUntilGone("Il y a 1 an")
+
+            fun isShown(name: String) = js("shown.some(item => item.name === '$name')") == "true"
+            waitUntil("camera") { isShown("shared-photo.jpg") }
+            assertFalse(isShown("shared-recue.jpg"))
+            tap("Autres dossiers")
+            waitFor("shared-test")
+            waitUntil("cover") {
+                js("[...document.querySelectorAll('.photo-folder img')].some(i => i.naturalWidth > 0)") == "true"
+            }
+            screenshot("63-autres-dossiers")
+            tap("shared-test")
+            waitFor("shared-recue.jpg")
+            tap("Montrer aussi dans Mes photos")
+            waitUntil("added folder") { js("home.prefs.photoFolders?.length") == "1" }
+            screenshot("64-dossier")
+            back()
+            waitFor("Aussi dans Mes photos")
+            tap("shared-test")
+            waitFor("shared-recue.jpg")
+            back()
+            waitFor("Aussi dans Mes photos")
+            back()
+            waitUntil("both") { isShown("shared-recue.jpg") && isShown("shared-photo.jpg") }
+            js("savePrefs({ photoFolders: [] }); render()")
+            waitUntil("only the camera") { !isShown("shared-recue.jpg") }
 
             tap("shared-film.mp4")
             waitUntil("video") { number("document.querySelector('.slide video')?.videoWidth") == 320.0 }
@@ -1173,7 +1200,7 @@ class SharedTest {
             assertEquals("1", js("visualViewport.scale"))
             assertEquals("0", js("selection.size"))
         } finally {
-            js("savePrefs({ memories: true, checkedKeys: {}, photos: {} })")
+            js("savePrefs({ memories: true, checkedKeys: {}, photos: {}, photoFolders: [] })")
             camera.deleteRecursively()
         }
     }

@@ -109,7 +109,7 @@ function lastIndex(list, isTrue) {
 
 // What is shown now: { element, tiles, rows, height, width, groups, cells }.
 let wall = null;
-const onYears = () => onPhotos() && photoView().period === "year";
+const onYears = () => onPhotos() && !onFolders() && photoView().period === "year";
 
 // Groups have a period, a folder or both. The smallest one is what can be
 // selected.
@@ -285,13 +285,18 @@ const firstVisible = () => wall.rows[Math.max(0, lastIndex(wall.rows, row => row
 
 // Without photos behind it, the bar looks like on other pages.
 function wallTitle() {
+    if (onFolders()) {
+        const count = otherFolders().length;
+        return ["Photos", count ? plural(count, "%d dossier", "%d dossiers") + " sur " + thisDevice() : ""];
+    }
+    const name = openedFolder() ? openedFolderName() : "Photos";
     if (onYears() && shown.length) {
         // Something else may be above the years.
-        return $("content").scrollTop < $("content").querySelector(".years").offsetTop - WALL_TOP / 2 ? ["Photos", countPhotos(shown)] : ["", ""];
+        return $("content").scrollTop < $("content").querySelector(".years").offsetTop - WALL_TOP / 2 ? [name, countPhotos(shown)] : ["", ""];
     }
     const group = wall && wallScroll() > -WALL_TOP / 2 && wall.groups[lastIndex(wall.groups, ({ start }) => start <= firstVisible())];
     return group ? [groupTitle(group, 16), groupDetails(group)]
-        : ["Photos", shown.length ? countPhotos(shown) : ""];
+        : [name, shown.length ? countPhotos(shown) : ""];
 }
 
 function updateWallTop() {
@@ -687,6 +692,11 @@ function photoYears() {
 // The bar with the periods, and everything else that can be chosen.
 
 function wallBar() {
+    const others = [!compact.matches && iconButton("Albums", "album", showAlbums),
+        !compact.matches && iconButton("Actualiser (F5)", "refresh", refresh)];
+    if (onFolders()) {
+        return el("div.wall-bar", {}, others);
+    }
     const { period } = photoView();
     const choice = (label, value, isActive) => el("button", { type: "button", "aria-pressed": String(isActive), onclick: () => isActive && period === value || setPeriod(value) }, label);
     const filter = iconButton("Filtrer", "filter", showPhotoFilters);
@@ -696,9 +706,7 @@ function wallBar() {
             choice("Années", "year", period === "year"),
             choice("Mois", "month", period === "month" || period === "none"),
             choice(period === "week" ? "Semaines" : "Jours", "day", period === "day" || period === "week")),
-        filter,
-        !compact.matches && iconButton("Albums", "album", showAlbums),
-        !compact.matches && iconButton("Actualiser (F5)", "refresh", refresh));
+        filter, others);
 }
 
 function showPhotoFilters() {
@@ -721,7 +729,8 @@ function showPhotoFilters() {
         const { saved, where, folder, favorites, kind, album } = photoFilter;
         const places = photoPlaces();
         const isThere = where && places[where][2];
-        const folders = counted(listing.items.filter(item => !isThere || isThere(item)), item => item.parent)
+        const isMain = mainPhotos();
+        const folders = counted(listing.items.filter(item => isMain(item) && (!isThere || isThere(item))), item => item.parent)
             .map(([id, count]) => [id, pathText(id) + " (" + count.toLocaleString("fr") + ")"])
             .sort((a, b) => collator.compare(a[1], b[1]));
         const focused = body.contains(document.activeElement) && (document.activeElement.ariaLabel || document.activeElement.textContent);
@@ -737,19 +746,20 @@ function showPhotoFilters() {
             group("Ordre", [
                 ["Plus récentes d'abord", !view.oldest, () => setPhotoView({ oldest: false })],
                 ["Plus anciennes d'abord", view.oldest, () => setPhotoView({ oldest: true })],
-                view.period !== "year" && ["Classer par dossier", view.byFolder, () => setPhotoView({ byFolder: !view.byFolder })],
+                view.period !== "year" && !openedFolder() && ["Classer par dossier", view.byFolder, () => setPhotoView({ byFolder: !view.byFolder })],
             ]),
             group("Type", [
                 ["Tout", !kind, () => setPhotoFilter({ kind: null })],
                 ...Object.entries(KINDS).map(([key, [label]]) => [label, kind === key, () => setPhotoFilter({ kind: key })]),
                 (home.favorites.length > 0 || favorites) && ["Favoris", favorites, () => setPhotoFilter({ favorites: !favorites })],
             ]),
-            group("Lieu", [
+            // These are for everything, and not for a single folder.
+            !openedFolder() && group("Lieu", [
                 ["Partout", !where, () => setPhotoFilter({ where: null, folder: null })],
                 ...Object.entries(places).map(([key, [label]]) => [label, where === key, () => setPhotoFilter({ where: key, folder: null })]),
             ]),
-            list("Dossier", folder, [[null, "Tous les dossiers"], ...folders], id => setPhotoFilter({ folder: id })),
-            albums.length > 0 && list("Album", album, [[null, "Toutes les photos"], ...albums.map(({ id, name }) => [id, name])], id => setPhotoFilter({ album: id })),
+            !openedFolder() && list("Dossier", folder, [[null, "Tous les dossiers"], ...folders], id => setPhotoFilter({ folder: id })),
+            !openedFolder() && albums.length > 0 && list("Album", album, [[null, "Toutes les photos"], ...albums.map(({ id, name }) => [id, name])], id => setPhotoFilter({ album: id })),
         ].filter(Boolean));
         main.firstChild.textContent = shown.length ? "Voir " + countPhotos(shown) : "Fermer";
         reset.disabled = !isFiltered();
