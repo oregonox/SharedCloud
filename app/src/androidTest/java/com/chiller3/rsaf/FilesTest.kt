@@ -775,9 +775,14 @@ class FilesTest {
 
         // Look at all tabs on the right and then go back to the ones on the left.
         for (scroll in List(10) { forward } + List(20) { backward }) {
-            if (nodes().any { it.contentDescription?.toString() == description }) {
-                click(description)
-                return
+            fun isVisible() = nodes().any { it.contentDescription?.toString() == description }
+            if (isVisible()) {
+                // The tabs may still be moving, for example because another one was added.
+                Thread.sleep(500)
+                if (isVisible()) {
+                    click(description)
+                    return
+                }
             }
 
             var node = nodes().find { it.contentDescription?.startsWith(anyTab) == true }

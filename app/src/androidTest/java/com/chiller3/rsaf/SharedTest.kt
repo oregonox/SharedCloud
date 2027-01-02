@@ -104,6 +104,9 @@ class SharedTest {
         phoneDir.deleteRecursively()
         assertTrue(phoneDir.mkdirs())
 
+        // A synchronization from another test may have ended after it was cleaned up.
+        CommonSync.cancel()
+        Preferences(appContext).resetCommon()
         RcloneRpc.createRemote(CLOUD, "alias", mapOf("remote" to cloudDir.toString()))
         RcloneRpc.createRemote(VAULT, "crypt", mapOf(
             "remote" to "$CLOUD:Coffre",
