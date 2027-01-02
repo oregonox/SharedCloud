@@ -286,8 +286,9 @@ const firstVisible = () => wall.rows[Math.max(0, lastIndex(wall.rows, row => row
 // Without photos behind it, the bar looks like on other pages.
 function wallTitle() {
     if (onFolders()) {
-        const count = otherFolders().length;
-        return ["Photos", count ? plural(count, "%d dossier", "%d dossiers") + " sur " + thisDevice() : ""];
+        const folders = otherFolders();
+        return ["Photos", folders.length ? plural(folders.length, "%d dossier", "%d dossiers")
+            + (folders.every(({ id }) => isLocal(id)) ? " sur " + thisDevice() : "") : ""];
     }
     const name = openedFolder() ? openedFolderName() : "Photos";
     if (onYears() && shown.length) {

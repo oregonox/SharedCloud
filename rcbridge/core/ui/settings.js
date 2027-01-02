@@ -90,6 +90,7 @@ function renderSettings() {
             entry("download", "Importer Google Photos", el("span", { id: "google-summary" }, googleSummary()[0]),
                 button(home.google?.active || home.google?.finished ? "text" : "tonal", home.google?.active || home.google?.finished ? "Détails" : "Importer", showGoogle)),
             entry("image", "Miniatures", el("span", { id: "thumbs-summary" }, thumbsSummary()), button("text", "Gérer", showThumbs)),
+            entry("folder", "Dossiers de Mes photos", photoChoiceSummary(), button("text", "Choisir", showPhotoChoice)),
             entry("offline", "Fichiers hors connexion", el("span", { id: "offline-summary" }, offlineSummary()), button("text", "Gérer", showOffline)),
             entry("album", "Souvenirs", "En haut de la page Photos : ce que vous avez photographié le même jour, les années passées.",
                 button(home.prefs.memories === false ? "tonal" : "text", home.prefs.memories === false ? "Afficher" : "Masquer", () => showMemories(home.prefs.memories === false)))),

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The two parts of the page with the photos: the ones of the camera and of all clouds,
-// and the other folders of this device, for example with screenshots or received
-// pictures.
+// and the other folders, for example with screenshots or received pictures. Users can
+// choose what belongs to the first part, see photochoice.js.
 
 "use strict";
 
@@ -20,11 +20,13 @@ let foldersScroll = 0;
 const showPhotoPart = (id, scroll = 0) => go({ page: "photos", ...id && { id }, scroll }, false);
 const leavePhotoPart = () => openedFolder() ? showPhotoPart(OTHER_FOLDERS, foldersScroll) : showPhotoPart();
 
+// What the user has chosen. The closest folder above a photo counts.
 const addedFolders = () => home.prefs.photoFolders ?? [];
+const hiddenFolders = () => home.prefs.photoHidden ?? [];
 const SCREENSHOT_FOLDER = /screen.?shot|screen.?record|^captures?$|captures? d.écran/i;
 
 // Everything that decides which folders belong to the first part.
-const photoFolderKey = () => JSON.stringify([addedFolders(), home.backup?.sources, home.places.map(place => place.id)]);
+const photoFolderKey = () => JSON.stringify([addedFolders(), hiddenFolders(), home.backup?.sources, home.places.map(place => place.id)]);
 
 let knownFolders = { key: null };
 
@@ -46,34 +48,52 @@ function isCameraFolder(dir) {
 function folderKind(dir) {
     const key = photoFolderKey();
     if (knownFolders.key !== key) {
-        knownFolders = { key, kinds: new Map(), added: new Set(addedFolders()) };
+        knownFolders = { key, kinds: new Map(), choices: new Map([...addedFolders().map(id => [id, true]), ...hiddenFolders().map(id => [id, false])]) };
     }
-    if (!knownFolders.kinds.has(dir)) {
-        knownFolders.kinds.set(dir, { isCamera: isCameraFolder(dir), isAdded: knownFolders.added.has(dir) });
+    const { kinds, choices } = knownFolders;
+    if (!kinds.has(dir)) {
+        let choice = dir;
+        while (!choices.has(choice)) {
+            const parent = parentOf(choice);
+            if (parent === choice) {
+                choice = null;
+                break;
+            }
+            choice = parent;
+        }
+        const isCamera = isLocal(dir) && isCameraFolder(dir);
+        // The choice is the folder that it was made for.
+        kinds.set(dir, { isCamera, choice, isShown: choice === null ? isCamera || !isLocal(dir) : choices.get(choice) });
     }
-    return knownFolders.kinds.get(dir);
+    return kinds.get(dir);
 }
 
-// Returns a function that says whether a photo belongs to the first part. What is in a
-// cloud always does, and then it doesn't matter which copy is the one on this device.
+// Returns a function that says whether a photo belongs to the first part. One of its
+// copies is enough, and then it doesn't matter which one is on this device.
 function mainPhotos() {
     const { copies } = photoCopies();
     const kinds = new Map();
-    const isMain = dir => {
-        const { isCamera, isAdded } = folderKind(dir);
-        return isCamera || isAdded;
+    const isMain = ({ parent }) => {
+        kinds.has(parent) || kinds.set(parent, folderKind(parent).isShown);
+        return kinds.get(parent);
     };
-    return item => {
-        if (!isDevicePhoto(item) || copies.has(item.id)) {
-            return true;
-        }
-        kinds.has(item.parent) || kinds.set(item.parent, isMain(item.parent));
-        return kinds.get(item.parent);
-    };
+    return item => isMain(item) || !!copies.get(item.id)?.some(isMain);
 }
 
-// The other folders of this device, as { id, items, name, cover }. The ones with the
-// newest photos are first.
+// The other folder that a photo belongs to, if any. In a cloud, it's the one that the
+// user doesn't want to see with everything in it.
+function otherFolderOf(item) {
+    const { isCamera, isShown, choice } = folderKind(item.parent);
+    return isDevicePhoto(item) ? isCamera && isShown ? null : item.parent : isShown ? null : choice;
+}
+
+// Whether a photo is in the folder that was opened. It stays open after showing it in the
+// first part, too.
+const isInOpened = (item, dir) => isLocal(dir) ? item.parent === dir
+    : (item.parent === dir || inside(item.parent, dir)) && (folderKind(dir).isShown || otherFolderOf(item) === dir);
+
+// The other folders, as { id, items, name, cover }. The ones with the newest photos are
+// first.
 let knownOthers = { items: null };
 
 function otherFolders() {
@@ -84,8 +104,9 @@ function otherFolders() {
     }
     const folders = new Map();
     for (const item of items) {
-        if (isDevicePhoto(item) && !folderKind(item.parent).isCamera) {
-            folders.has(item.parent) ? folders.get(item.parent).push(item) : folders.set(item.parent, [item]);
+        const id = otherFolderOf(item);
+        if (id) {
+            folders.has(id) ? folders.get(id).push(item) : folders.set(id, [item]);
         }
     }
     const names = counted([...folders.keys()], id => folderName(id).toLowerCase());
@@ -119,11 +140,10 @@ function photoParts() {
 // Above the photos of another folder.
 function folderHint() {
     const id = openedFolder();
-    return id && !folderKind(id).isCamera && el("label.card.folder-option", {},
-        el("span.grow", {}, el("span", {}, "Montrer aussi dans Mes photos"), el("span.soft", {}, "Pour ce dossier seulement")),
-        el("input.switch", { type: "checkbox", role: "switch", checked: folderKind(id).isAdded, onchange: event => {
-            const others = addedFolders().filter(other => other !== id);
-            savePrefs({ photoFolders: event.target.checked ? [...others, id] : others });
+    return id && el("label.card.folder-option", {},
+        el("span.grow", {}, el("span", {}, "Montrer aussi dans Mes photos"), el("span.soft", {}, isLocal(id) ? "Pour ce dossier seulement" : "Avec ses sous-dossiers")),
+        el("input.switch", { type: "checkbox", role: "switch", checked: folderKind(id).isShown, onchange: event => {
+            (isLocal(id) ? showOnlyFolder : showFolder)(id, event.target.checked);
             toast(event.target.checked ? "Ces photos sont maintenant aussi dans «\u00a0Mes photos\u00a0»." : "Ces photos ne sont plus dans «\u00a0Mes photos\u00a0».");
         } }));
 }
@@ -139,15 +159,18 @@ function photoFolders() {
         el("span.picture", {}, cover ? ownImage(folderImages, cover, "/photo", 300) : icon(items.every(isVideo) ? "video" : "image")),
         el("b", {}, name),
         el("span.soft", {}, countPhotos(items)),
-        folderKind(id).isAdded && el("span.soft", {}, "Aussi dans Mes photos"))));
+        !isLocal(id) && placeOf(id)?.id !== id && el("span.soft", {}, "Dans " + placeOf(id)?.name),
+        folderKind(id).isShown && el("span.soft", {}, "Aussi dans Mes photos"))));
 }
 
 // Below the folders, or instead of them.
 function photoFoldersHint() {
     const canSee = home.places.some(isDevicePlace);
+    const choose = listing.items.length > 0 && el("div.empty.choose", {}, button("tonal", "Choisir les dossiers", showPhotoChoice, "folder"));
     if (onPhone() && !home.device.access) {
         return el("div.empty", {}, el("p", {}, canSee ? "MesDrives ne voit que les dossiers que vous avez autorisés." : "MesDrives n'a pas encore accès aux photos de ce téléphone."),
             button("tonal", canSee ? "Autoriser d'autres dossiers" : "Choisir", accessDialog));
     }
-    return !listing.loading && !otherFolders().length && el("div.empty", {}, "Aucun autre dossier de " + thisDevice() + " ne contient de photos.");
+    return listing.loading ? null : otherFolders().length ? choose
+        : el("div.empty", {}, el("p", {}, "Toutes vos photos sont déjà dans «\u00a0Mes photos\u00a0»."), choose && choose.firstChild);
 }

@@ -11,6 +11,14 @@
 let photos = null;
 const PHOTOS_VALID = 10 * 60 * 1000;
 
+// Whole drives are only searched where the user has chosen a folder.
+function photoSearchPlaces() {
+    const places = searchPlaces();
+    const isNew = id => !places.some(place => place === id || inside(id, place));
+    const added = addedFolders().filter(id => isLocal(id) && placeOf(id) && isNew(id));
+    return [...places, ...added.filter(id => !added.some(other => inside(id, other)))];
+}
+
 async function loadPhotos(own, forget) {
     showPhotos();
     loadAlbums();
@@ -21,7 +29,7 @@ async function loadPhotos(own, forget) {
     photos = { items: photos?.items ?? [], old: !!photos?.items.length, failures: [], loading: true, time: 0 };
     showPhotos();
     try {
-        await call("search.start", { places: searchPlaces() });
+        await call("search.start", { places: photoSearchPlaces() });
         if (own === generation) {
             findPhotos();
         }
@@ -123,6 +131,7 @@ function showPhotos() {
     selection = new Set([...selection].filter(id => ids.has(id)));
     render();
     freeDialog?.update();
+    photoChoice?.update();
     if (restoreScroll && !listing.loading) {
         $("content").scrollTop = restoreScroll;
         restoreScroll = 0;
@@ -287,7 +296,7 @@ function arrangedPhotos() {
     const dir = openedFolder();
     const isMain = mainPhotos();
     // Everything that was chosen explicitly is shown, wherever it is.
-    const isPart = item => dir ? item.parent === dir : inAlbum || favorites || isMain(item);
+    const isPart = item => dir ? isInOpened(item, dir) : inAlbum || favorites || isMain(item);
     const items = onFolders() || saved !== null && !knowsSaved() ? [] : listing.items.filter(item =>
         isPart(item) && (saved === null || isSaved(item) === saved)
         && (!isThere || isThere(item))
@@ -296,7 +305,7 @@ function arrangedPhotos() {
         && (!kind || KINDS[kind][2](item))
         && (!inAlbum || inAlbum.has(item.id))
         // The same photo is only shown once.
-        && (isThere || folder || favorites || !doubles.has(item.id)));
+        && (isThere || folder || favorites || dir || !doubles.has(item.id)));
 
     const starts = new Map(items.map(item => [item, photoTime(item) > 0 ? periodStart(photoTime(item), view.period) : view.period === "none" ? 0 : -1]));
     const direction = view.oldest ? 1 : -1;
@@ -391,8 +400,8 @@ function photoHint() {
 
 function noPhotos() {
     return el("div.empty", {}, !isFiltered() ? openedFolder() ? "Ce dossier ne contient plus de photos."
-        : otherFolders().length ? [el("p", {}, "Aucune photo de l'appareil photo ni des clouds."),
-            button("tonal", "Voir les autres dossiers", () => showPhotoPart(OTHER_FOLDERS))]
+        : otherFolders().length ? [el("p", {}, "Aucune photo dans les dossiers choisis pour cette page."),
+            button("tonal", "Choisir les dossiers", showPhotoChoice), button("text", "Voir les autres dossiers", () => showPhotoPart(OTHER_FOLDERS))]
             : "Aucune photo trouvée."
         : currentAlbum() ? el("p", {}, "Cet album est vide. " + (compact.matches ? "Appuyez longuement sur une photo" : "Sélectionnez des photos") + ", puis choisissez « Ajouter à un album ».")
         : [el("p", {}, photoFilter.saved === false ? "Toutes ces photos ont une copie dans un cloud." : "Aucune photo ne correspond à ces filtres."),

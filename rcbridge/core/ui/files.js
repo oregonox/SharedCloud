@@ -303,6 +303,7 @@ function viewMenu() {
         favoriteDirEntry(),
         offlineDirEntry(),
         gridEntry(),
+        onPhotos() && ["Dossiers de Mes photos…", "folder", showPhotoChoice],
         onPhotos() && ["Albums…", "album", showAlbums],
         onPhotos() && !onYears() && photoView().period !== "none" && shown.length > 0 && ["Aller à une date…", "search", () => jumpMenu(0, 0)],
         onPhotos() && onPhone() && hasClouds() && ["Libérer de la place…", "broom", freeSpace],
@@ -1364,7 +1365,7 @@ async function changed() {
     if (photos) {
         photos.time = 0;
     }
-    if (home.favorites.length || home.offline.length) {
+    if (home.favorites.length || home.offline.length || addedFolders().length || hiddenFolders().length) {
         // They may have another name now or be gone.
         await attempt(refreshHome);
     }

@@ -964,3 +964,17 @@ dialog.filters .actions { position: sticky; bottom: -24px; margin: 22px -24px -2
 ol.steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
 ol.steps li::marker { color: var(--accent); font-weight: 600; }
 dialog .progress > progress { margin: 0; }
+
+/* Choosing the folders with photos */
+.photo-choice { display: grid; gap: 12px; }
+.actions > .photo-choice { margin-right: auto; }
+.photo-choice fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.photo-choice legend { padding: 0 0 4px; font-weight: 600; color: var(--accent); }
+.choice-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.choice-row + .choice-row { border-top: 1px solid var(--line); }
+.choice-row label.check { flex: 1; min-width: 0; min-height: 56px; align-items: center; gap: 12px; padding: 6px 0; cursor: pointer; }
+.choice-row svg { flex: none; }
+.choice-row label svg { color: var(--soft); }
+.choice-row .grow { min-width: 0; overflow-wrap: anywhere; }
+.choice-row .soft { display: block; }
+.empty.choose { padding-top: 8px; }

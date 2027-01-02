@@ -1123,7 +1123,18 @@ class SharedTest {
             waitFor("Aussi dans Mes photos")
             back()
             waitUntil("both") { isShown("shared-recue.jpg") && isShown("shared-photo.jpg") }
-            js("savePrefs({ photoFolders: [] }); render()")
+            // What is shown can also be chosen for everything at once.
+            tap("Autres dossiers")
+            tap("Choisir les dossiers")
+            waitFor("Dossiers de Mes photos")
+            // There are two of them with the same name.
+            waitFor("Download / shared-test")
+            screenshot("67-choix-des-dossiers")
+            tap("Download / shared-test")
+            waitUntil("not chosen anymore") {
+                js("addedFolders().length === 0 && hiddenFolders().length === 0") == "true"
+            }
+            tap("Terminer")
             waitUntil("only the camera") { !isShown("shared-recue.jpg") }
 
             tap("shared-film.mp4")

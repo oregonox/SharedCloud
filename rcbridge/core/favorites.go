@@ -4,6 +4,7 @@
 package core
 
 import (
+	"slices"
 	"sync"
 )
 
@@ -180,4 +181,26 @@ func (a *App) listFavorites(forgetFirst bool) (*favoriteList, error) {
 	}
 	group.Wait()
 	return result, nil
+}
+
+// The folders that the user has chosen for the page with the photos, see
+// photochoice.js. They are changed if they are in what was moved or deleted.
+func (a *App) photoFoldersChanged(at string, change func(id string) string) {
+	for _, key := range []string{"photoFolders", "photoHidden"} {
+		ids, _ := a.state.get().Prefs[key].([]any)
+		if !slices.ContainsFunc(ids, func(id any) bool { text, _ := id.(string); return text != "" && isAt(text, at) }) {
+			continue
+		}
+		changed := []any{}
+		for _, value := range ids {
+			id, _ := value.(string)
+			if id != "" && isAt(id, at) {
+				id = change(id)
+			}
+			if id != "" && !slices.Contains(changed, any(id)) {
+				changed = append(changed, id)
+			}
+		}
+		a.state.change(func(s *stateData) { s.Prefs[key] = changed })
+	}
 }

@@ -787,6 +787,7 @@ func (c *contents) search(query string, places []string, hidden bool) (*contentR
 
 func (a *App) moved(from string, to string) {
 	a.favoritesMoved(from, to)
+	a.photoFoldersChanged(from, func(id string) string { return renamedID(id, from, to) })
 	a.contents.moved(from, to)
 	a.backup.moved(from, to)
 	a.offline.moved(from, to)
@@ -796,6 +797,7 @@ func (a *App) moved(from string, to string) {
 
 func (a *App) deleted(id string) {
 	a.favoritesDeleted(id)
+	a.photoFoldersChanged(id, func(string) string { return "" })
 	a.contents.deleted(id)
 	a.backup.deleted(id)
 	a.offline.deleted(id)

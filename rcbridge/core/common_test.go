@@ -278,3 +278,18 @@ func TestDeleteCommon(t *testing.T) {
 		t.Fatal("wrong message: " + message)
 	}
 }
+
+func TestPhotoFolders(t *testing.T) {
+	a := newTestApp(t, map[string]string{"Un": fakeCloud})
+	a.write(a.clouds+"/Un/Vacances/2026/a.jpg", "x")
+	a.write(a.clouds+"/Un/Autre/b.jpg", "x")
+	a.mustCall("prefs", params{"photoFolders": []string{a.pc + "/Photos"}, "photoHidden": []string{"Un:Vacances/2026", "Un:Autre"}})
+	hidden := func() any { return a.state.get().Prefs["photoHidden"] }
+	a.mustCall("rename", params{"id": "Un:Vacances", "name": "Voyages"})
+	expect(t, hidden(), []string{"Un:Voyages/2026", "Un:Autre"})
+	a.mustCall("connection.rename", params{"from": "Un", "to": "Deux"})
+	expect(t, hidden(), []string{"Deux:Voyages/2026", "Deux:Autre"})
+	a.mustCall("delete", params{"ids": []string{"Deux:Voyages"}})
+	expect(t, hidden(), []string{"Deux:Autre"})
+	expect(t, a.state.get().Prefs["photoFolders"], []string{a.pc + "/Photos"})
+}
