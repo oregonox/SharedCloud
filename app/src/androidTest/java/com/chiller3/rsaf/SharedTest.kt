@@ -1145,7 +1145,7 @@ class SharedTest {
                 window.touchLog = [];
                 for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
                     document.addEventListener(type, event => touchLog.push([type,
-                        event.cancelable, photoView().period,
+                        event.cancelable, visualViewport.scale, photoView().period,
                         ...[...event.touches].map(touch => Math.round(touch.clientX))].join(" ")),
                         { capture: true, passive: true });
                 }
@@ -1167,6 +1167,8 @@ class SharedTest {
             pinchUntil(.7f, .5f, "year")
             pinchUntil(.25f, .36f, "month")
             pinchUntil(.25f, .36f, "day")
+            // The whole page must not become larger.
+            assertEquals("1", js("visualViewport.scale"))
             assertEquals("0", js("selection.size"))
         } finally {
             js("savePrefs({ memories: true, checkedKeys: {}, photos: {} })")

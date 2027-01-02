@@ -58,6 +58,8 @@
 }
 
 * { box-sizing: border-box; }
+/* Two fingers are for the photos, and not for the whole page. */
+html { touch-action: pan-x pan-y; }
 
 [hidden] { display: none !important; }
 
