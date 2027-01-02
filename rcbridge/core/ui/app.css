@@ -620,6 +620,7 @@ label.field textarea { font: inherit; font-size: 16px; padding: 12px 14px; borde
 .choices button { min-height: 52px; justify-content: flex-start; gap: 14px; }
 .explained { width: 100%; height: auto; padding-block: 10px; text-align: left; white-space: normal; }
 .explained span span { display: block; font-weight: 400; }
+.explained b { font-weight: 600; }
 .swatches { display: flex; align-items: center; gap: 6px; margin: 12px 0; }
 
 @media (max-height: 520px) and (orientation: landscape) {
