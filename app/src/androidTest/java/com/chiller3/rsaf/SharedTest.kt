@@ -1257,7 +1257,8 @@ class SharedTest {
             val folder = File(cloudDir, "Coffre")
             val hidden = File(cloudDir, "Ailleurs")
             assertTrue(folder.renameTo(hidden))
-            assertEquals("\"384 384\"", value("""
+            // The video comes first and is smaller than that.
+            assertEquals("\"320 384\"", value("""
                 (await Promise.all(testPhotos.map(async item => {
                     const image = new Image();
                     image.src = pictureURL("/photo", item) + "&again=1";
