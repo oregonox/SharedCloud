@@ -1241,6 +1241,11 @@ class SharedTest {
             tap("Fermer")
 
             tapTab("Photos")
+            waitUntil("imported photos") {
+                js("shown.filter(item => item.name.startsWith('PXL_')).length") == "2"
+            }
+            // They are old, so they are far below the other ones.
+            js("showTile(shown.findIndex(item => item.name === 'PXL_0001.jpg'))")
             waitFor("PXL_0001.jpg")
             screenshot("61-importees")
             assertEquals("\"Vacances partagées 1\"",
