@@ -551,6 +551,7 @@ func (s *shared) run(ctx context.Context) bool {
 	}
 	group := sharedGroup(configs)
 	if group == nil || group.main() == nil {
+		s.setSuccess(0)
 		s.setProblem(nil)
 		return true
 	}
@@ -562,8 +563,9 @@ func (s *shared) run(ctx context.Context) bool {
 		err  error
 	}
 	var copies []*copyInfo
-	for _, cloud := range group.clouds(configs) {
-		if member := group.member(cloud); member != nil {
+	clouds := group.clouds(configs)
+	for _, member := range group.members {
+		if member.main || slices.Contains(clouds, member.cloud) {
 			copies = append(copies, &copyInfo{path: member.remote + ":"})
 		}
 	}
@@ -641,17 +643,27 @@ func (s *shared) run(ctx context.Context) bool {
 		return false
 	}
 	var problem error
-	done := true
+	done, used := true, false
 	for _, c := range copies {
 		if c.err != nil {
 			done, problem = false, c.err
 		}
+		used = used || c.used
 	}
-	if done {
-		s.app.state.change(func(state *stateData) { state.Shared.Success = time.Now().UnixMilli() })
+	if !used && done {
+		// None of the clouds has the folder yet, so nothing was stored.
+		s.setSuccess(0)
+	} else if done {
+		s.setSuccess(time.Now().UnixMilli())
 	}
 	s.setProblem(problem)
 	return done
+}
+
+func (s *shared) setSuccess(success int64) {
+	if success != s.app.state.get().Shared.Success {
+		s.app.state.change(func(state *stateData) { state.Shared.Success = success })
+	}
 }
 
 func (s *shared) setProblem(err error) {

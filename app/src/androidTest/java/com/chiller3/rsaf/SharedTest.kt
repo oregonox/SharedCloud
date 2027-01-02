@@ -1593,7 +1593,8 @@ class SharedTest {
         tap("Albums et favoris")
         waitUntil("details") { js("!!document.querySelector('dialog [role=status]')") == "true" }
         tap("Mettre à jour")
-        waitUntil("albums and favorites") { "Dernière mise à jour" in pageText().orEmpty() }
+        waitUntil("albums and favorites") { "Réglages" in RcloneRpc.listNames("$remote:") }
+        waitUntil("success") { "Dernière mise à jour" in pageText().orEmpty() }
         screenshot("69-albums-et-favoris")
         assertEquals(listOf("albums.json.gz"), RcloneRpc.listNames("$remote:Réglages"))
         assertFalse(cloudDir.walk().any { "albums" in it.name })

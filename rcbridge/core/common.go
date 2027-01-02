@@ -821,6 +821,10 @@ func (c *common) runLocked() bool {
 		c.app.state.change(func(s *stateData) { s.Common.Dirty = true })
 	}
 	c.setRunning("", "")
+	if done && c.app.state.get().Shared.Success == 0 {
+		// The folder may have just been created.
+		c.app.shared.changed()
+	}
 	return done
 }
 

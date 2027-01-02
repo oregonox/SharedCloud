@@ -239,12 +239,15 @@ func TestShared(t *testing.T) {
 	run()
 	expect(t, a.mustCall("shared", nil).(map[string]any)["folder"], "")
 
+	success := func() bool { return a.mustCall("shared", nil).(map[string]any)["success"] != 0.0 }
+	expect(t, success(), false)
 	_, keys := a.createCommon(params{"name": "Commun", "cloud": "Un", "clouds": []string{"Safe"}})
 	files := a.commonStatus("").Files
 	a.put(files, "x.txt")
 	expect(t, a.common.run(), true)
 	a.mustCall("favorites.set", params{"items": []params{{"id": files + "/x.txt"}, {"id": "Un:b", "dir": true}}, "add": true})
 	run()
+	expect(t, success(), true)
 	expect(t, readAll(t, "Commun-Un:"+commonSettings), sharedName)
 	expect(t, a.exists("Safe/MesDrives/"+commonSettings+"/"+sharedName), true)
 	expect(t, a.mustCall("shared", nil).(map[string]any)["folder"], "Commun")
@@ -321,6 +324,7 @@ func TestShared(t *testing.T) {
 	a.mustCall("albums.create", params{"name": "Lac"})
 	run()
 	expect(t, a.exists("Safe/MesDrives"), false)
+	expect(t, success(), true)
 	a.noError(os.MkdirAll(a.clouds+"/Safe/MesDrives/Fichiers", 0o700))
 	run()
 
@@ -329,4 +333,24 @@ func TestShared(t *testing.T) {
 	expect(t, result["kept"], []string{})
 	expect(t, tree(t, a.clouds), "Safe/ Un/")
 	expect(t, describeAlbums(a.albums()), "Lac= Mer=a Neige= Ski=")
+}
+
+// The original is used even if its account has a type that gets no copies.
+func TestSharedOriginal(t *testing.T) {
+	a := newTestApp(t, nil)
+	a.noError(createRemote("Autre", "alias", remoteConfig{"remote": a.clouds}))
+	options := cryptOptions("Autre:MesDrives", "a", "b")
+	options[optCommon] = commonMain
+	a.noError(createRemote("Commun-Autre", typeVault, options))
+	a.noError(makeRoot("Commun-Autre:" + commonFiles))
+	a.mustCall("albums.create", params{"name": "Mer"})
+	expect(t, a.shared.run(context.Background()), true)
+	expect(t, readAll(t, "Commun-Autre:"+commonSettings), sharedName)
+
+	// Nothing is stored if the folder is gone, and nothing claims that it is.
+	expect(t, a.state.get().Shared.Success != 0, true)
+	a.noError(os.RemoveAll(a.clouds + "/MesDrives"))
+	expect(t, a.shared.run(context.Background()), true)
+	expect(t, a.state.get().Shared.Success, int64(0))
+	expect(t, a.exists("MesDrives"), false)
 }
