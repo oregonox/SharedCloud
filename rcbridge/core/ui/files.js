@@ -340,6 +340,7 @@ function selectionMenu() {
         single && ["Renommer", "edit", renameSelection],
         items.some(item => !isLocal(item.id)) && ["Télécharger", "download", downloadSelection],
         onPhone() && items.every(item => !item.dir) && ["Partager", "share", shareSelection],
+        publicLinkEntry(items),
         single && !single.dir && ["Ouvrir avec…", "open", () => {
             clearSelection();
             openItem(single, { choose: true });

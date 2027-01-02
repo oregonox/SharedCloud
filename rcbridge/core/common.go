@@ -32,11 +32,16 @@ const (
 	commonName  = "Commun"
 	commonFiles = "Fichiers"
 	commonTrash = "Corbeille"
+	// Things that all devices need, see shared.go.
+	commonSettings = "Réglages"
 
 	trashDays          = 30
 	commonCheckMinutes = 60
 	commonRetryMinutes = 5
 )
+
+// Everything that the app creates in a common folder.
+var commonFolders = []string{commonFiles, commonTrash, commonSettings}
 
 // These only give access to other remotes or don't store anything permanently.
 var ignoredTypes = map[string]bool{
@@ -1145,7 +1150,7 @@ func purgeMember(member commonMember) (bool, error) {
 		return false, err
 	}
 	for _, name := range names {
-		if name != commonFiles && name != commonTrash {
+		if !slices.Contains(commonFolders, name) {
 			continue
 		}
 		err := rpc("operations/purge", params{"fs": member.remote + ":", "remote": name}, nil)
@@ -1159,7 +1164,7 @@ func purgeMember(member commonMember) (bool, error) {
 
 	// Be sure that it's really gone.
 	names, err = listNames(member.remote + ":")
-	if err == nil && (slices.Contains(names, commonFiles) || slices.Contains(names, commonTrash)) {
+	if err == nil && slices.ContainsFunc(names, func(name string) bool { return slices.Contains(commonFolders, name) }) {
 		return false, errStillThere
 	} else if err != nil && !isNotFound(err) {
 		return false, err

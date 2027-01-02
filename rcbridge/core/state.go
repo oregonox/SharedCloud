@@ -34,6 +34,10 @@ type stateData struct {
 	Common        commonState `json:"common"`
 	Albums        []album     `json:"albums"`
 	Thumbs        thumbsState `json:"thumbs"`
+	// What all devices have in common, see shared.go.
+	Shared sharedState `json:"shared"`
+	// See links.go.
+	Links []link `json:"links"`
 	// What comes from Google Photos, see takeout.go.
 	Google googleState `json:"google"`
 }
@@ -77,6 +81,7 @@ func (s *state) get() stateData {
 	data.Albums = slices.Clone(data.Albums)
 	data.Contents = slices.Clone(data.Contents)
 	data.Offline = slices.Clone(data.Offline)
+	data.Links = slices.Clone(data.Links)
 	data.Backup.Sources = slices.Clone(data.Backup.Sources)
 	data.Google.Bad = slices.Clone(data.Google.Bad)
 	data.Common.Success = maps.Clone(data.Common.Success)

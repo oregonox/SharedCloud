@@ -554,6 +554,14 @@ class SharedPage(
         start(Intent.createChooser(intent, null), R.string.files_error_no_app)
     }
 
+    override fun shareText(text: String) {
+        val intent = Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, text)
+
+        start(Intent.createChooser(intent, null), R.string.files_error_no_app)
+    }
+
     override fun openUrl(url: String) =
         start(Intent(Intent.ACTION_VIEW, Uri.parse(url)), R.string.alert_browser_not_found)
 

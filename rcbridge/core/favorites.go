@@ -76,6 +76,7 @@ func (a *App) setFavorites(changes []favorite, add bool) ([]Item, error) {
 			}
 		}
 	})
+	a.shared.changed()
 	h, err := a.home()
 	if err != nil {
 		return nil, err
@@ -123,6 +124,7 @@ func (a *App) favoritesMoved(from string, to string) {
 		}
 		s.Favorites = moved
 	})
+	a.shared.changed()
 }
 
 func (a *App) favoritesDeleted(id string) {
@@ -130,6 +132,7 @@ func (a *App) favoritesDeleted(id string) {
 		a.state.change(func(s *stateData) {
 			s.removeFavorites(func(other string) bool { return isAt(other, id) })
 		})
+		a.shared.changed()
 	}
 }
 

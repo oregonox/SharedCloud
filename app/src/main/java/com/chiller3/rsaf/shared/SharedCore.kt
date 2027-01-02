@@ -54,6 +54,8 @@ interface SharedScreen {
 
     fun shareFiles(uris: List<Uri>, mimeType: String)
 
+    fun shareText(text: String)
+
     fun openUrl(url: String)
 
     fun openSettings()
@@ -428,6 +430,7 @@ class SharedCore private constructor(private val context: Context) : Host {
                 val types = all.map { item(it).mimeType }.distinct()
                 screen().shareFiles(all.map(::shareableUri), types.singleOrNull() ?: "*/*")
             }
+            "shareText" -> screen().shareText(args.getString("text"))
             else -> throw IOException("Unknown function: $method")
         }
         return ""

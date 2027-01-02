@@ -44,6 +44,7 @@ func (a *App) changeAlbums(change func([]album) ([]album, error)) ([]album, erro
 			s.Albums = albums
 		}
 	})
+	a.shared.changed()
 	return a.albums(), err
 }
 

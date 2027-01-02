@@ -184,6 +184,7 @@ function itemMenu(item, x, y) {
         albumRemoveEntry(items),
         favoriteEntry(items),
         offlineEntry(items),
+        publicLinkEntry(items),
         single && ["Renommer", "edit", renameSelection, "F2"],
         ["Supprimer", "delete", deleteSelection, "warn"],
     ]);
@@ -441,6 +442,7 @@ listen({
     offline: offlineChanged,
     thumbs: thumbsChanged,
     google: googleChanged,
+    shared: devicesChanged,
     search: () => onPhotos() ? findPhotos() : findFiles(),
     auth: authEvent,
     scanning: data => scan?.progress(data),

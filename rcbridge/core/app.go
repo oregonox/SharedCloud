@@ -65,6 +65,7 @@ type App struct {
 	offline  *offline
 	thumbs   *thumbs
 	google   *google
+	shared   *shared
 	trash    *trash
 	media    *media
 	dates    *dates
@@ -119,6 +120,7 @@ func NewApp(dir string, host Host, docs Documents) (*App, error) {
 	a.offline = newOffline(a)
 	a.thumbs = newThumbs(a)
 	a.google = newGoogle(a)
+	a.shared = newShared(a)
 	a.trash = &trash{app: a}
 	a.media = &media{app: a}
 	// Only if the app was closed by force.
@@ -159,6 +161,7 @@ func (a *App) startReading() {
 	a.backup.worker.start()
 	a.offline.worker.start()
 	a.google.worker.start()
+	a.shared.worker.start()
 	time.AfterFunc(thumbDelay, a.thumbs.worker.start)
 	a.arrange()
 }
@@ -185,6 +188,7 @@ func (a *App) RunBackground() bool {
 	files := a.offline.worker.runNow()
 	google := a.google.worker.runNow()
 	// These can wait, so this is no reason for trying it again soon.
+	a.shared.refresh()
 	if a.thumbs.worker.isOld(thumbInterval) {
 		a.thumbs.worker.runNow()
 	}
@@ -197,6 +201,7 @@ func (a *App) StopBackground() {
 	a.offline.worker.stop()
 	a.thumbs.worker.stop()
 	a.google.worker.stop()
+	a.shared.worker.stop()
 }
 
 // CancelBackground is for the user. It also prevents that this starts again
@@ -226,6 +231,7 @@ func (a *App) Stop() {
 	a.offline.worker.close()
 	a.thumbs.worker.close()
 	a.google.worker.close()
+	a.shared.worker.close()
 	syncs := !a.attached && a.broken == ""
 	if syncs {
 		a.common.close()
@@ -241,6 +247,7 @@ func (a *App) Stop() {
 		a.offline.worker.wait()
 		a.thumbs.worker.wait()
 		a.google.worker.wait()
+		a.shared.worker.wait()
 		close(done)
 	}()
 	// Everything continues the next time the app is opened.
@@ -342,6 +349,7 @@ func (a *App) reset() error {
 		return err
 	}
 	a.broken = ""
+	a.state.change(func(s *stateData) { s.Shared, s.Links = sharedState{}, nil })
 	a.contents.reset()
 	a.offline.reset()
 	a.thumbs.clear()
@@ -542,7 +550,7 @@ func (a *App) renameConnection(from string, to string) error {
 	if to == "" || !isValidAccountName(to) {
 		return errName
 	}
-	return a.common.paused(func() error {
+	rename := func() error {
 		configs, err := remoteConfigs()
 		if err != nil {
 			return err
@@ -566,8 +574,11 @@ func (a *App) renameConnection(from string, to string) error {
 		}
 		a.opened.renamed(from+":", to+":")
 		a.moved(from+":", to+":")
+		a.shared.cloudRenamed(configs, from, to)
 		return nil
-	})
+	}
+	_, err := sharedPaused(a.shared, func() (any, error) { return nil, a.common.paused(rename) })
+	return err
 }
 
 func (a *App) deleteConnection(remote string) error {
@@ -598,6 +609,7 @@ func (a *App) deleteConnection(remote string) error {
 		a.common.resetCloud(remote)
 		a.common.request()
 		a.disconnected(remote)
+		a.shared.cloudRemoved(remote)
 	}
 	return err
 }
@@ -1128,7 +1140,10 @@ func (a *App) addHandlers() {
 			return nil, nil
 		}),
 		"photos.free": with(func(p struct{ Photos []freeRequest }) (any, error) { return a.freePhotos(p.Photos), nil }),
-		"albums":      with(func(none) (any, error) { return a.albums(), nil }),
+		"albums": with(func(none) (any, error) {
+			a.shared.refresh()
+			return a.albums(), nil
+		}),
 		"albums.create": with(func(p struct {
 			Name  string
 			Items []albumPhoto
@@ -1234,6 +1249,7 @@ func (a *App) addHandlers() {
 			a.contents.check()
 			go a.trash.expire()
 			a.backup.worker.request()
+			a.shared.refresh()
 			if a.offline.worker.isOld(offlineFreshTime) {
 				a.offline.worker.request()
 			}
@@ -1242,6 +1258,14 @@ func (a *App) addHandlers() {
 			}
 			return nil, nil
 		}),
+		"shared":     with(func(none) (any, error) { return a.shared.status() }),
+		"shared.run": with(func(none) (any, error) { return a.shared.now() }),
+
+		"links":       with(func(none) (any, error) { return a.links() }),
+		"link":        with(func(p idArgs) (any, error) { return a.link(p.ID) }),
+		"link.create": with(func(p favorite) (any, error) { return a.createLink(p.ID, p.Dir) }),
+		"link.remove": with(func(p idArgs) (any, error) { return nil, a.removeLink(p.ID) }),
+
 		"received.text": with(func(p struct{ Name, Text string }) (any, error) { return a.receiveText(p.Name, p.Text) }),
 
 		"usage":       with(func(p struct{ Name string }) (any, error) { return getUsage(p.Name) }),
@@ -1301,14 +1325,18 @@ func (a *App) addHandlers() {
 			return nil, nil
 		}),
 		"common.status": with(func(none) (any, error) { return a.common.status() }),
-		"common.remove": with(func(p struct{ ID string }) (any, error) { return nil, a.common.remove(p.ID) }),
-		"common.delete": with(func(p struct{ ID string }) (any, error) { return a.common.deleteEverywhere(p.ID) }),
+		"common.remove": with(func(p struct{ ID string }) (any, error) {
+			return sharedPaused(a.shared, func() (any, error) { return nil, a.common.remove(p.ID) })
+		}),
+		"common.delete": with(func(p struct{ ID string }) (any, error) {
+			return sharedPaused(a.shared, func() (any, error) { return a.common.deleteEverywhere(p.ID) })
+		}),
 		"common.clouds": with(func(p struct {
 			ID           string
 			Clouds       []string
 			Later, Purge bool
 		}) (any, error) {
-			return nil, a.common.setClouds(p.ID, p.Clouds, p.Later, p.Purge)
+			return sharedPaused(a.shared, func() (any, error) { return nil, a.common.setClouds(p.ID, p.Clouds, p.Later, p.Purge) })
 		}),
 
 		"import.pick": with(func(none) (any, error) {

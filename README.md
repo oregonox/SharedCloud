@@ -37,6 +37,8 @@ Ce qui change par rapport à RSAF :
 * scanner de documents : photo, redressement automatique, PDF de plusieurs pages enregistré directement dans un dossier, même chiffré (téléphone) ;
 * PDF : lecture, pages à tourner, déplacer, supprimer ou réunir, texte, coches, surligneur, dessin, signature, images, mot de passe et réduction de la taille (téléphone) ;
 * favoris, pour retrouver ensemble des fichiers et dossiers de tous les clouds ;
+* albums et favoris identiques sur tous les appareils, gardés chiffrés dans un dossier commun ;
+* liens de partage pour les fichiers de Google Drive et kDrive, avec la liste des liens créés et un bouton pour les arrêter ;
 * recherche par nom, partout ou dans le dossier ouvert, et, pour les dossiers choisis, dans le texte des documents (PDF, Word, Excel, PowerPoint, LibreOffice, texte) ;
 * tri par nom, date de modification ou de création, taille ou type ;
 * accès aux fichiers du téléphone facultatif : tout, seulement certains dossiers, ou rien ;

@@ -1549,7 +1549,7 @@ class SharedTest {
     }
 
     @Test
-    fun useCommonFolder() {
+    fun useCommonFolder() = useOtherApps { apps ->
         // This chooses another name if there is already one.
         val remote = CommonFolder.remoteName(CLOUD)
         RcloneRpc.createRemote(
@@ -1580,6 +1580,33 @@ class SharedTest {
             !Preferences(appContext).commonDirty && core.commonTimes[CLOUD] != null
         }
         screenshot("13-commun")
+
+        // Albums and favorites are in there, too.
+        fun call(method: String, args: JSONObject = JSONObject()) =
+            JSONObject(core.app.call(method, args.toString())).also {
+                assertEquals("", it.optString("error"))
+            }
+        call("favorites.set", JSONObject().put("add", true).put("items",
+            JSONArray().put(JSONObject().put("id", "$files/Vacances.jpg"))))
+        tapTab("Paramètres")
+        tapSetting("Dossiers chiffrés")
+        tap("Albums et favoris")
+        waitUntil("details") { js("!!document.querySelector('dialog [role=status]')") == "true" }
+        tap("Mettre à jour")
+        waitUntil("albums and favorites") { "Dernière mise à jour" in pageText().orEmpty() }
+        screenshot("69-albums-et-favoris")
+        assertEquals(listOf("albums.json.gz"), RcloneRpc.listNames("$remote:Réglages"))
+        assertFalse(cloudDir.walk().any { "albums" in it.name })
+        tap("Fermer")
+        call("favorites.set", JSONObject().put("add", false).put("items",
+            JSONArray().put(JSONObject().put("id", "$files/Vacances.jpg"))))
+
+        // Links are sent as text.
+        call("device.shareText", JSONObject().put("text", "https://example.com/a"))
+        @Suppress("DEPRECATION")
+        val sent = apps.next().getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        assertEquals("text/plain", sent.type)
+        assertEquals("https://example.com/a", sent.getStringExtra(Intent.EXTRA_TEXT))
 
         // Both interfaces must know when the copies were updated.
         val times = core.commonTimes

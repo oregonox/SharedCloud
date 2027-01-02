@@ -6,11 +6,13 @@
 package rcbridge
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"os"
 	"syscall"
+	"time"
 
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/operations"
@@ -126,6 +128,19 @@ func RbDocRead(ctx context.Context, doc string, limit int64) (data []byte, err e
 		return nil, syscall.EFBIG
 	}
 	return data, err
+}
+
+// RbDocWrite replaces a small file. Folders are created if they don't exist.
+func RbDocWrite(ctx context.Context, doc string, data []byte) (err error) {
+	defer recoverAsError(&err)
+
+	f, path, err := getRootFsForDoc(doc)
+	if err != nil {
+		return err
+	}
+	in := io.NopCloser(bytes.NewReader(data))
+	_, err = operations.RcatSize(ctx, f, path, in, int64(len(data)), time.Now(), nil)
+	return err
 }
 
 // AsError turns a filled error into a normal one.

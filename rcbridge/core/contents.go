@@ -793,6 +793,7 @@ func (a *App) moved(from string, to string) {
 	a.offline.moved(from, to)
 	a.google.moved(from, to)
 	a.albumsMoved(from, to)
+	a.linksMoved(from, to)
 }
 
 func (a *App) deleted(id string) {
@@ -801,6 +802,7 @@ func (a *App) deleted(id string) {
 	a.contents.deleted(id)
 	a.backup.deleted(id)
 	a.offline.deleted(id)
+	a.linksDeleted(id)
 }
 
 // The files are still there, but nobody can open them here anymore.

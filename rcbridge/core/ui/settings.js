@@ -177,6 +177,7 @@ function vaultSettings() {
             linkEntry("sync", home.commons.length ? "Un autre dossier commun" : "Dans plusieurs clouds (dossier commun)",
                 "Le même dossier, copié dans les clouds que vous choisissez. MesDrives le chiffre, sauf sur Filen qui le fait déjà.", setupCommon),
             linkEntry("lock", "Dans un seul cloud", "Un dossier chiffré à part, sur Google Drive ou kDrive.", () => setupVault())),
+        home.commons.length > 0 && entryGroup("Entre vos appareils", linkEntry("star", "Albums et favoris", "Les mêmes sur tous vos appareils.", showDevices)),
         encryptedFolders().length > 0 && entryGroup("Sécurité", linkEntry("check", "Vérifier mes clés", keysSummary(), () => checkKeys())),
     ];
 }
@@ -198,7 +199,8 @@ function photoSettings() {
 
 const fileSettings = () => [entryGroup(null,
     linkEntry("offline", "Fichiers hors connexion", offlineSummary(), showOffline, "offline-summary"),
-    linkEntry("search", "Chercher dans le contenu", contentSummary(), showContents, "contents-summary"))];
+    linkEntry("search", "Chercher dans le contenu", contentSummary(), showContents, "contents-summary"),
+    linkEntry("link", "Liens de partage", "Voir et arrêter les liens que vous avez créés.", showPublicLinks))];
 
 const deviceSettings = () => [
     onPhone() && entryGroup(null,

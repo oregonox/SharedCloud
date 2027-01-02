@@ -232,6 +232,7 @@ func (h *Host) Call(method string, input string) (string, error) {
 		IDs     []string
 		ID      string
 		Enabled bool
+		Text    string
 	}
 	if err := json.Unmarshal([]byte(input), &p); err != nil {
 		return "", err
@@ -248,6 +249,8 @@ func (h *Host) Call(method string, input string) (string, error) {
 		h.Started <- p.Path
 	case "share":
 		h.Started <- "share " + strings.Join(p.IDs, " ")
+	case "shareText":
+		h.Started <- "text " + p.Text
 	case "settings":
 		h.Started <- "settings"
 	case "unmetered":

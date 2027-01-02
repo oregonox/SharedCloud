@@ -164,7 +164,7 @@ Un déplacement ne supprime l'original qu'une fois la copie terminée et vérifi
 - **Nuage jaune barré** : cette photo n'est encore dans aucun cloud. Ce petit logo apparaît dès qu'un cloud est connecté et que l'appli a fini de chercher vos photos. Sans connexion, il n'est pas affiché.
 - **Sélectionner un groupe** : appuyez longtemps sur une photo, puis touchez la case à droite de la date.
 - **Supprimer** : si la même photo existe ailleurs, l'appli demande ce qu'il faut supprimer. **Seulement sur ce téléphone** garde les copies des clouds. **Partout** supprime aussi ces copies. L'appli prévient quand une photo choisie n'a pas de copie dans un cloud.
-- **Albums** : sélectionnez des photos, touchez les trois points, puis **Ajouter à un album**. Pour les voir, touchez les trois points en haut, puis **Albums**. Un album ne déplace et ne copie rien : supprimer l'album garde les photos. Les albums sont enregistrés sur cet appareil seulement.
+- **Albums** : sélectionnez des photos, touchez les trois points, puis **Ajouter à un album**. Pour les voir, touchez les trois points en haut, puis **Albums**. Un album ne déplace et ne copie rien : supprimer l'album garde les photos. Avec un [dossier commun](#commun), les albums sont les mêmes sur tous vos appareils.
 - **Un seul dossier** : ouvrez-le, touchez les trois points en haut, puis **Affichage photo**. **Affichage liste** revient à la liste.
 
 Une photo est « sauvegardée » si l'appli trouve en ce moment la même dans un de vos clouds : même nom, même taille et, selon le type de fichier, même date. Dans ce cas, elle n'apparaît qu'une fois. Si un cloud ne répond pas, ses copies ne comptent pas. Avant d'effacer des photos du téléphone, ouvrez quand même quelques copies.
@@ -241,7 +241,7 @@ Google peut aussi les mettre dans Google Drive, s'il y reste assez de place. Mes
 
 - **Rangement** : un dossier par mois, comme pour la sauvegarde automatique, avec la date de prise de vue. Si une photo contient sa date, c'est celle-là qui compte, même si vous l'avez corrigée dans Google Photos.
 - **Doublons** : une photo déjà présente dans le dossier choisi ou dans celui de la sauvegarde n'est pas copiée de nouveau.
-- **Albums** : ils sont recréés dans MesDrives, sur cet appareil seulement.
+- **Albums** : ils sont recréés dans MesDrives. Avec un [dossier commun](#commun), vos autres appareils les reçoivent aussi.
 - **Pas importés** : la corbeille de Google Photos, les descriptions et les visages reconnus.
 - **Durée** : elle dépend surtout de la vitesse d'envoi de votre connexion, et peut atteindre plusieurs jours. Vous pouvez fermer l'appli : l'importation reprend où elle en était. Sur le téléphone, elle attend toujours le Wi-Fi.
 
@@ -328,7 +328,22 @@ Touchez enfin **Enregistrer**. **Créer une copie** garde l'original ; **Remplac
 - **Retrouver** : **Favoris**, en haut de la page **Drives**, réunit vos favoris de tous les clouds et du téléphone.
 - **Retirer** : même menu, **Retirer des favoris**. Le fichier n'est pas supprimé.
 
-Un favori suit son fichier si vous le renommez ou le déplacez dans MesDrives. S'il a changé ailleurs, par exemple sur le site du cloud, l'appli indique **Introuvable**. Les favoris du téléphone et du PC sont séparés.
+Un favori suit son fichier si vous le renommez ou le déplacez dans MesDrives. S'il a changé ailleurs, par exemple sur le site du cloud, l'appli indique **Introuvable**. Avec un [dossier commun](#commun), les favoris de vos clouds sont les mêmes sur tous vos appareils. Ceux qui sont dans le téléphone lui-même restent sur le téléphone.
+
+<a name="liens"></a>
+
+### Partager par un lien
+
+Un lien est une adresse web qui permet à quelqu'un de voir et de télécharger un fichier ou un dossier, sans compte et sans mot de passe. Il ne peut rien modifier.
+
+1. Appui long sur le fichier, **Plus d'actions** (trois points), puis **Partager par un lien…**.
+2. **Créer le lien**, puis **Envoyer** ou **Copier**.
+
+- **Arrêter** : **Paramètres** → **Fichiers et recherche** → **Liens de partage**, puis la croix. Le lien ne marche plus, le fichier reste dans votre cloud. Supprimer un fichier sans arrêter le partage retire le lien de cette liste.
+- **Où** : sur Google Drive et kDrive. Pour Filen, créez le lien sur son site.
+- **Fichiers chiffrés par MesDrives** : ils ne peuvent pas être partagés ainsi, car personne d'autre n'a vos clés. Copiez d'abord le fichier dans un dossier non chiffré.
+- **Dossier** : tout ce que vous y ajouterez plus tard sera visible aussi.
+- **Attention** : un lien peut être transmis à d'autres personnes. N'en créez pas pour un document sensible. La liste montre seulement les liens créés sur cet appareil.
 
 ### Rechercher
 
@@ -414,6 +429,14 @@ Si un autre appareil utilise ce dossier, retirez-le aussi là-bas. Cet appareil 
 - Si un cloud n'a pas assez de place, l'appli l'indique et les autres copies continuent.
 - S'il n'y a pas d'Internet, elles reprennent plus tard.
 - La ligne sous les boutons du haut dit si tout est à jour. Touchez **Détails** pour voir chaque cloud, lancer une copie ou choisir **Copier seulement en Wi-Fi**.
+
+### Vos albums et favoris
+
+Vos albums et les favoris de vos clouds sont gardés dans votre premier dossier commun (`Commun` si vous l'avez). Tous les appareils qui utilisent ce dossier ont donc les mêmes, et vous les retrouvez en changeant de téléphone. Ils sont protégés comme vos fichiers : seuls les noms des photos et des favoris y sont écrits, dans un dossier `Réglages` à côté de `Fichiers`.
+
+Un changement part après quelques secondes. Les autres appareils le reçoivent en ouvrant l'appli, ou au bout d'une dizaine de minutes si elle est déjà ouverte. Pour ne pas attendre : **Paramètres** → **Dossiers chiffrés** → **Albums et favoris** → **Mettre à jour**. Deux albums du même nom sont réunis. Installez la même version de MesDrives partout.
+
+Un favori n'apparaît que si son cloud est connecté sur l'appareil. Si vous n'utilisez pas de dossier commun, chaque appareil garde ses propres albums et favoris.
 
 ### Ce qu'il faut savoir
 
